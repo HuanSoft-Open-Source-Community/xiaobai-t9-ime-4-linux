@@ -4,6 +4,10 @@
   设计依据：上游 t9keyboard 的九宫格/功能键语义，经 Rime xiaobai_simp.schema.yaml 的
   key_binder（KP_*）实现；不模拟物理小键盘、不拦截系统按键，所有按键均由用户主动点击。
   布局规则：
+    - 候选行（工具栏下第一行）：9 个主键盘区数字键 1–9（keysym 0x31–0x39）；
+      Rime 在 has_menu 时把普通数字 1–9 映射为 KP_1–KP_9 用于选择候选，
+      无候选时按 key_binder 的 send_sequence "{n}{Return}" 提交数字；
+      该行不用于 T9 编码输入；
     - 第一行数字为 7 8 9，第二行 4 5 6，第三行 1 2 3，第四行 0 横跨三列（与上游九宫格一致）；
     - 左列为中文标点 ， 。 ？ ！；右列依次为退格、方向键十字区（← ↑ → / ↓）、确认；
     - 方向键按上游与 Rime 语义排列：←=上页（KP_Divide）、→=下页（KP_Multiply）、
@@ -11,7 +15,7 @@
     - 顶部“设置/隐藏”按钮复用 Onboard 自带 key_defs.xml 模板（id=settings / id=hide，
       由 Keyboard.py 的 BCPreferences / BCHide 控制器绑定），不新造 action/command 语义。
   安装位置：$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard 与同目录 xiaobai-t9.svg。
-  启动方式：onboard -l xiaobai-t9 -s 380x360
+  启动方式：onboard -l xiaobai-t9 -s 380x413
 -->
 <keyboard id="xiaobai-t9" format="3.2" section="user" summary="小白 T9 九宫格屏幕键盘（用户布局）">
   <include file="key_defs.xml"/>
@@ -20,6 +24,17 @@
       <!-- 顶部工具栏：Onboard 内置按钮（settings=打开 Onboard 首选项，hide=隐藏屏幕键盘） -->
       <key id="settings" group="t9-toolbar" svg_id="key-settings" tooltip="打开 Onboard 选项与设置"/>
       <key id="hide" group="t9-toolbar" svg_id="key-hide" tooltip="隐藏屏幕键盘"/>
+
+      <!-- 候选行：主键盘区数字 1–9，用于选择输入法候选（无候选时提交数字） -->
+      <key id="key-cand-1" group="t9-candidate" keysym="0x31" label="1" tooltip="选择第 1 个候选（无候选时提交数字 1）"/>
+      <key id="key-cand-2" group="t9-candidate" keysym="0x32" label="2" tooltip="选择第 2 个候选（无候选时提交数字 2）"/>
+      <key id="key-cand-3" group="t9-candidate" keysym="0x33" label="3" tooltip="选择第 3 个候选（无候选时提交数字 3）"/>
+      <key id="key-cand-4" group="t9-candidate" keysym="0x34" label="4" tooltip="选择第 4 个候选（无候选时提交数字 4）"/>
+      <key id="key-cand-5" group="t9-candidate" keysym="0x35" label="5" tooltip="选择第 5 个候选（无候选时提交数字 5）"/>
+      <key id="key-cand-6" group="t9-candidate" keysym="0x36" label="6" tooltip="选择第 6 个候选（无候选时提交数字 6）"/>
+      <key id="key-cand-7" group="t9-candidate" keysym="0x37" label="7" tooltip="选择第 7 个候选（无候选时提交数字 7）"/>
+      <key id="key-cand-8" group="t9-candidate" keysym="0x38" label="8" tooltip="选择第 8 个候选（无候选时提交数字 8）"/>
+      <key id="key-cand-9" group="t9-candidate" keysym="0x39" label="9" tooltip="选择第 9 个候选（无候选时提交数字 9）"/>
 
       <!-- 第一行：， 7 8 9 退格 -->
       <key id="key-comma" group="t9-punct" char="，" label="，" tooltip="中文逗号"/>

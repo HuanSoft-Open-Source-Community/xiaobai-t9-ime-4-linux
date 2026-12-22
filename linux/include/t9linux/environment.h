@@ -43,6 +43,7 @@ struct OnboardInfo {
 
 struct Environment {
     QString osPrettyName;
+    QString osId;
     QString osVersionId;
     QString kernelVersion;
     QString architecture;
@@ -72,6 +73,9 @@ struct Environment {
     /// 多行诊断摘要。
     QString summary() const;
 };
+
+/// 是否为 UOS：优先按 /etc/os-release 的 ID=uos 判断，缺失 ID 时回退到 PRETTY_NAME 包含 UOS。
+bool isUosEnvironment(const Environment &environment);
 
 struct ProbeOptions {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();

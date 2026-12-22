@@ -1,6 +1,6 @@
 # fcitx5 classicui 皮肤能力审计与 T9 皮肤设置模型设计
 
-> 状态：只读能力审计 + 后续皮肤模块的目标设计，**尚未实现**。首版控制中心仍不提供皮肤编辑器；后续实现任务必须按本文的路径、配置保留、回滚与诚实能力边界落地并独立验收。
+> 状态：只读能力审计 + 皮肤模块设计；控制中心皮肤页已按本文模型实现（fcitx5 classicui 用户级主题管理与同页 Onboard 背景图，见 [`docs/control-center.md`](control-center.md)）。真实 fcitx5 重载与渲染效果未实机验收；后续变更须按本文的路径、配置保留、回滚与诚实能力边界落地并独立验收。
 >
 > 关联：与 [`docs/tool-mapping.md`](tool-mapping.md) 的 §2、§7.3 互引；本文只讨论 fcitx5 classicui 候选外观，不引入自绘候选窗（ceui 不迁移），不移植 Weasel 配色键名，不涉及任何系统键盘事件。
 
@@ -392,7 +392,7 @@
 ### 8.3 与 fcitx5-configtool 共存及运行边界
 
 - `fcitx5-configtool` 等工具可能通过 `SetConfig` 整文件重写 `classicui.conf`（丢注释）或自行创建主题；本工具以摘要/值比对检测外部变更，不假设独占；发现外部重写时刷新基准并告知，不把旧快照强盖回去。
-- fcitx4 环境无 classicui：本模块只显示“不支持/未验证”，不写 fcitx4 配置（fcitx4 落盘是代码级兼容设计，未在旧环境实测）。
+- fcitx4 环境无 classicui：本模块不写 fcitx4 配置并提示不支持；UOS 20 最终复验已覆盖 fcitx4 下的构造、探测与不落盘行为（见 `docs/verification.md` §7），真实 fcitx4 桌面皮肤渲染未验收。
 - 不自动启动 fcitx5、不调用按键注入、不改系统键盘布局/NumLock；屏幕键盘和输入法切换仍由现有控制中心各自功能负责。
 - 卸载/删除 `.xiaobai-t9` 后，已生成主题仍是普通用户主题（`theme.conf`+PNG）；`classicui.conf` 仍正常；只丢失复制/重置/回滚能力。卸载工具不应自动删除用户主题或经典配置键。
 
@@ -413,4 +413,4 @@
 - **不修改任何现有实现作为本任务产物**：未来皮肤实现须新增独立单元测试：INI 键级修补（注释/未知键/顺序/重复键/引号/换行保留、非法输入拒绝）、完整主题序列化并经 fcitx 5.1.12 解析回读、生成 PNG 9-slice 几何、目录 ID 与导入导出路径穿越/符号链接攻击用例、事务回滚与外部变更冲突、导入包校验、`FCITX_*` 覆盖/相对 XDG 路径阻断、`ReloadAddonConfig` 失败降级。测试全部隔离 XDG/HOME，仅写 `.tmp/`，不触碰真实用户配置与 `/usr/share`。
 - **真实加载验收**须在隔离 XDG 目录中由 fcitx5 读取生成主题验证（`Name` 本地化、主题加载、9-slice 圆角/阴影、翻页按钮仅在两图有效时出现、`TextMargin`/`ContentMargin` 尺寸、高对比原生模式），不得用假截图或键盘注入替代；真实桌面预览需要人工在真实桌面会话观察并确认退出/崩溃恢复。
 - **范围边界**：不引入自绘候选窗（ceui 不迁移）、不移植 Weasel `weasel.yaml` 键、不承诺 KWin 模糊在 DDE 可用、不支持 fcitx4 验证、不提供托盘位图自定义、不提供候选网格/动画；`fcitx5-configtool` 可作为系统已有入口保留，但本模型不依赖它写入。
-- 本文与 [`docs/tool-mapping.md`](tool-mapping.md) 的关系：`tool-mapping.md` §2 的 `t9skin` 行与 §7.3 记录“首版范围外”的现状并链接到本文；本文定义后续皮肤模块的能力依据、路径与保留规则。现状仍未实现皮肤设置，不因本文存在而改变首版边界声明。
+- 本文与 [`docs/tool-mapping.md`](tool-mapping.md) 的关系：`tool-mapping.md` §2 的 `t9skin` 行与 §7.3 记录“由控制中心皮肤页替代”的现状并链接到本文；本文定义皮肤模块的能力依据、路径与保留规则。已实现范围与未实机验收边界见 [`docs/control-center.md`](control-center.md)。

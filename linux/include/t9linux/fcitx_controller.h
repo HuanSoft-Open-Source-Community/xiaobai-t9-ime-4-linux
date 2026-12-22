@@ -30,7 +30,7 @@ public:
     bool isSupported() const { return framework_ != FcitxFramework::Unknown; }
 
     /// 是否检测到 Rime 输入法插件（fcitx5: addon/rime.conf + inputmethod/rime.conf；
-    /// fcitx4: addon/fcitx-rime.conf，设计适配未验证）。detail 返回发现的配置路径或缺失说明。
+    /// fcitx4: addon/fcitx-rime.conf，已在 UOS V20 验证）。detail 返回发现的配置路径或缺失说明。
     bool isRimeAddonAvailable(QString *detail = nullptr) const;
 
     /// 运行状态探测（绝不只凭退出码 0 判定）：
@@ -40,12 +40,12 @@ public:
     ///   退出码非 0 视为未运行；stdout 为 "1" 时须同时具备总线与进程证据（避免把
     ///   沙箱外/不可用环境中的状态输出误报为运行中）；stdout 为空时须有总线或进程证据；
     ///   stdout 为 "0"/"2" 时须有至少一项证据；其它输出视为无法识别并给出 error。
-    /// - fcitx4（兼容设计，未在 fcitx4 真机验证）：`fcitx-remote` 输出 "1"/"2" 视为运行中，
+    /// - fcitx4（UOS V20 已验证）：`fcitx-remote` 输出 "1"/"2" 视为运行中，
     ///   "0" 视为未运行，其他输出视为无法确认。
     bool isRunning(QString *error = nullptr, int timeoutMs = 2000) const;
 
     /// 重载配置：执行前先确认正在运行（未运行或无法确认时返回 started=false 且不执行命令），
-    /// 再执行 fcitx5 `fcitx5-remote -r` / fcitx4 `fcitx-remote -r`（兼容设计，未验证）。
+    /// 再执行 fcitx5 `fcitx5-remote -r` / fcitx4 `fcitx-remote -r`（fcitx4 已在 UOS V20 验证）。
     /// 服务层在调用本方法前还会再检查一次运行状态，形成重载前二次确认。
     ProcessResult reload(int timeoutMs = 5000) const;
     /// 启动守护进程：`fcitx5 -d` / `fcitx -d`。

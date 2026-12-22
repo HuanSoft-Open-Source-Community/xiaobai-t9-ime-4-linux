@@ -15,7 +15,7 @@
 #define T9_DTK_VERSION "unknown"
 #endif
 
-#define T9_LINUX_VERSION "0.1.0"
+#define T9_LINUX_VERSION "0.1.0.0~alpha2"
 
 namespace t9 {
 

@@ -240,12 +240,16 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
                                    bool openccMissing)
 {
     QStringList packages;
-    auto add = [&packages](const QString &name) {
-        if (!packages.contains(name)) {
-            packages.append(name);
+    auto add = [&environment, &packages](const QString &name) {
+        const QString package = DependencyInstaller::packageForEnvironment(environment, name);
+        if (!package.isEmpty() && !packages.contains(package)) {
+            packages.append(package);
         }
     };
-    switch (environment.activeFramework) {
+    const bool uos = isUosEnvironment(environment);
+    // UOS V20 只按 fcitx4 栈验收：即使环境对象里残留 fcitx5 选择，也只计算 fcitx4 依赖。
+    const FcitxFramework effectiveFramework = uos ? FcitxFramework::Fcitx4 : environment.activeFramework;
+    switch (effectiveFramework) {
     case FcitxFramework::Fcitx5:
         if (!environment.fcitx5.installed) {
             add(QStringLiteral("fcitx5"));
@@ -263,8 +267,13 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
         }
         break;
     case FcitxFramework::Unknown:
-        add(QStringLiteral("fcitx5"));
-        add(QStringLiteral("fcitx5-rime"));
+        if (uos) {
+            add(QStringLiteral("fcitx"));
+            add(QStringLiteral("fcitx-rime"));
+        } else {
+            add(QStringLiteral("fcitx5"));
+            add(QStringLiteral("fcitx5-rime"));
+        }
         break;
     }
     if (!environment.rime.librimeFound) {
@@ -607,6 +616,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     probe.preferredFramework = options.preferredFramework;
     report.environment = EnvironmentProbe::detect(probe);
     const Environment &environment = report.environment;
+    const bool uos = isUosEnvironment(environment);
     const XdgPaths paths(options.environment);
     report.requestedFramework = frameworkCliValue(options.preferredFramework);
     report.resources = resolveResources(
@@ -682,16 +692,29 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     auto frameworkBinary = [](FcitxFramework framework) {
         return framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx") : QStringLiteral("fcitx5");
     };
-    auto frameworkPackage = [](FcitxFramework framework) {
-        return framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx-rime") : QStringLiteral("fcitx5-rime");
+    auto frameworkPackage = [&environment](FcitxFramework framework) {
+        return DependencyInstaller::packageForEnvironment(
+            environment, framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx-rime")
+                                                             : QStringLiteral("fcitx5-rime"));
     };
-    const QString fcitx4Note = CoreStrings::tr("（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）");
+    auto frameworkInstallHint = [&frameworkBinary, &frameworkPackage](FcitxFramework framework) {
+        const QString binary = frameworkBinary(framework);
+        const QString package = frameworkPackage(framework);
+        if (!package.isEmpty()) {
+            return CoreStrings::tr("安装 %1 与 %2").arg(binary, package);
+        }
+        return CoreStrings::tr("安装 %1（当前环境未提供对应的 Rime 插件包）").arg(binary);
+    };
+    const QString fcitx4Note = uos ? CoreStrings::tr("（UOS V20 默认 fcitx4 输入法栈）")
+                                   : CoreStrings::tr("（fcitx4 适配仅在 UOS V20 验证，其他环境未验证）");
 
     if (active == FcitxFramework::Unknown) {
         add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"), CoreStrings::tr("输入法框架"),
             DiagStatus::Blocking,
-            CoreStrings::tr("未检测到 fcitx4 或 fcitx5 输入法框架（或缺少 Rime 插件）"),
-            CoreStrings::tr("安装 fcitx5 与 fcitx5-rime 后重新检查（当前仅验证 fcitx5）"));
+            uos ? CoreStrings::tr("未检测到 fcitx4 输入法框架（或缺少 Rime 插件）")
+                : CoreStrings::tr("未检测到 fcitx4 或 fcitx5 输入法框架（或缺少 Rime 插件）"),
+            uos ? CoreStrings::tr("安装 fcitx 与 fcitx-rime 后重新检查")
+                : CoreStrings::tr("安装 fcitx5 与 fcitx5-rime 后重新检查（当前仅验证 fcitx5）"));
     } else {
         const FcitxInfo &info = frameworkInfo(active);
         const QString display = fcitxFrameworkDisplayName(active);
@@ -700,7 +723,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
                 CoreStrings::tr("未找到 %1 可执行文件%2").arg(frameworkBinary(active), note),
-                CoreStrings::tr("安装 %1 与 %2").arg(frameworkBinary(active), frameworkPackage(active)));
+                frameworkInstallHint(active));
         } else if (!info.rimeAddonAvailable) {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
@@ -708,7 +731,9 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
                     .arg(frameworkBinary(active),
                          info.addonDetail.isEmpty() ? CoreStrings::tr("未找到 addon/inputmethod 配置") : info.addonDetail,
                          note),
-                CoreStrings::tr("安装 %1").arg(frameworkPackage(active)));
+                frameworkPackage(active).isEmpty()
+                    ? CoreStrings::tr("当前环境未提供对应的 Rime 插件包；请手动安装与系统匹配的 Rime 插件")
+                    : CoreStrings::tr("安装 %1").arg(frameworkPackage(active)));
         } else if (!info.running) {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Warning,
@@ -726,9 +751,9 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         if (active == FcitxFramework::Fcitx5 && environment.fcitx4.installed) {
             add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 4"),
                 DiagStatus::Warning,
-                CoreStrings::tr("检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5")
+                CoreStrings::tr("检测到 Fcitx 4（%1）；fcitx4 适配仅在 UOS V20 验证，本次使用 Fcitx 5")
                     .arg(environment.fcitx4.binaryPath),
-                CoreStrings::tr("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险"));
+                CoreStrings::tr("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择（非 UOS 环境未验证）"));
         } else if (active == FcitxFramework::Fcitx4 && environment.fcitx5.installed) {
             add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 5"),
                 DiagStatus::Info,
@@ -740,7 +765,11 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             DiagStatus::Blocking,
             CoreStrings::tr("已指定 %1，但检测到的可用框架是 %2")
                 .arg(fcitxFrameworkDisplayName(requested), fcitxFrameworkDisplayName(active)),
-            CoreStrings::tr("改选“自动选择”，或先安装 %1 与 %2").arg(frameworkBinary(requested), frameworkPackage(requested)));
+            uos ? CoreStrings::tr("UOS 20 使用 fcitx4 输入法框架，请改选“自动选择”或 fcitx4")
+                : (frameworkPackage(requested).isEmpty()
+                ? CoreStrings::tr("改选“自动选择”；当前环境未提供所选框架的 Rime 插件包")
+                : CoreStrings::tr("改选“自动选择”，或先安装 %1 与 %2")
+                      .arg(frameworkBinary(requested), frameworkPackage(requested))));
     }
 
     // 3. Rime 用户目录
@@ -748,7 +777,10 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (!userDir.isEmpty()) {
         bool exists = false;
         const bool writable = isWritableDirOrParent(userDir, &exists);
-        const QString note = active == FcitxFramework::Fcitx4 ? CoreStrings::tr("（fcitx4 用户目录为设计适配，未验证）") : QString();
+        const QString note = active == FcitxFramework::Fcitx4
+                ? (uos ? CoreStrings::tr("（UOS V20 fcitx4 用户目录）")
+                       : CoreStrings::tr("（fcitx4 用户目录仅在 UOS V20 验证，其他环境未验证）"))
+                : QString();
         if (!writable) {
             add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
                 DiagStatus::Blocking, CoreStrings::tr("用户 Rime 目录不可写：%1").arg(userDir),
@@ -768,12 +800,14 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (sharedDirs.isEmpty()) {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Blocking, CoreStrings::tr("未找到 Rime 共享数据目录（/usr/share/rime-data 等）"),
-            CoreStrings::tr("安装 rime-prelude 等 Rime 数据包"));
+            uos ? CoreStrings::tr("安装 librime-data 等 Rime 数据包")
+                : CoreStrings::tr("安装 rime-prelude 等 Rime 数据包"));
     } else if (!environment.rime.rimeSharedDefaultFound) {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Blocking,
             CoreStrings::tr("共享数据目录缺少 default.yaml：%1").arg(sharedDirs.join(CoreStrings::tr("、"))),
-            CoreStrings::tr("安装 rime-prelude（提供 default.yaml）"));
+            uos ? CoreStrings::tr("安装 librime-data（提供 default.yaml）")
+                : CoreStrings::tr("安装 rime-prelude（提供 default.yaml）"));
     } else {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Pass,
@@ -806,7 +840,9 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     } else {
         add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Blocking,
             CoreStrings::tr("未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）"),
-            CoreStrings::tr("安装 librime-plugin-lua"));
+            uos ? CoreStrings::tr("UOS 20 默认软件源未提供 Rime Lua 插件；请从可信来源手动安装与系统 librime "
+                                  "版本匹配的 Lua 插件（本项目不编译、不分发 Rime 引擎或插件）")
+                : CoreStrings::tr("安装 librime-plugin-lua"));
     }
     const QString openccPath = paths.resolveSystemPath(QStringLiteral("/usr/share/opencc/t2s.json"));
     const bool openccAvailable = QFileInfo(openccPath).isFile();
@@ -817,7 +853,10 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         add(QStringLiteral("opencc"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("OpenCC 简繁转换"),
             DiagStatus::Warning,
             CoreStrings::tr("未找到 /usr/share/opencc/t2s.json（方案 simplifier 需要 OpenCC 配置）"),
-            CoreStrings::tr("安装 libopencc-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 simplifier/opencc_config"));
+            uos ? CoreStrings::tr("安装 libopencc2-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 "
+                                  "simplifier/opencc_config")
+                : CoreStrings::tr("安装 libopencc-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 "
+                                  "simplifier/opencc_config"));
     }
 
     // 5. 方案源与启用状态
@@ -924,7 +963,12 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     // 7. 当前输入法（只读查询）
     if (active != FcitxFramework::Unknown) {
         const FcitxInfo &info = frameworkInfo(active);
-        if (info.running && !info.remotePath.isEmpty()) {
+        if (active == FcitxFramework::Fcitx4) {
+            // fcitx4 的 fcitx-remote 不接受 -n（该参数会把 -n 当作切换指令并污染命令语义）。
+            add(QStringLiteral("current-input-method"), CoreStrings::tr("输入法框架"), CoreStrings::tr("当前输入法"),
+                DiagStatus::Info,
+                CoreStrings::tr("fcitx4 的 fcitx-remote 不提供当前输入法名称查询（不支持 -n），已跳过"));
+        } else if (info.running && !info.remotePath.isEmpty()) {
             Command command;
             command.program = info.remotePath;
             command.arguments = QStringList{QStringLiteral("-n")};
@@ -983,7 +1027,13 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         report.dependencyCommandValid = true;
         report.dependencyCommand = Command();
     }
-    if (report.missingPackages.isEmpty()) {
+    const bool luaMissing = !environment.rime.rimePlugins.contains(QStringLiteral("lua"));
+    if (report.missingPackages.isEmpty() && uos && luaMissing) {
+        add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"),
+            DiagStatus::Warning,
+            CoreStrings::tr("未发现可通过软件包安装的缺失依赖；Lua 插件未随系统软件源提供，需手动安装（见 Lua 插件）"),
+            CoreStrings::tr("UOS 20 默认软件源未提供 Rime Lua 插件；请手动安装与系统 librime 版本匹配的 Lua 插件"));
+    } else if (report.missingPackages.isEmpty()) {
         add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"), DiagStatus::Pass,
             CoreStrings::tr("未发现缺失依赖"));
     } else if (report.dependencyCommandValid) {

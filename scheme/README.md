@@ -143,7 +143,7 @@ HOME="$ROOT/.tmp/scheme-verify/home" \
 
 ## 7. 隔离验证记录（2026-12-21，Deepin 25 沙箱）
 
-环境证据：宿主 rootfs 的 `rime_deployer` / `librime` 1.17.0、`librime-plugin-lua` 1.17.0、`fcitx5-rime` 5.1.10 与共享 `/usr/share/rime-data/default.yaml` 存在；本沙箱无 Xvfb/Weston，为不干扰宿主显示 `:0`，未启动真实 fcitx5 会话/图形界面，本轮验证为 Rime 核心部署与 keysym 探针，完整 GUI/安装器与 fcitx5 交互留待后续集成验收。fcitx4 仅路径设计，未运行。
+环境证据：宿主 rootfs 的 `rime_deployer` / `librime` 1.17.0、`librime-plugin-lua` 1.17.0、`fcitx5-rime` 5.1.10 与共享 `/usr/share/rime-data/default.yaml` 存在；本沙箱无 Xvfb/Weston，为不干扰宿主显示 `:0`，未启动真实 fcitx5 会话/图形界面，本轮验证为 Rime 核心部署与 keysym 探针，完整 GUI/安装器与 fcitx5 交互留待后续集成验收。审计当时 fcitx4 仅路径设计；后续 UOS 20 最终复验已完成 fcitx4 构建、全量 CTest 与真实只读检查（`docs/verification.md` §7、§10.2）。
 
 1. **按 `manifest.json` 的发布负载夹具**（`.tmp/scheme-verify/shipped-user`，将 OpenCC 路径仅映射到 rootfs 等价文件）：
    - `rime_deployer --build` 退出码 `0`；日志 `patching simplifier/opencc_config`、`loading preset vocabulary: essay`、`finished updating schemas: 9 success, 0 failure.`；无 `Error opening db`，11 条 `Encode failure`（稀有 emoji 字符）与 512 条重复词条警告均为上游数据固有，不影响部署。
@@ -176,7 +176,7 @@ HOME="$ROOT/.tmp/scheme-verify/home" \
 
 ## 8. 已知限制与未验证项
 
-- fcitx5 守护进程/图形输入法实际选词与 fcitx4-rime 未在本轮启动验证（仅 Rime 部署核心与 keysym 探针；fcitx4 无宿主二进制，仅路径设计）。后续一键工具/控制中心/集成任务需在真实会话中验证框架加载、`reload`、Wayland/X11 下 `KP_*` 与 onboard 布局是否发送正确 keysym。
+- fcitx5 守护进程/图形输入法实际选词未在本轮启动验证（仅 Rime 部署核心与 keysym 探针）；审计时 fcitx4 无宿主二进制、仅路径设计，后续已在 UOS 20 最终复验中完成 fcitx4 构建、全量 CTest 与真实只读检查（真实桌面输入仍未实机验收）。后续一键工具/控制中心/集成任务需在真实会话中验证框架加载、`reload`、Wayland/X11 下 `KP_*` 与 onboard 布局是否发送正确 keysym。
 - `/usr/share/opencc/t2s.json` 是发行版路径假设；非 Deepin/Debian 或 OpenCC 数据装在别处时须调整用户补丁，且当前负载不会自动探测路径。
 - 上游词典数据问题 `word.dict.yaml` 的 `name: abc` 重名、512 条重复词条、11 条 emoji 编码失败未在上游数据层修改；不影响部署成功，但个别外文/emoji 词条覆盖行为以 librime 实际加载结果为准。
 - 沙箱验证使用了临时 `.tmp/probe/` 探针和 `.tmp/probe/rimehost` 库路径；这些不是交付物，真实宿主应直接使用系统 `rime_deployer`/fcitx5-rime。

@@ -320,7 +320,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
         return false;
     }
-    // fcitx4：设计适配（未在 fcitx4 环境验证）。
+    // fcitx4：UOS V20 默认输入法框架（已在 UOS V20 验证）。
     for (const QString &dataDir : dataDirs) {
         const QString addon = dataDir + QStringLiteral("/fcitx/addon/fcitx-rime.conf");
         if (isRegularFile(addon)) {
@@ -331,7 +331,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
     }
     if (detail) {
-        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf；fcitx4 路径为设计适配，未验证）");
+        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf）");
     }
     return false;
 }
@@ -435,7 +435,7 @@ bool FcitxController::isRunning(QString *error, int timeoutMs) const
     }
     const QString output = result.stdoutText().trimmed();
     if (framework_ == FcitxFramework::Fcitx4) {
-        // fcitx4 兼容设计（未真机验证）：fcitx-remote 无参数按状态输出 0/1/2。
+        // fcitx4（UOS V20 已验证）：fcitx-remote 无参数按状态输出 0/1/2。
         if (result.exitCode != 0) {
             return false;
         }
@@ -447,7 +447,7 @@ bool FcitxController::isRunning(QString *error, int timeoutMs) const
         }
         if (error) {
             *error = output.isEmpty()
-                    ? QStringLiteral("无法确认 fcitx4 运行状态（fcitx-remote 无输出；fcitx4 兼容设计尚未真机验证）")
+                    ? QStringLiteral("无法确认 fcitx4 运行状态（fcitx-remote 无输出）")
                     : QStringLiteral("fcitx-remote 返回无法识别的状态输出：%1").arg(output.left(80));
         }
         return false;

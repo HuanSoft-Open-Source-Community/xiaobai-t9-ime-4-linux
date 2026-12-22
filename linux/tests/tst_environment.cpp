@@ -77,7 +77,9 @@ int main()
         const Environment env = EnvironmentProbe::detect(options);
 
         T9_CHECK_EQ(ctx, env.osPrettyName, QStringLiteral("Test Linux 25"));
+        T9_CHECK_EQ(ctx, env.osId, QStringLiteral("testlinux"));
         T9_CHECK_EQ(ctx, env.osVersionId, QStringLiteral("25"));
+        T9_CHECK(ctx, !isUosEnvironment(env));
         T9_CHECK_EQ(ctx, env.sysroot, f.sysroot);
         T9_CHECK(ctx, !env.kernelVersion.isEmpty());
         T9_CHECK(ctx, !env.architecture.isEmpty());
@@ -132,6 +134,64 @@ int main()
         T9_CHECK_CONTAINS(ctx, summary, QStringLiteral("lua"));
         T9_CHECK_CONTAINS(ctx, summary, QStringLiteral("xiaobai-t9"));
         T9_CHECK_NOT_CONTAINS(ctx, summary, QStringLiteral("提醒："));
+    }
+
+    // ---------- UOS 识别：os-release ID=uos，以及 osId 优先于 PRETTY_NAME 回退 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("tst_env_uos"));
+        writeFile(f.sysroot + "/etc/os-release",
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        ProbeOptions options;
+        options.environment = f.env;
+        options.detectRunning = false;
+        const Environment env = EnvironmentProbe::detect(options);
+        T9_CHECK_EQ(ctx, env.osPrettyName, QStringLiteral("UOS Desktop 20 Professional"));
+        T9_CHECK_EQ(ctx, env.osId, QStringLiteral("uos"));
+        T9_CHECK_EQ(ctx, env.osVersionId, QStringLiteral("20"));
+        T9_CHECK(ctx, isUosEnvironment(env));
+        // UOS V20 默认 fcitx4：即使夹具同时装有 fcitx5，也必须选择 fcitx4。
+        T9_CHECK(ctx, env.fcitx5.installed);
+        T9_CHECK(ctx, env.activeFramework == FcitxFramework::Fcitx4);
+        ProbeOptions preferred;
+        preferred.environment = f.env;
+        preferred.detectRunning = false;
+        preferred.preferredFramework = FcitxFramework::Fcitx5;
+        const Environment preferredEnv = EnvironmentProbe::detect(preferred);
+        T9_CHECK(ctx, preferredEnv.activeFramework == FcitxFramework::Fcitx4);
+
+        Environment byName;
+        byName.osPrettyName = QStringLiteral("UOS Desktop 20 Professional");
+        T9_CHECK(ctx, isUosEnvironment(byName));
+
+        Environment byId;
+        byId.osId = QStringLiteral("UOS");
+        T9_CHECK(ctx, isUosEnvironment(byId));
+
+        // osId 存在时优先按 osId 判断，不再回退到 PRETTY_NAME。
+        Environment mismatched;
+        mismatched.osId = QStringLiteral("deepin");
+        mismatched.osPrettyName = QStringLiteral("UOS Desktop 20 Professional");
+        T9_CHECK(ctx, !isUosEnvironment(mismatched));
+    }
+
+    // ---------- UOS 仅有 fcitx5 时：不选择 fcitx5，提示缺少 fcitx4 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("tst_env_uos_only_fcitx5"));
+        writeFile(f.sysroot + "/etc/os-release",
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        QFile::remove(f.bin + "/fcitx");
+        QFile::remove(f.bin + "/fcitx-remote");
+        QFile::remove(f.sysroot + "/usr/share/fcitx/addon/fcitx-rime.conf");
+        ProbeOptions options;
+        options.environment = f.env;
+        options.detectRunning = false;
+        options.preferredFramework = FcitxFramework::Fcitx5;
+        const Environment env = EnvironmentProbe::detect(options);
+        T9_CHECK(ctx, env.fcitx5.installed);
+        T9_CHECK(ctx, env.activeFramework == FcitxFramework::Unknown);
+        const QString issues = env.issues().join(QStringLiteral(" | "));
+        T9_CHECK_CONTAINS(ctx, issues, QStringLiteral("未检测到 fcitx4 输入法框架"));
+        T9_CHECK_NOT_CONTAINS(ctx, issues, QStringLiteral("fcitx5"));
     }
 
     // ---------- detectRunning=false 不执行探测命令 ----------

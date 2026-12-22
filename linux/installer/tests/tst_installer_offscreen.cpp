@@ -126,6 +126,10 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("用法："));
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("--install --yes"));
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("绝不修改 /usr/share/rime-data"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("UOS V20 选 fcitx4"));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("未验证")));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("代码级")));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("Deepin 25")));
     }
     {
         const RunResult result = runInstaller(f, {QStringLiteral("--version")});
@@ -168,6 +172,9 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Usage:"));
         T9_CHECK_CONTAINS(ctx, result.standardOutput,
                           QStringLiteral("/usr/share/rime-data is never modified"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("UOS V20 selects fcitx4"));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("code-level")));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("not verified")));
         T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("用法：")));
     }
     {

@@ -17,6 +17,12 @@ public:
     /// 拒绝空串、以 '-' 开头（防选项注入）以及空白/控制字符。
     static bool isValidPackageName(const QString &name);
 
+    /// 将通用依赖包名转换为当前发行版默认软件源中可安装的包名。
+    /// UOS 20 映射：rime-prelude/rime-essay → librime-data，rime-data-stroke → librime-data-stroke，
+    /// libopencc-data → libopencc2-data，pkexec → policykit-1；默认源不提供的
+    /// librime-plugin-lua/librime-plugin-octagram/fcitx5/fcitx5-rime 返回空串。其他环境原样返回。
+    static QString packageForEnvironment(const Environment &environment, const QString &packageName);
+
     /// 根据环境探测结果给出缺失依赖对应的软件包名建议（去重、保持顺序）。
     static QStringList missingPackageSuggestions(const Environment &environment);
 

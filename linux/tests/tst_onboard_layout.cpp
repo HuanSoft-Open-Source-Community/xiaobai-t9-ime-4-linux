@@ -6,6 +6,9 @@
 //    的语义与标签、Rime key_binder（上页/上选/下页/下选）一致，防止布局或功能反转；
 // 4) 顶部 settings/hide 按钮只使用 Onboard 内置 key_defs.xml 模板 id 与 svg_id，
 //    不引入 Onboard 不支持的 action/command 属性。
+// 5) 工具栏下第一行为 9 个候选选择键（主键盘数字 keysym 0x31..0x39，标签 1..9），
+//    位于所有 T9 键行之上，与九宫格 KP_* 数字键共存；
+// 6) SVG 面板 380x413，所有按键不重叠、不越界。
 #include "test_support.h"
 
 #include <QFile>
@@ -156,33 +159,38 @@ int main()
     T9_CHECK_EQ(ctx, panelFile, QStringLiteral("xiaobai-t9.svg"));
     T9_CHECK_EQ(ctx, includes.count(QStringLiteral("key_defs.xml")), 1);
 
-    // 22 个键：20 个输入/功能键 + Onboard 内置 settings/hide 按钮。
-    T9_CHECK_EQ(ctx, keys.size(), 22);
+    // 31 个键：29 个输入/功能键（含 9 个候选键）+ Onboard 内置 settings/hide 按钮。
+    T9_CHECK_EQ(ctx, keys.size(), 31);
     QStringList keyIds;
     for (const KeyDef &key : keys) {
         keyIds.append(key.id);
     }
-    T9_CHECK_EQ(ctx, keyIds.size(), 22);
+    T9_CHECK_EQ(ctx, keyIds.size(), 31);
     QStringList uniqueKeyIds = keyIds;
     std::sort(uniqueKeyIds.begin(), uniqueKeyIds.end());
     uniqueKeyIds.erase(std::unique(uniqueKeyIds.begin(), uniqueKeyIds.end()), uniqueKeyIds.end());
     T9_CHECK_EQ(ctx, uniqueKeyIds.size(), keyIds.size());
 
     const QStringList expectedIds = {
-        QStringLiteral("settings"),     QStringLiteral("hide"),         QStringLiteral("key-comma"),
-        QStringLiteral("key-7"),        QStringLiteral("key-8"),        QStringLiteral("key-9"),
-        QStringLiteral("key-backspace"), QStringLiteral("key-period"),   QStringLiteral("key-4"),
-        QStringLiteral("key-5"),        QStringLiteral("key-6"),        QStringLiteral("key-divide"),
-        QStringLiteral("key-subtract"), QStringLiteral("key-multiply"), QStringLiteral("key-quest"),
-        QStringLiteral("key-1"),        QStringLiteral("key-2"),        QStringLiteral("key-3"),
-        QStringLiteral("key-add"),      QStringLiteral("key-excl"),     QStringLiteral("key-0"),
-        QStringLiteral("key-enter"),
+        QStringLiteral("settings"),     QStringLiteral("hide"),
+        QStringLiteral("key-cand-1"),   QStringLiteral("key-cand-2"),   QStringLiteral("key-cand-3"),
+        QStringLiteral("key-cand-4"),   QStringLiteral("key-cand-5"),   QStringLiteral("key-cand-6"),
+        QStringLiteral("key-cand-7"),   QStringLiteral("key-cand-8"),   QStringLiteral("key-cand-9"),
+        QStringLiteral("key-comma"),    QStringLiteral("key-7"),        QStringLiteral("key-8"),
+        QStringLiteral("key-9"),        QStringLiteral("key-backspace"), QStringLiteral("key-period"),
+        QStringLiteral("key-4"),        QStringLiteral("key-5"),        QStringLiteral("key-6"),
+        QStringLiteral("key-divide"),   QStringLiteral("key-subtract"), QStringLiteral("key-multiply"),
+        QStringLiteral("key-quest"),    QStringLiteral("key-1"),        QStringLiteral("key-2"),
+        QStringLiteral("key-3"),        QStringLiteral("key-add"),      QStringLiteral("key-excl"),
+        QStringLiteral("key-0"),        QStringLiteral("key-enter"),
     };
     QStringList sortedKeyIds = keyIds;
     std::sort(sortedKeyIds.begin(), sortedKeyIds.end());
     QStringList sortedExpected = expectedIds;
     std::sort(sortedExpected.begin(), sortedExpected.end());
     T9_CHECK_EQ(ctx, sortedKeyIds, sortedExpected);
+    // 布局文件中的键顺序：settings/hide、候选行 1..9，随后是原 T9 键区。
+    T9_CHECK_EQ(ctx, keyIds, expectedIds);
 
     // 按钮：复用 key_defs.xml 的 settings/hide 模板，仅通过 svg_id 关联几何。
     for (const QString &buttonId : {QStringLiteral("settings"), QStringLiteral("hide")}) {
@@ -196,6 +204,21 @@ int main()
         T9_CHECK(ctx, button->keysym.isEmpty());
         T9_CHECK(ctx, button->label.isEmpty());
         T9_CHECK(ctx, !button->tooltip.isEmpty());
+    }
+
+    // 候选行：9 个主键盘区数字键（keysym 0x31..0x39，非 KP_*），标签 1..9，用于选择候选。
+    for (int i = 1; i <= 9; ++i) {
+        const KeyDef *key = findKey(keys, QStringLiteral("key-cand-%1").arg(i));
+        T9_CHECK(ctx, key != nullptr);
+        if (!key) {
+            continue;
+        }
+        T9_CHECK_EQ(ctx, key->group, QStringLiteral("t9-candidate"));
+        T9_CHECK_EQ(ctx, key->keysym, QStringLiteral("0x3") + QString::number(i));
+        T9_CHECK_EQ(ctx, key->label, QString::number(i));
+        T9_CHECK(ctx, key->charValue.isEmpty());
+        T9_CHECK(ctx, key->svgId.isEmpty());
+        T9_CHECK(ctx, key->tooltip.contains(QStringLiteral("候选")));
     }
 
     // 数字键：九宫格 7 8 9 / 4 5 6 / 1 2 3 与 0，带字母与中文标点提示。
@@ -324,8 +347,8 @@ int main()
     }
     T9_CHECK_EQ(ctx, svgRoot, QStringLiteral("svg"));
     T9_CHECK_EQ(ctx, svgWidth, QStringLiteral("380"));
-    T9_CHECK_EQ(ctx, svgHeight, QStringLiteral("360"));
-    T9_CHECK_EQ(ctx, svgViewBox, QStringLiteral("0 0 380 360"));
+    T9_CHECK_EQ(ctx, svgHeight, QStringLiteral("413"));
+    T9_CHECK_EQ(ctx, svgViewBox, QStringLiteral("0 0 380 413"));
 
     // SVG 矩形与布局键一一对应（使用 svg_id 或 id），无重复、无越界、无重叠。
     T9_CHECK_EQ(ctx, rects.size(), keys.size());
@@ -335,7 +358,7 @@ int main()
         T9_CHECK(ctx, rect.w > 0.0 && rect.h > 0.0);
         T9_CHECK(ctx, rect.x >= 0.0 && rect.y >= 0.0);
         T9_CHECK(ctx, rect.x + rect.w <= 380.0 + kEpsilon);
-        T9_CHECK(ctx, rect.y + rect.h <= 360.0 + kEpsilon);
+        T9_CHECK(ctx, rect.y + rect.h <= 413.0 + kEpsilon);
         rectIds.append(rect.id);
     }
     QStringList sortedRectIds = rectIds;
@@ -365,6 +388,7 @@ int main()
     // ---------- 几何布局断言 ----------
     RectF rSet, rHide, rComma, r7, r8, r9, rBack, rPeriod, r4, r5, r6, rDiv, rSub, rMul, rQuest;
     RectF r1, r2, r3, rAdd, rExcl, r0, rEnter;
+    QList<RectF> rCands;
     checkRect(ctx, rects, QStringLiteral("key-settings"), &rSet);
     checkRect(ctx, rects, QStringLiteral("key-hide"), &rHide);
     checkRect(ctx, rects, QStringLiteral("key-comma"), &rComma);
@@ -387,6 +411,11 @@ int main()
     checkRect(ctx, rects, QStringLiteral("key-excl"), &rExcl);
     checkRect(ctx, rects, QStringLiteral("key-0"), &r0);
     checkRect(ctx, rects, QStringLiteral("key-enter"), &rEnter);
+    for (int i = 1; i <= 9; ++i) {
+        RectF rCand;
+        checkRect(ctx, rects, QStringLiteral("key-cand-%1").arg(i), &rCand);
+        rCands.append(rCand);
+    }
 
     // 顶部工具栏位于主键区上方。
     T9_CHECK(ctx, nearlyEqual(rSet.y, 8.0));
@@ -396,6 +425,34 @@ int main()
     T9_CHECK(ctx, rSet.x + rSet.w < rHide.x);
     T9_CHECK(ctx, rHide.x + rHide.w <= 372.0 + kEpsilon);
     T9_CHECK(ctx, rSet.y + rSet.h < r7.y);
+
+    // 候选行：工具栏正下方（y=49，高 48），9 个 36 宽等宽键、间距 5，铺满 8..372；
+    // 位于所有原 T9 键（20 个键）之上，且 toolbar 之下。
+    T9_CHECK(ctx, rSet.y + rSet.h < rCands.at(0).y);
+    T9_CHECK(ctx, nearlyEqual(rCands.at(0).y, 49.0));
+    T9_CHECK(ctx, nearlyEqual(rCands.at(0).h, 48.0));
+    T9_CHECK(ctx, nearlyEqual(rCands.at(0).x, 8.0));
+    T9_CHECK(ctx, nearlyEqual(rCands.at(8).x + rCands.at(8).w, 372.0));
+    for (int i = 0; i < rCands.size(); ++i) {
+        T9_CHECK(ctx, nearlyEqual(rCands.at(i).w, 36.0));
+        T9_CHECK(ctx, nearlyEqual(rCands.at(i).h, rCands.at(0).h));
+        T9_CHECK(ctx, nearlyEqual(rCands.at(i).y, rCands.at(0).y));
+        if (i > 0) {
+            T9_CHECK(ctx, nearlyEqual(rCands.at(i).x - (rCands.at(i - 1).x + rCands.at(i - 1).w), 5.0));
+        }
+    }
+    T9_CHECK(ctx, rCands.at(0).y + rCands.at(0).h < rComma.y);
+    for (const QString &id : expectedIds) {
+        if (id == QStringLiteral("settings") || id == QStringLiteral("hide")
+            || id.startsWith(QStringLiteral("key-cand-"))) {
+            continue;
+        }
+        const RectF *rect = findRect(rects, id);
+        T9_CHECK(ctx, rect != nullptr);
+        if (rect) {
+            T9_CHECK(ctx, rCands.at(0).y + rCands.at(0).h < rect->y);
+        }
+    }
 
     // 第一行为 7 8 9，第二行 4 5 6，第三行 1 2 3，第四行 0。
     T9_CHECK(ctx, nearlyEqual(r7.y, r8.y) && nearlyEqual(r8.y, r9.y));

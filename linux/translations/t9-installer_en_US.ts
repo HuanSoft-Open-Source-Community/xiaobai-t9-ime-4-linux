@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
 <context>
@@ -14,85 +14,6 @@
 </context>
 <context>
     <name>InstallerCli</name>
-    <message>
-        <source>
-用法：
-  %1                         启动原生 DTK/Qt 图形安装向导（默认）
-  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
-  %1 --install --yes [--json] [选项]
-                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
-  %1 --uninstall [--transaction ID] --yes [--json]
-                             卸载并恢复最近一次（或指定）安装事务
-  %1 --deps-plan [--json] [选项]
-                             只读列出缺失依赖与建议的 pkexec 安装命令
-  %1 --install-deps --yes [--json] [选项]
-                             通过 pkexec 请求管理员授权安装缺失依赖
-  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
-                             离屏渲染安装向导页面并保存截图
-  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
-                             离屏启动并自检（窗口、页面、诊断数据）
-  %1 --help | --version
-
-通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）
-  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
-  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
-  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
-  --no-enable-schema                不合并 default.custom.yaml 启用方案
-  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
-  --no-deploy                       不执行 rime_deployer 部署
-  --no-reload                       不重载输入法
-  --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
-  --json                            以 JSON 输出结果（非交互模式）
-  --yes                             确认写入用户目录（非交互写入模式必填）
-  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
-  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
-
-说明：
-  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
-  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
-  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。</source>
-        <translation>Usage:
-  %1                         Launch the native DTK/Qt graphical installer wizard (default)
-  %1 --check [--json] [options]   Environment check (read-only; writes nothing)
-  %1 --install --yes [--json] [options]
-                             Deploy to the current user's directories (automatic backup before install; automatic rollback on failure)
-  %1 --uninstall [--transaction ID] --yes [--json]
-                             Uninstall and restore the most recent (or specified) installation transaction
-  %1 --deps-plan [--json] [options]
-                             Read-only list of missing dependencies and suggested pkexec install commands
-  %1 --install-deps --yes [--json] [options]
-                             Request administrator authorization via pkexec to install missing dependencies
-  %1 --screenshot &lt;file.png&gt; [--page 0..3] [options]
-                             Render an installer wizard page offscreen and save a screenshot
-  %1 --self-test [--screenshot &lt;file.png&gt;] [options]
-                             Start offscreen and self-test (window, pages, diagnostics data)
-  %1 --help | --version
-
-Common options:
-  --framework &lt;auto|fcitx5|fcitx4&gt;  Select input method framework (default auto: prefer fcitx5; fcitx4 is detect/notify only)
-  --lang &lt;auto|zh_CN|en_US&gt;         UI language (default auto: T9_LANG, system locale; fall back to Chinese when no translation is found)
-  --scheme-dir &lt;directory&gt;              Rime schema source directory (containing manifest.json)
-  --resources-dir &lt;directory&gt;           Onboard layout resource directory (containing xiaobai-t9.onboard and xiaobai-t9.svg)
-  --no-enable-schema                    Do not merge default.custom.yaml to enable the schema
-  --no-configure-fcitx                  Do not write fcitx user configuration (profile)
-  --no-deploy                           Do not run rime_deployer
-  --no-reload                           Do not reload the input method
-  --no-onboard                          Do not install the Onboard T9 user layout
-  --force                               Overwrite installation (back up conflicting files first)
-  --json                                Output results as JSON (non-interactive mode)
-  --yes                                 Confirm writes to user directories (required for non-interactive write modes)
-  --page &lt;0..3&gt;                         Screenshot page: 0 environment check, 1 install, 2 uninstall and rollback, 3 diagnostics log
-  --transaction &lt;ID&gt;                    Installation transaction ID to roll back
-
-Notes:
-  - All writes are limited to the current user's XDG directories and Rime user directory; /usr/share/rime-data is never modified.
-  - Schema activation is performed via default.custom.yaml (patch/schema_list/+) in the Rime user directory.
-  - Dependency installation invokes the system package manager via pkexec and requires confirmation in the authorization dialog.
-  - fcitx4 retains detection and code-level adaptation only and has not been verified on real hardware; currently only Deepin 25 (fcitx5) is verified.</translation>
-    </message>
     <message>
         <source>t9-installer %1（%2）</source>
         <translation>t9-installer %1 (%2)</translation>
@@ -157,6 +78,85 @@ Notes:
         <source>--page 只能与 --screenshot 一起使用</source>
         <translation>--page can only be used with --screenshot</translation>
     </message>
+    <message>
+        <source>
+用法：
+  %1                         启动原生 DTK/Qt 图形安装向导（默认）
+  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
+  %1 --install --yes [--json] [选项]
+                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
+  %1 --uninstall [--transaction ID] --yes [--json]
+                             卸载并恢复最近一次（或指定）安装事务
+  %1 --deps-plan [--json] [选项]
+                             只读列出缺失依赖与建议的 pkexec 安装命令
+  %1 --install-deps --yes [--json] [选项]
+                             通过 pkexec 请求管理员授权安装缺失依赖
+  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
+                             离屏渲染安装向导页面并保存截图
+  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
+                             离屏启动并自检（窗口、页面、诊断数据）
+  %1 --help | --version
+
+通用选项：
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：UOS V20 选 fcitx4，其他环境优先 fcitx5）
+  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
+  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
+  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
+  --no-enable-schema                不合并 default.custom.yaml 启用方案
+  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
+  --no-deploy                       不执行 rime_deployer 部署
+  --no-reload                       不重载输入法
+  --no-onboard                      不安装 Onboard T9 用户布局
+  --force                           覆盖安装（冲突文件先备份）
+  --json                            以 JSON 输出结果（非交互模式）
+  --yes                             确认写入用户目录（非交互写入模式必填）
+  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
+  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
+
+说明：
+  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
+  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
+  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
+  - fcitx4 在 UOS V20 验证（默认输入法框架）；其他环境的 fcitx4 仅保留检测与适配。</source>
+        <translation>Usage:
+  %1                         Launch the native DTK/Qt graphical installer wizard (default)
+  %1 --check [--json] [options]   Environment check (read-only; writes nothing)
+  %1 --install --yes [--json] [options]
+                             Deploy to the current user&apos;s directories (automatic backup before install; automatic rollback on failure)
+  %1 --uninstall [--transaction ID] --yes [--json]
+                             Uninstall and restore the most recent (or specified) installation transaction
+  %1 --deps-plan [--json] [options]
+                             Read-only list of missing dependencies and suggested pkexec install commands
+  %1 --install-deps --yes [--json] [options]
+                             Request administrator authorization via pkexec to install missing dependencies
+  %1 --screenshot &lt;file.png&gt; [--page 0..3] [options]
+                             Render an installer wizard page offscreen and save a screenshot
+  %1 --self-test [--screenshot &lt;file.png&gt;] [options]
+                             Start offscreen and self-test (window, pages, diagnostics data)
+  %1 --help | --version
+
+Common options:
+  --framework &lt;auto|fcitx5|fcitx4&gt;  Select input method framework (default auto: UOS V20 selects fcitx4; other environments prefer fcitx5)
+  --lang &lt;auto|zh_CN|en_US&gt;         UI language (default auto: T9_LANG, system locale; fall back to Chinese when no translation is found)
+  --scheme-dir &lt;directory&gt;              Rime schema source directory (containing manifest.json)
+  --resources-dir &lt;directory&gt;           Onboard layout resource directory (containing xiaobai-t9.onboard and xiaobai-t9.svg)
+  --no-enable-schema                    Do not merge default.custom.yaml to enable the schema
+  --no-configure-fcitx                  Do not write fcitx user configuration (profile)
+  --no-deploy                           Do not run rime_deployer
+  --no-reload                           Do not reload the input method
+  --no-onboard                          Do not install the Onboard T9 user layout
+  --force                               Overwrite installation (back up conflicting files first)
+  --json                                Output results as JSON (non-interactive mode)
+  --yes                                 Confirm writes to user directories (required for non-interactive write modes)
+  --page &lt;0..3&gt;                         Screenshot page: 0 environment check, 1 install, 2 uninstall and rollback, 3 diagnostics log
+  --transaction &lt;ID&gt;                    Installation transaction ID to roll back
+
+Notes:
+  - All writes are limited to the current user&apos;s XDG directories and Rime user directory; /usr/share/rime-data is never modified.
+  - Schema activation is performed via default.custom.yaml (patch/schema_list/+) in the Rime user directory.
+  - Dependency installation invokes the system package manager via pkexec and requires confirmation in the authorization dialog.
+  - fcitx4 is verified on UOS V20 (the default input method framework); on other environments fcitx4 keeps detection and adaptation only.</translation>
+    </message>
 </context>
 <context>
     <name>InstallerCore</name>
@@ -182,15 +182,15 @@ Notes:
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 必须是数组</source>
-        <translation>"files" in manifest.json must be an array</translation>
+        <translation>&quot;files&quot; in manifest.json must be an array</translation>
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 不能为空</source>
-        <translation>"files" in manifest.json must not be empty</translation>
+        <translation>&quot;files&quot; in manifest.json must not be empty</translation>
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 只能包含字符串</source>
-        <translation>"files" in manifest.json may only contain strings</translation>
+        <translation>&quot;files&quot; in manifest.json may only contain strings</translation>
     </message>
     <message>
         <source>方案文件不能是符号链接：%1</source>
@@ -321,10 +321,6 @@ Notes:
         <translation>Verify compatibility yourself before installing in legacy environments</translation>
     </message>
     <message>
-        <source>（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）</source>
-        <translation> (fcitx4 support covers code-level design and detection only; not yet verified on real hardware)</translation>
-    </message>
-    <message>
         <source>输入法框架</source>
         <translation>Input method framework</translation>
     </message>
@@ -377,14 +373,6 @@ Notes:
         <translation>Not found</translation>
     </message>
     <message>
-        <source>检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5</source>
-        <translation>Fcitx 4 detected (%1); fcitx4 support is not yet verified on real hardware, using Fcitx 5 this time</translation>
-    </message>
-    <message>
-        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险</source>
-        <translation>If you really need fcitx4, select it explicitly with --framework fcitx4 and accept the unverified risk</translation>
-    </message>
-    <message>
         <source>检测到 Fcitx 5（%1），但当前自动选择 Fcitx 4；未使用</source>
         <translation>Fcitx 5 detected (%1), but Fcitx 4 is auto-selected; Fcitx 5 is not used</translation>
     </message>
@@ -398,11 +386,7 @@ Notes:
     </message>
     <message>
         <source>改选“自动选择”，或先安装 %1 与 %2</source>
-        <translation>Switch to "Auto (recommended)", or install %1 and %2 first</translation>
-    </message>
-    <message>
-        <source>（fcitx4 用户目录为设计适配，未验证）</source>
-        <translation> (fcitx4 user directory is a design adaptation, unverified)</translation>
+        <translation>Switch to &quot;Auto (recommended)&quot;, or install %1 and %2 first</translation>
     </message>
     <message>
         <source>Rime 方案</source>
@@ -678,7 +662,7 @@ Notes:
     </message>
     <message>
         <source>检测到 %1 次已提交的安装事务，可在“卸载/回滚”页恢复</source>
-        <translation>Detected %1 committed installation transaction(s); restore them on the "Uninstall &amp; Rollback" page</translation>
+        <translation>Detected %1 committed installation transaction(s); restore them on the &quot;Uninstall &amp; Rollback&quot; page</translation>
     </message>
     <message>
         <source>回滚前会先备份当前状态；回滚后可重新安装</source>
@@ -698,7 +682,7 @@ Notes:
     </message>
     <message>
         <source>可在“环境检查”页点击“安装缺失依赖…”（pkexec 会请求管理员授权），或手动执行上述命令</source>
-        <translation>Click "Install missing dependencies…" on the "Environment Check" page (pkexec requests administrator authorization), or run the command above manually</translation>
+        <translation>Click &quot;Install missing dependencies…&quot; on the &quot;Environment Check&quot; page (pkexec requests administrator authorization), or run the command above manually</translation>
     </message>
     <message>
         <source>缺少依赖：%1（%2）</source>
@@ -1086,6 +1070,82 @@ Notes:
 %1
 </translation>
     </message>
+    <message>
+        <source>安装 %1（当前环境未提供对应的 Rime 插件包）</source>
+        <translation>Install %1 (no matching Rime plugin package is available in this environment)</translation>
+    </message>
+    <message>
+        <source>（UOS V20 默认 fcitx4 输入法栈）</source>
+        <translation> (UOS V20 default fcitx4 input method stack)</translation>
+    </message>
+    <message>
+        <source>（fcitx4 适配仅在 UOS V20 验证，其他环境未验证）</source>
+        <translation> (fcitx4 support is verified only on UOS V20 and is unverified on other environments)</translation>
+    </message>
+    <message>
+        <source>未检测到 fcitx4 输入法框架（或缺少 Rime 插件）</source>
+        <translation>No fcitx4 input method framework detected (or the Rime plugin is missing)</translation>
+    </message>
+    <message>
+        <source>安装 fcitx 与 fcitx-rime 后重新检查</source>
+        <translation>Install fcitx and fcitx-rime, then check again</translation>
+    </message>
+    <message>
+        <source>当前环境未提供对应的 Rime 插件包；请手动安装与系统匹配的 Rime 插件</source>
+        <translation>No matching Rime plugin package is available in this environment; install a Rime plugin matching the system manually</translation>
+    </message>
+    <message>
+        <source>检测到 Fcitx 4（%1）；fcitx4 适配仅在 UOS V20 验证，本次使用 Fcitx 5</source>
+        <translation>Fcitx 4 detected (%1); fcitx4 support is verified only on UOS V20, using Fcitx 5 this time</translation>
+    </message>
+    <message>
+        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择（非 UOS 环境未验证）</source>
+        <translation>If you really need fcitx4, select it explicitly with --framework fcitx4 (unverified outside UOS)</translation>
+    </message>
+    <message>
+        <source>UOS 20 使用 fcitx4 输入法框架，请改选“自动选择”或 fcitx4</source>
+        <translation>UOS 20 uses the fcitx4 input method framework; choose &quot;Auto&quot; or fcitx4</translation>
+    </message>
+    <message>
+        <source>改选“自动选择”；当前环境未提供所选框架的 Rime 插件包</source>
+        <translation>Choose &quot;Auto&quot;; no Rime plugin package for the selected framework is available in this environment</translation>
+    </message>
+    <message>
+        <source>（UOS V20 fcitx4 用户目录）</source>
+        <translation> (UOS V20 fcitx4 user directory)</translation>
+    </message>
+    <message>
+        <source>（fcitx4 用户目录仅在 UOS V20 验证，其他环境未验证）</source>
+        <translation> (fcitx4 user directory is verified only on UOS V20 and is unverified on other environments)</translation>
+    </message>
+    <message>
+        <source>安装 librime-data 等 Rime 数据包</source>
+        <translation>Install librime-data and other Rime data packages</translation>
+    </message>
+    <message>
+        <source>安装 librime-data（提供 default.yaml）</source>
+        <translation>Install librime-data (provides default.yaml)</translation>
+    </message>
+    <message>
+        <source>UOS 20 默认软件源未提供 Rime Lua 插件；请从可信来源手动安装与系统 librime 版本匹配的 Lua 插件（本项目不编译、不分发 Rime 引擎或插件）</source>
+        <translation>UOS 20 default repositories do not provide the Rime Lua plugin; install a Lua plugin matching the system librime version manually from a trusted source (this project does not build or distribute the Rime engine or plugins)</translation>
+    </message>
+    <message>
+        <source>安装 libopencc2-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 simplifier/opencc_config</source>
+        <translation>Install libopencc2-data, or adjust simplifier/opencc_config in xiaobai_simp.custom.yaml in the user directory</translation>
+    </message>
+    <message>
+        <source>fcitx4 的 fcitx-remote 不提供当前输入法名称查询（不支持 -n），已跳过</source>
+        <translation>fcitx4&apos;s fcitx-remote does not support querying the current input method name (-n is unsupported); skipped</translation>
+    </message>
+    <message>
+        <source>未发现可通过软件包安装的缺失依赖；Lua 插件未随系统软件源提供，需手动安装（见 Lua 插件）</source>
+        <translation>No missing dependencies installable via packages were found; the Lua plugin is not provided by system repositories and must be installed manually (see Lua plugin)</translation>
+    </message>
+    <message>
+        <source>UOS 20 默认软件源未提供 Rime Lua 插件；请手动安装与系统 librime 版本匹配的 Lua 插件</source>
+        <translation>UOS 20 default repositories do not provide the Rime Lua plugin; install a Lua plugin matching the system librime version manually</translation>
+    </message>
 </context>
 <context>
     <name>InstallerMain</name>
@@ -1278,7 +1338,7 @@ Notes:
     </message>
     <message>
         <source>安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。</source>
-        <translation>Install or upgrade the T9 schema, fcitx configuration and Onboard layout; changes are recorded as transactions and can be restored in "Uninstall &amp; Rollback".</translation>
+        <translation>Install or upgrade the T9 schema, fcitx configuration and Onboard layout; changes are recorded as transactions and can be restored in &quot;Uninstall &amp; Rollback&quot;.</translation>
     </message>
     <message>
         <source>输入法框架</source>
@@ -1287,10 +1347,6 @@ Notes:
     <message>
         <source>自动选择（推荐）</source>
         <translation>Auto (Recommended)</translation>
-    </message>
-    <message>
-        <source>Fcitx 4（未验证）</source>
-        <translation>Fcitx 4 (Unverified)</translation>
     </message>
     <message>
         <source>将执行</source>
@@ -1366,7 +1422,7 @@ Notes:
     </message>
     <message>
         <source>完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。</source>
-        <translation>Full environment check report and this session's operation log; copy it for whoever is helping you troubleshoot.</translation>
+        <translation>Full environment check report and this session&apos;s operation log; copy it for whoever is helping you troubleshoot.</translation>
     </message>
     <message>
         <source>复制诊断信息</source>
@@ -1386,7 +1442,7 @@ Notes:
     </message>
     <message>
         <source> 环境满足安装条件，可前往“安装”页开始。</source>
-        <translation> Environment meets installation requirements; continue on the "Install" page.</translation>
+        <translation> Environment meets installation requirements; continue on the &quot;Install&quot; page.</translation>
     </message>
     <message>
         <source> 请先处理阻塞项后再安装。</source>
@@ -1394,7 +1450,7 @@ Notes:
     </message>
     <message>
         <source>未找到有效的方案源目录，请点击“浏览…”指定</source>
-        <translation>No valid schema source directory found; click "Browse…" to specify one</translation>
+        <translation>No valid schema source directory found; click &quot;Browse…&quot; to specify one</translation>
     </message>
     <message>
         <source>自动查找：%1</source>
@@ -1402,7 +1458,7 @@ Notes:
     </message>
     <message>
         <source>未找到有效的 Onboard 布局资源，请点击“浏览…”指定</source>
-        <translation>No valid Onboard layout resources found; click "Browse…" to specify them</translation>
+        <translation>No valid Onboard layout resources found; click &quot;Browse…&quot; to specify them</translation>
     </message>
     <message>
         <source>建议：%1</source>
@@ -1426,7 +1482,7 @@ Notes:
     </message>
     <message>
         <source>检查尚未完成，请点击“重新检查”。</source>
-        <translation>Check not completed yet; click "Check Again".</translation>
+        <translation>Check not completed yet; click &quot;Check Again&quot;.</translation>
     </message>
     <message>
         <source>资源目录：%1</source>
@@ -1442,7 +1498,7 @@ Notes:
     </message>
     <message>
         <source>存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。</source>
-        <translation>%1 blocking item(s); resolve them on the "Environment Check" page and check again.</translation>
+        <translation>%1 blocking item(s); resolve them on the &quot;Environment Check&quot; page and check again.</translation>
     </message>
     <message>
         <source>尚未选定输入法框架，无法确定安装位置。</source>
@@ -1684,11 +1740,11 @@ Exit code: %2
     </message>
     <message>
         <source>请查看“诊断日志”页了解详情。</source>
-        <translation>See the "Diagnostics Log" page for details.</translation>
+        <translation>See the &quot;Diagnostics Log&quot; page for details.</translation>
     </message>
     <message>
         <source>环境检查存在 %1 项阻塞，无法安装；请先在“环境检查”页处理。</source>
-        <translation>The environment check has %1 blocking item(s); resolve them on the "Environment Check" page first.</translation>
+        <translation>The environment check has %1 blocking item(s); resolve them on the &quot;Environment Check&quot; page first.</translation>
     </message>
     <message>
         <source>无法开始安装：%1</source>
@@ -1787,6 +1843,10 @@ Error: %1</translation>
     <message>
         <source>卸载/回滚失败</source>
         <translation>Uninstall/Rollback Failed</translation>
+    </message>
+    <message>
+        <source>Fcitx 4</source>
+        <translation>Fcitx 4</translation>
     </message>
 </context>
 </TS>

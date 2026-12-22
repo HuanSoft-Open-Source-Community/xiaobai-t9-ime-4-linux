@@ -82,7 +82,7 @@ struct SettingsApplyResult {
 
 /// 受管键全部写入用户级补丁；绝不触碰共享 schema 或 /usr/share/rime-data/default.yaml。
 ///
-/// 文件布局（fcitx5；fcitx4 为 $XDG_CONFIG_HOME/fcitx/rime，代码级兼容未验证）：
+/// 文件布局（fcitx5；fcitx4 为 $XDG_CONFIG_HOME/fcitx/rime，已在 UOS V20 验证）：
 ///   <rimeUserDir>/xiaobai_simp.custom.yaml : xiaobai/learning、xiaobai/combine、
 ///                                            translator/spelling_hints、
 ///                                            custom_phrase/enable_completion、

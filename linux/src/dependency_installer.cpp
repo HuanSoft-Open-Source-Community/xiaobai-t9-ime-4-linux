@@ -39,48 +39,83 @@ bool DependencyInstaller::isValidPackageName(const QString &name)
     return re.match(name).hasMatch();
 }
 
+QString DependencyInstaller::packageForEnvironment(const Environment &environment, const QString &packageName)
+{
+    if (!isUosEnvironment(environment)) {
+        return packageName;
+    }
+    if (packageName == QLatin1String("rime-prelude") || packageName == QLatin1String("rime-essay")) {
+        return QStringLiteral("librime-data");
+    }
+    if (packageName == QLatin1String("rime-data-stroke")) {
+        return QStringLiteral("librime-data-stroke");
+    }
+    if (packageName == QLatin1String("libopencc-data")) {
+        return QStringLiteral("libopencc2-data");
+    }
+    if (packageName == QLatin1String("pkexec")) {
+        return QStringLiteral("policykit-1");
+    }
+    if (packageName == QLatin1String("librime-plugin-lua") || packageName == QLatin1String("librime-plugin-octagram")
+        || packageName == QLatin1String("fcitx5") || packageName == QLatin1String("fcitx5-rime")) {
+        return QString();
+    }
+    return packageName;
+}
+
 QStringList DependencyInstaller::missingPackageSuggestions(const Environment &environment)
 {
     QStringList packages;
+    const bool uos = isUosEnvironment(environment);
+    const auto addPackage = [&environment, &packages](const QString &packageName) {
+        appendUnique(packages, packageForEnvironment(environment, packageName));
+    };
 
-    // fcitx 框架与 Rime 插件
-    if (!environment.fcitx5.installed && !environment.fcitx4.installed) {
-        appendUnique(packages, QStringLiteral("fcitx5"));
-        appendUnique(packages, QStringLiteral("fcitx5-rime"));
+    // fcitx 框架与 Rime 插件。UOS V20 只按 fcitx4 栈验收，不产生任何 fcitx5 建议。
+    if (uos) {
+        if (!environment.fcitx4.installed) {
+            addPackage(QStringLiteral("fcitx"));
+            addPackage(QStringLiteral("fcitx-rime"));
+        } else if (!environment.fcitx4.rimeAddonAvailable) {
+            addPackage(QStringLiteral("fcitx-rime"));
+        }
+    } else if (!environment.fcitx5.installed && !environment.fcitx4.installed) {
+        addPackage(QStringLiteral("fcitx5"));
+        addPackage(QStringLiteral("fcitx5-rime"));
     } else {
         if (environment.fcitx5.installed && !environment.fcitx5.rimeAddonAvailable) {
-            appendUnique(packages, QStringLiteral("fcitx5-rime"));
+            addPackage(QStringLiteral("fcitx5-rime"));
         }
         if (environment.fcitx4.installed && !environment.fcitx4.rimeAddonAvailable) {
-            // 设计建议：Debian 系常见包名，旧栈未验证。
-            appendUnique(packages, QStringLiteral("fcitx-rime"));
+            // UOS V20 使用 fcitx-rime 包名。
+            addPackage(QStringLiteral("fcitx-rime"));
         }
     }
 
     // librime 及 t9 方案依赖的内置插件（lua、octagram）。
     if (!environment.rime.librimeFound) {
-        appendUnique(packages, QStringLiteral("librime1"));
+        addPackage(QStringLiteral("librime1"));
     }
     if (!environment.rime.rimeDeployerFound) {
-        appendUnique(packages, QStringLiteral("librime-bin"));
+        addPackage(QStringLiteral("librime-bin"));
     }
     if (!environment.rime.rimePlugins.contains(QStringLiteral("lua"))) {
-        appendUnique(packages, QStringLiteral("librime-plugin-lua"));
+        addPackage(QStringLiteral("librime-plugin-lua"));
     }
     if (!environment.rime.rimePlugins.contains(QStringLiteral("octagram"))) {
-        appendUnique(packages, QStringLiteral("librime-plugin-octagram"));
+        addPackage(QStringLiteral("librime-plugin-octagram"));
     }
 
     // onboard 屏幕键盘及 gsettings。
     if (!environment.onboard.installed) {
-        appendUnique(packages, QStringLiteral("onboard"));
+        addPackage(QStringLiteral("onboard"));
     } else if (environment.onboard.settingsToolPath.isEmpty()) {
-        appendUnique(packages, QStringLiteral("libglib2.0-bin"));
+        addPackage(QStringLiteral("libglib2.0-bin"));
     }
 
     // 可选提权入口依赖。
     if (!environment.pkexecFound) {
-        appendUnique(packages, QStringLiteral("pkexec"));
+        addPackage(QStringLiteral("pkexec"));
     }
     return packages;
 }

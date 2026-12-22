@@ -1,0 +1,483 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# 小白 T9 软键盘启动包装器（t9-onboard）：
+#   - 读取用户级背景 $XDG_CONFIG_HOME/t9linux/onboard-background.png（仅 XDG 用户目录，只读）；
+#   - 背景存在且合法时，加载系统 Onboard，在 KeyboardWidget 绘制键盘 frame 后按 cover 方式
+#     把背景图裁剪绘制到圆角键盘区域内，再重绘键盘 frame 边线，键帽仍由 Onboard 绘制在最上层；
+#   - 没有背景时直接等价于系统 onboard；背景损坏、配置路径异常、加载/绘制/启动失败时向
+#     stderr 输出明确警告并回退到系统 onboard；
+#   - 参数原样透传给系统 Onboard（--layout、--size 等），不改变、不拦截任何键盘事件。
+#
+# 背景路径、PNG 校验与符号链接拒绝规则与控制中心（OnboardBackground）保持一致：
+# 最大 2 MiB、单边最大 4096 像素、仅常规文件、不跟随符号链接。
+"""Xiaobai T9 Onboard launcher with user background support."""
+
+import io
+import math
+import os
+import stat
+import struct
+import sys
+
+BACKGROUND_DIR_NAME = "t9linux"
+BACKGROUND_FILE_NAME = "onboard-background.png"
+MAX_BACKGROUND_BYTES = 2 * 1024 * 1024
+MAX_BACKGROUND_DIMENSION = 4096
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+STANDARD_PATH_DIRS = (
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/local/sbin",
+    "/usr/sbin",
+    "/sbin",
+)
+WARNING_PREFIX = "t9-onboard: "
+
+
+def warn(message):
+    """Write a single warning line to stderr; never raise from warning output."""
+    try:
+        sys.stderr.write(WARNING_PREFIX + message + "\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
+def _exception_text(exc):
+    text = str(exc).strip()
+    if not text:
+        text = exc.__class__.__name__
+    return " ".join(text.split())
+
+
+def _trim_trailing_slash(value):
+    while len(value) > 1 and value.endswith("/"):
+        value = value[:-1]
+    return value
+
+
+def _config_home(env):
+    """Mirror t9::XdgPaths::configHome(): absolute XDG_CONFIG_HOME or $HOME/.config."""
+    home = _trim_trailing_slash(env.get("HOME", ""))
+    value = _trim_trailing_slash(env.get("XDG_CONFIG_HOME", ""))
+    if value.startswith("/"):
+        return value
+    if home and home != "/":
+        return home + "/.config"
+    return ""
+
+
+def resolve_background_path(env=None):
+    """Return the user background path, or None when no XDG config directory exists."""
+    if env is None:
+        env = os.environ
+    config_home = _config_home(env)
+    if not config_home:
+        return None
+    prefix = config_home if config_home != "/" else ""
+    return prefix + "/" + BACKGROUND_DIR_NAME + "/" + BACKGROUND_FILE_NAME
+
+
+def _is_executable_file(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and bool(st.st_mode & 0o111)
+
+
+def find_system_onboard(env=None, self_path=None):
+    """Locate the real system onboard executable, skipping the wrapper itself."""
+    if env is None:
+        env = os.environ
+    if self_path is None:
+        self_path = sys.argv[0] if sys.argv else ""
+    self_real = os.path.realpath(self_path) if self_path else ""
+    self_stat = None
+    if self_path:
+        try:
+            self_stat = os.stat(self_path)
+        except OSError:
+            self_stat = None
+
+    directories = []
+    path_value = env.get("PATH", os.defpath)
+    for entry in path_value.split(os.pathsep):
+        if entry and os.path.isabs(entry) and entry not in directories:
+            directories.append(entry)
+    for entry in STANDARD_PATH_DIRS:
+        if entry not in directories:
+            directories.append(entry)
+
+    for directory in directories:
+        candidate = os.path.join(directory, "onboard")
+        if not _is_executable_file(candidate):
+            continue
+        try:
+            candidate_real = os.path.realpath(candidate)
+        except OSError:
+            continue
+        if self_real and candidate_real == self_real:
+            continue
+        if self_stat is not None:
+            try:
+                candidate_stat = os.stat(candidate)
+            except OSError:
+                continue
+            if (candidate_stat.st_dev == self_stat.st_dev
+                    and candidate_stat.st_ino == self_stat.st_ino):
+                continue
+        return candidate
+    return None
+
+
+def validate_png_header(data):
+    """Validate PNG header/dimensions; return an error reason or None."""
+    if not data:
+        return "PNG 数据为空"
+    if len(data) > MAX_BACKGROUND_BYTES:
+        return "PNG 文件大小超过 2 MiB 上限"
+    if len(data) < 33:
+        return "PNG 数据过短"
+    if data[:8] != PNG_SIGNATURE:
+        return "不是有效的 PNG 文件（文件签名不匹配）"
+    if data[12:16] != b"IHDR":
+        return "PNG 缺少 IHDR 头"
+    width = struct.unpack(">I", data[16:20])[0]
+    height = struct.unpack(">I", data[20:24])[0]
+    if (width == 0 or height == 0
+            or width > MAX_BACKGROUND_DIMENSION
+            or height > MAX_BACKGROUND_DIMENSION):
+        return "PNG 尺寸 %d×%d 超过 %d×%d 上限" % (
+            width, height, MAX_BACKGROUND_DIMENSION, MAX_BACKGROUND_DIMENSION)
+    return None
+
+
+def _read_background_bytes(path):
+    """Read background bytes without following symlinks; return (status, reason, data)."""
+    directory = os.path.dirname(path)
+    try:
+        if os.path.islink(directory):
+            return "unusable", "配置目录是符号链接，已忽略", None
+    except OSError:
+        pass
+    try:
+        lst = os.lstat(path)
+    except FileNotFoundError:
+        return "none", "", None
+    except OSError as exc:
+        return "unusable", "无法读取背景文件：%s" % _exception_text(exc), None
+    if stat.S_ISLNK(lst.st_mode):
+        return "unusable", "背景文件是符号链接，不会被读取", None
+    if not stat.S_ISREG(lst.st_mode):
+        return "unusable", "背景路径不是常规文件，已忽略", None
+    if lst.st_size > MAX_BACKGROUND_BYTES:
+        return "unusable", "背景文件超过 2 MiB 上限", None
+
+    flags = os.O_RDONLY
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = -1
+    try:
+        fd = os.open(path, flags)
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            return "unusable", "背景路径不是常规文件，已忽略", None
+        if (fst.st_dev != lst.st_dev or fst.st_ino != lst.st_ino):
+            return "unusable", "背景文件在读取过程中发生变化，已忽略", None
+        if fst.st_size > MAX_BACKGROUND_BYTES:
+            return "unusable", "背景文件超过 2 MiB 上限", None
+        stream = os.fdopen(fd, "rb")
+        fd = -1
+        try:
+            data = stream.read(MAX_BACKGROUND_BYTES + 1)
+        finally:
+            stream.close()
+    except FileNotFoundError:
+        return "none", "", None
+    except OSError as exc:
+        return "unusable", "无法读取背景文件：%s" % _exception_text(exc), None
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    if len(data) > MAX_BACKGROUND_BYTES:
+        return "unusable", "背景文件超过 2 MiB 上限", None
+    return "ok", "", data
+
+
+def _decode_png(data, width, height):
+    """Decode PNG bytes headlessly with GdkPixbuf and cairo; return (surface, reason)."""
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+        loader.write(data)
+        loader.close()
+        pixbuf = loader.get_pixbuf()
+        if pixbuf is None:
+            return None, "背景文件无法解码为 PNG 图片"
+        if pixbuf.get_width() != width or pixbuf.get_height() != height:
+            return None, "PNG 头部尺寸与解码结果不一致"
+    except Exception as exc:
+        return None, "无法解码背景 PNG：%s" % _exception_text(exc)
+    try:
+        import cairo
+        surface = cairo.ImageSurface.create_from_png(io.BytesIO(data))
+    except Exception as exc:
+        return None, "无法加载背景 PNG：%s" % _exception_text(exc)
+    if surface.get_width() != width or surface.get_height() != height:
+        return None, "PNG 头部尺寸与解码结果不一致"
+    return surface, ""
+
+
+def load_background(path):
+    """Inspect and decode the background; return (status, reason, surface).
+
+    status is one of "none" (no file/XDG config), "unusable" (warn and fall back)
+    or "ready" (surface holds a decoded cairo image surface).
+    """
+    if not path:
+        return "none", "", None
+    status, reason, data = _read_background_bytes(path)
+    if status != "ok":
+        return status, reason, None
+    header_error = validate_png_header(data)
+    if header_error:
+        return "unusable", header_error, None
+    width = struct.unpack(">I", data[16:20])[0]
+    height = struct.unpack(">I", data[20:24])[0]
+    surface, reason = _decode_png(data, width, height)
+    if surface is None:
+        return "unusable", reason, None
+    return "ready", "", surface
+
+
+def _frame_rect(view):
+    getter = getattr(view, "get_keyboard_frame_rect", None)
+    if not callable(getter):
+        return None
+    try:
+        rect = getter()
+        if rect is None:
+            return None
+        x = float(rect.x)
+        y = float(rect.y)
+        w = float(rect.w)
+        h = float(rect.h)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not (math.isfinite(x) and math.isfinite(y)
+            and math.isfinite(w) and math.isfinite(h)):
+        return None
+    return x, y, w, h
+
+
+def _rounded_rect_path(context, x, y, w, h, radius):
+    x0 = x
+    y0 = y
+    x1 = x + w
+    y1 = y + h
+    try:
+        r = float(radius)
+    except (TypeError, ValueError):
+        r = 0.0
+    if not math.isfinite(r) or r <= 0.0:
+        context.rectangle(x0, y0, w, h)
+        return
+    r = min(r, w / 2.0, h / 2.0)
+    if r <= 0.0:
+        context.rectangle(x0, y0, w, h)
+        return
+    context.move_to(x0 + r, y0)
+    context.line_to(x1 - r, y0)
+    context.arc(x1 - r, y0 + r, r, -math.pi / 2.0, 0.0)
+    context.line_to(x1, y1 - r)
+    context.arc(x1 - r, y1 - r, r, 0.0, math.pi / 2.0)
+    context.line_to(x0 + r, y1)
+    context.arc(x0 + r, y1 - r, r, math.pi / 2.0, math.pi)
+    context.line_to(x0, y0 + r)
+    context.arc(x0 + r, y0 + r, r, math.pi, math.pi * 1.5)
+    context.close_path()
+
+
+def _frame_is_drawn(view, layout_view_module, decorated):
+    """Return True when Onboard drew a rounded keyboard frame around the layout."""
+    if not decorated:
+        return False
+    config = getattr(layout_view_module, "config", None)
+    try:
+        if bool(getattr(config, "xid_mode", False)):
+            return False
+    except Exception:
+        return False
+    can_draw_frame = getattr(view, "can_draw_frame", None)
+    if callable(can_draw_frame):
+        try:
+            return bool(can_draw_frame())
+        except Exception:
+            return False
+    return True
+
+
+def draw_background_image(view, context, surface, layout_view_module, decorated, lod=None):
+    """Draw the background over the keyboard frame; return True when painted."""
+    if surface is None:
+        return False
+    rect = _frame_rect(view)
+    if rect is None:
+        return False
+    x, y, w, h = rect
+    if w <= 0.0 or h <= 0.0:
+        return False
+    iw = surface.get_width()
+    ih = surface.get_height()
+    if iw <= 0 or ih <= 0:
+        return False
+
+    config = getattr(layout_view_module, "config", None)
+    try:
+        corner_radius = float(getattr(config, "CORNER_RADIUS", 0.0))
+    except (TypeError, ValueError):
+        corner_radius = 0.0
+    frame = _frame_is_drawn(view, layout_view_module, decorated)
+
+    try:
+        import cairo
+    except Exception:
+        cairo = None
+
+    painted = False
+    context.save()
+    try:
+        context.new_path()
+        if frame:
+            _rounded_rect_path(context, x, y, w, h, corner_radius)
+        else:
+            context.rectangle(x, y, w, h)
+        context.clip()
+        scale = max(w / float(iw), h / float(ih))
+        draw_w = iw * scale
+        draw_h = ih * scale
+        dx = x + (w - draw_w) / 2.0
+        dy = y + (h - draw_h) / 2.0
+        context.translate(dx, dy)
+        context.scale(scale, scale)
+        context.set_source_surface(surface, 0.0, 0.0)
+        if cairo is not None:
+            try:
+                pattern = context.get_source()
+                pattern.set_filter(getattr(cairo, "FILTER_GOOD", pattern.get_filter()))
+            except Exception:
+                pass
+        context.paint()
+        painted = True
+    finally:
+        context.restore()
+        try:
+            context.new_path()
+        except Exception:
+            pass
+
+    if frame and painted:
+        draw_frame = getattr(view, "draw_keyboard_frame", None)
+        if callable(draw_frame):
+            draw_frame(context, lod)
+    return painted
+
+
+def install_background_patch(layout_view_module, surface):
+    """Monkeypatch LayoutView._draw_background to paint the background after Onboard."""
+    cls = layout_view_module.LayoutView
+    original = getattr(cls, "_draw_background")
+    if getattr(cls, "_t9_background_patch_installed", False):
+        cls._t9_background_surface = surface
+        return cls._t9_background_original_draw_background
+
+    def patched_draw_background(self, context, lod):
+        decorated = original(self, context, lod)
+        try:
+            draw_background_image(self, context, cls._t9_background_surface,
+                                  layout_view_module, decorated, lod)
+        except Exception as exc:
+            if not getattr(cls, "_t9_background_draw_warned", False):
+                cls._t9_background_draw_warned = True
+                warn("绘制软键盘背景失败（%s）；继续使用 Onboard 默认背景" % _exception_text(exc))
+        return decorated
+
+    cls._t9_background_original_draw_background = original
+    cls._t9_background_surface = surface
+    cls._t9_background_patch_installed = True
+    cls._draw_background = patched_draw_background
+    return original
+
+
+def _exec_system_onboard(system_onboard, args):
+    try:
+        os.execv(system_onboard, [system_onboard] + list(args))
+    except OSError as exc:
+        warn("无法启动系统 onboard（%s）：%s" % (system_onboard, _exception_text(exc)))
+        return 127
+    return 127
+
+
+def _system_exit_code(exc):
+    code = exc.code
+    if code is None:
+        return 0
+    if isinstance(code, int):
+        return code
+    warn("Onboard 退出：%s" % _exception_text(Exception(str(code))))
+    return 1
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    system_onboard = find_system_onboard()
+    if not system_onboard:
+        warn("未找到系统 onboard 可执行文件，无法启动软键盘")
+        return 127
+
+    background_path = resolve_background_path()
+    status, reason, surface = load_background(background_path)
+    if status == "unusable":
+        warn("%s；将回退到系统 onboard（无自定义背景）" % reason)
+        return _exec_system_onboard(system_onboard, args)
+    if status != "ready" or surface is None:
+        return _exec_system_onboard(system_onboard, args)
+
+    old_argv0 = sys.argv[0] if sys.argv else system_onboard
+    try:
+        if sys.argv:
+            sys.argv[0] = system_onboard
+        else:
+            sys.argv.append(system_onboard)
+        try:
+            import Onboard.LayoutView as layout_view_module
+            install_background_patch(layout_view_module, surface)
+            from Onboard.Exceptions import chain_handler
+            sys.excepthook = chain_handler
+            from Onboard.OnboardGtk import OnboardGtk
+            OnboardGtk()
+        except SystemExit as exc:
+            return _system_exit_code(exc)
+        except Exception as exc:
+            warn("启动带背景的 Onboard 失败（%s）；将回退到系统 onboard（无自定义背景）"
+                 % _exception_text(exc))
+            return _exec_system_onboard(system_onboard, args)
+        return 0
+    finally:
+        if sys.argv:
+            sys.argv[0] = old_argv0
+        else:
+            sys.argv.append(old_argv0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

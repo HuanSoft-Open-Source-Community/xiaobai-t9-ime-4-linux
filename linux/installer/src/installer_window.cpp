@@ -338,7 +338,7 @@ QWidget *InstallerWindow::createInstallPage()
     frameworkCombo_ = new DComboBox(panel);
     frameworkCombo_->addItem(tr("自动选择（推荐）"), QStringLiteral("auto"));
     frameworkCombo_->addItem(QStringLiteral("Fcitx 5"), QStringLiteral("fcitx5"));
-    frameworkCombo_->addItem(tr("Fcitx 4（未验证）"), QStringLiteral("fcitx4"));
+    frameworkCombo_->addItem(tr("Fcitx 4"), QStringLiteral("fcitx4"));
     frameworkCombo_->setMinimumWidth(180);
     frameworkRow->addWidget(frameworkCombo_);
     panelLayout->addLayout(frameworkRow);

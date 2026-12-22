@@ -11,6 +11,7 @@ namespace {
 const char *const kAppId = "cn.org.huansoft.xiaobai-t9-ime";
 const char *const kInstallerSuffix = ".installer";
 const char *const kSettingsSuffix = ".settings";
+const char *const kKeyboardSuffix = ".keyboard";
 
 } // namespace
 
@@ -29,6 +30,11 @@ QString settingsDesktopFileId()
     return appId() + QString::fromLatin1(kSettingsSuffix);
 }
 
+QString keyboardDesktopFileId()
+{
+    return appId() + QString::fromLatin1(kKeyboardSuffix);
+}
+
 QString installerIconName()
 {
     return installerDesktopFileId();
@@ -39,6 +45,11 @@ QString settingsIconName()
     return settingsDesktopFileId();
 }
 
+QString keyboardIconName()
+{
+    return keyboardDesktopFileId();
+}
+
 QString installerExecutableName()
 {
     return QStringLiteral("t9-installer");
@@ -47,6 +58,11 @@ QString installerExecutableName()
 QString settingsExecutableName()
 {
     return QStringLiteral("t9-settings");
+}
+
+QString keyboardExecutableName()
+{
+    return QStringLiteral("t9-onboard");
 }
 
 QString installerDisplayName()

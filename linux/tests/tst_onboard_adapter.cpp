@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// OnboardAdapter 单元测试：布局发现/优先级/校验、启动与 gsettings 命令构造、D-Bus 不可用降级。
+// OnboardAdapter 单元测试：布局发现/优先级/校验、t9-onboard 包装器优先与回退、
+// 启动与 gsettings 命令构造、D-Bus 不可用降级。
 #include "test_support.h"
 
 #include <QDir>
@@ -159,6 +160,79 @@ int main()
         T9_CHECK(ctx, emptyAdapter.defaultLayout().isEmpty());
         T9_CHECK(ctx, !emptyAdapter.startCommand(OnboardLaunchOptions(), &error).isValid());
         T9_CHECK_CONTAINS(ctx, error, QStringLiteral("没有可用的 onboard 布局"));
+    }
+
+    // ---------- 软键盘包装器优先：t9-onboard 存在时启动命令指向包装器，否则回退系统 onboard ----------
+    {
+        const QString root = testRoot(QStringLiteral("tst_onboard_wrapper"));
+        const QString sysroot = root + "/sysroot";
+        const QString xdgData = root + "/xdg-data";
+        writeScript(root + "/bin/onboard", "exit 0\n");
+        writeScript(root + "/bin/t9-onboard", "exit 0\n");
+        writeFile(xdgData + "/onboard/layouts/xiaobai-t9.onboard", "<layout/>\n");
+        writeFile(xdgData + "/onboard/layouts/Phone.onboard", "<layout/>\n");
+        QProcessEnvironment env = onboardEnv(root, sysroot);
+        env.insert(QStringLiteral("XDG_DATA_HOME"), xdgData);
+        const XdgPaths paths(env);
+        OnboardAdapter adapter(paths);
+
+        T9_CHECK(ctx, adapter.isInstalled());
+        T9_CHECK_EQ(ctx, adapter.executable(), root + "/bin/onboard");
+        T9_CHECK_EQ(ctx, adapter.wrapperExecutable(), root + "/bin/t9-onboard");
+        QString error;
+        OnboardLaunchOptions options;
+        options.layout = QStringLiteral("xiaobai-t9");
+        options.size = QStringLiteral("380x413");
+        Command start = adapter.startCommand(options, &error);
+        T9_CHECK(ctx, start.isValid());
+        T9_CHECK(ctx, error.isEmpty());
+        T9_CHECK_EQ(ctx, start.program, root + "/bin/t9-onboard");
+        T9_CHECK_EQ(ctx, start.arguments.join(QStringLiteral(" ")),
+                    QStringLiteral("--layout xiaobai-t9 --size 380x413"));
+
+        // 包装器不存在（如旧安装树）时保持直接调用系统 onboard 的兼容行为。
+        T9_CHECK(ctx, QFile::remove(root + "/bin/t9-onboard"));
+        T9_CHECK(ctx, adapter.wrapperExecutable().isEmpty());
+        start = adapter.startCommand(options, &error);
+        T9_CHECK(ctx, start.isValid());
+        T9_CHECK_EQ(ctx, start.program, root + "/bin/onboard");
+        T9_CHECK_EQ(ctx, start.arguments.join(QStringLiteral(" ")),
+                    QStringLiteral("--layout xiaobai-t9 --size 380x413"));
+    }
+
+    // ---------- 包装器查找：appDir 同目录 > appDir/../bin > PATH；忽略不可执行文件 ----------
+    {
+        const QString root = testRoot(QStringLiteral("tst_onboard_wrapper_lookup"));
+        const QString sysroot = root + "/sysroot";
+        const QString appDir = root + "/app/bin";
+        const QString siblingDir = root + "/app/sbin";
+        const QString pathDir = root + "/path-bin";
+        QDir().mkpath(appDir);
+        QDir().mkpath(siblingDir);
+        writeScript(pathDir + "/t9-onboard", "exit 0\n");
+        writeScript(appDir + "/t9-onboard", "exit 0\n");
+        QProcessEnvironment env = onboardEnv(root, sysroot);
+        env.insert(QStringLiteral("PATH"), pathDir);
+        const XdgPaths paths(env);
+
+        // appDir 下的包装器优先于 PATH。
+        T9_CHECK_EQ(ctx, OnboardAdapter::findWrapperExecutable(appDir, paths),
+                    appDir + "/t9-onboard");
+        // appDir 不可执行：忽略并回退到 PATH。
+        T9_CHECK(ctx, writeFile(appDir + "/t9-onboard", "not executable\n", 0644));
+        T9_CHECK_EQ(ctx, OnboardAdapter::findWrapperExecutable(appDir, paths),
+                    pathDir + "/t9-onboard");
+        // appDir 无包装器：查找 appDir/../bin/t9-onboard。
+        T9_CHECK(ctx, QFile::remove(appDir + "/t9-onboard"));
+        T9_CHECK(ctx, writeScript(root + "/app/bin/t9-onboard", "exit 0\n"));
+        T9_CHECK_EQ(ctx, OnboardAdapter::findWrapperExecutable(siblingDir, paths),
+                    root + "/app/bin/t9-onboard");
+        // appDir 为空：只按 PATH / T9_SYSROOT 查找。
+        T9_CHECK_EQ(ctx, OnboardAdapter::findWrapperExecutable(QString(), paths),
+                    pathDir + "/t9-onboard");
+        T9_CHECK(ctx, QFile::remove(pathDir + "/t9-onboard"));
+        T9_CHECK(ctx, QFile::remove(root + "/app/bin/t9-onboard"));
+        T9_CHECK(ctx, OnboardAdapter::findWrapperExecutable(appDir, paths).isEmpty());
     }
 
     // ---------- 未安装 onboard / gsettings ----------

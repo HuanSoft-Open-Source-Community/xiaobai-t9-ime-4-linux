@@ -235,7 +235,7 @@ FcitxInfo probeFcitx(FcitxFramework framework,
         info.rimeAddonAvailable = !addonConf.isEmpty();
         info.addonDetail = info.rimeAddonAvailable
                 ? addonConf
-                : QStringLiteral("缺少 fcitx/addon/fcitx-rime.conf（fcitx-rime，设计适配未验证）");
+                : QStringLiteral("缺少 fcitx/addon/fcitx-rime.conf（fcitx-rime）");
     }
 
     info.installed = !info.binaryPath.isEmpty();
@@ -252,7 +252,8 @@ QStringList Environment::issues() const
 {
     QStringList list;
     if (activeFramework == FcitxFramework::Unknown) {
-        list.append(QStringLiteral("未检测到 fcitx4 或 fcitx5 输入法框架"));
+        list.append(isUosEnvironment(*this) ? QStringLiteral("未检测到 fcitx4 输入法框架")
+                                            : QStringLiteral("未检测到 fcitx4 或 fcitx5 输入法框架"));
     } else {
         const FcitxInfo &active = activeFramework == FcitxFramework::Fcitx5 ? fcitx5 : fcitx4;
         if (!active.installed) {
@@ -350,6 +351,7 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
     }
     if (!osRelease.isEmpty()) {
         result.osPrettyName = parseKeyValue(osRelease, QStringLiteral("PRETTY_NAME"));
+        result.osId = parseKeyValue(osRelease, QStringLiteral("ID"));
         result.osVersionId = parseKeyValue(osRelease, QStringLiteral("VERSION_ID"));
     }
     result.kernelVersion = QSysInfo::kernelVersion();
@@ -378,8 +380,13 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
     };
 
     FcitxFramework selected = FcitxFramework::Unknown;
-    if (options.preferredFramework != FcitxFramework::Unknown
-        && frameworkAvailable(options.preferredFramework)) {
+    if (isUosEnvironment(result)) {
+        // UOS V20 自带 fcitx4：运行期只使用 fcitx4，即使 fcitx5 同时存在也不自动选择。
+        if (frameworkAvailable(FcitxFramework::Fcitx4)) {
+            selected = FcitxFramework::Fcitx4;
+        }
+    } else if (options.preferredFramework != FcitxFramework::Unknown
+               && frameworkAvailable(options.preferredFramework)) {
         selected = options.preferredFramework;
     } else if (frameworkAvailable(FcitxFramework::Fcitx5)) {
         selected = FcitxFramework::Fcitx5;
@@ -430,6 +437,14 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
         }
     }
     return result;
+}
+
+bool isUosEnvironment(const Environment &environment)
+{
+    if (!environment.osId.trimmed().isEmpty()) {
+        return environment.osId.trimmed().compare(QStringLiteral("uos"), Qt::CaseInsensitive) == 0;
+    }
+    return environment.osPrettyName.contains(QStringLiteral("uos"), Qt::CaseInsensitive);
 }
 
 } // namespace t9

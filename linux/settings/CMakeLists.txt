@@ -9,7 +9,17 @@ set(T9_SETTINGS_CORE_SOURCES
     src/settings_store.cpp
     src/diagnostics.cpp
     src/settings_service.cpp
-    src/pages.cpp
+    src/status_page.cpp
+    src/diagnose_page.cpp
+    src/about_page.cpp
+    src/t9_settings_page.cpp
+    src/skin_theme.cpp
+    src/skin_ini.cpp
+    src/skin_image.cpp
+    src/skin_store.cpp
+    src/onboard_background.cpp
+    src/skin_page.cpp
+    src/tray_icon.cpp
     src/mainwindow.cpp
 )
 
@@ -45,9 +55,39 @@ endif()
 if(T9_BUILD_TESTS)
     t9_add_test(tst_settings_core tests/tst_settings_core.cpp ../tests/test_support.cpp)
     t9_add_test(tst_settings_ui tests/tst_settings_ui.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_t9_settings_page tests/tst_t9_settings_page.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_skin_store tests/tst_skin_store.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_skin_page tests/tst_skin_page.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_onboard_background tests/tst_onboard_background.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_tray tests/tst_tray.cpp ../tests/test_support.cpp)
+    # 控制中心 CLI 行为契约端到端测试：直接启动 t9-settings，使用可回放夹具
+    # （tests/fixtures/control-center-xdg）与隔离 XDG，验证 --page/--screenshot/--lang 与零写入。
+    t9_add_test(tst_control_center_e2e tests/tst_control_center_e2e.cpp ../tests/test_support.cpp)
     target_link_libraries(tst_settings_core PRIVATE t9settings_core)
     target_link_libraries(tst_settings_ui PRIVATE t9settings_core)
-    set_tests_properties(tst_settings_ui PROPERTIES
+    target_link_libraries(tst_t9_settings_page PRIVATE t9settings_core)
+    target_link_libraries(tst_skin_store PRIVATE t9settings_core)
+    target_link_libraries(tst_skin_page PRIVATE t9settings_core)
+    target_link_libraries(tst_onboard_background PRIVATE t9settings_core)
+    target_link_libraries(tst_tray PRIVATE t9settings_core)
+    target_compile_definitions(tst_control_center_e2e PRIVATE
+        T9_SETTINGS_BINARY="$<TARGET_FILE:t9-settings>"
+        T9_CONTROL_CENTER_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/control-center-xdg")
+    add_dependencies(tst_control_center_e2e t9-settings)
+    if(T9_BUILD_TRANSLATIONS)
+        target_compile_definitions(tst_control_center_e2e PRIVATE
+            T9_TEST_TRANSLATIONS_DIR="${T9_TRANSLATION_OUTPUT_DIR}")
+        add_dependencies(tst_control_center_e2e t9-translations)
+    endif()
+    # 控件级测试在离屏平台运行；全部测试只写 T9_TEST_TMP。
+    set_tests_properties(tst_settings_ui tst_t9_settings_page tst_skin_page tst_onboard_background PROPERTIES
         ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen"
+    )
+    set_tests_properties(tst_skin_store tst_tray PROPERTIES
+        ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR}"
+    )
+    set_tests_properties(tst_control_center_e2e PROPERTIES
+        ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 300
     )
 endif()

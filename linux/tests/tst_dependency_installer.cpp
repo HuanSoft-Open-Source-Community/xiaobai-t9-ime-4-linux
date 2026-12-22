@@ -29,6 +29,34 @@ int main()
     T9_CHECK(ctx, !DependencyInstaller::isValidPackageName(QStringLiteral("pkg\n")));
     T9_CHECK(ctx, !DependencyInstaller::isValidPackageName(QStringLiteral("pkg;rm")));
 
+    // ---------- 发行版包名映射 ----------
+    {
+        Environment nonUos;
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(nonUos, QStringLiteral("rime-data-stroke")),
+                    QStringLiteral("rime-data-stroke"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(nonUos, QStringLiteral("pkexec")),
+                    QStringLiteral("pkexec"));
+
+        Environment uos;
+        uos.osId = QStringLiteral("uos");
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-prelude")),
+                    QStringLiteral("librime-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-essay")),
+                    QStringLiteral("librime-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-data-stroke")),
+                    QStringLiteral("librime-data-stroke"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("libopencc-data")),
+                    QStringLiteral("libopencc2-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("pkexec")),
+                    QStringLiteral("policykit-1"));
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("librime-plugin-lua")).isEmpty());
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("librime-plugin-octagram")).isEmpty());
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("fcitx5")).isEmpty());
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("fcitx5-rime")).isEmpty());
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("librime-data-stroke")),
+                    QStringLiteral("librime-data-stroke"));
+    }
+
     // ---------- 缺失依赖建议 ----------
     {
         Environment empty;
@@ -66,6 +94,67 @@ int main()
         onlyFcitx4.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
         T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(onlyFcitx4).join(QStringLiteral(",")),
                     QStringLiteral("onboard,pkexec"));
+
+        // UOS：使用默认源真实存在的包名，不提供 lua/octagram/fcitx5-rime 包。
+        Environment uosEmpty;
+        uosEmpty.osId = QStringLiteral("uos");
+        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosEmpty).join(QStringLiteral(",")),
+                    QStringLiteral("fcitx,fcitx-rime,librime1,librime-bin,onboard,policykit-1"));
+
+        Environment uosFcitx4;
+        uosFcitx4.osId = QStringLiteral("uos");
+        uosFcitx4.fcitx4.installed = true;
+        uosFcitx4.fcitx4.rimeAddonAvailable = true;
+        uosFcitx4.rime.librimeFound = true;
+        uosFcitx4.rime.rimeDeployerFound = true;
+        uosFcitx4.rime.rimePlugins << QStringLiteral("octagram");
+        uosFcitx4.onboard.installed = true;
+        uosFcitx4.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosFcitx4).join(QStringLiteral(",")),
+                    QStringLiteral("policykit-1"));
+
+        // UOS 只按 fcitx4 验收：仅装有 fcitx5 时仍要求安装 fcitx + fcitx-rime，不产生 fcitx5 建议。
+        Environment uosFcitx5;
+        uosFcitx5.osId = QStringLiteral("uos");
+        uosFcitx5.fcitx5.installed = true;
+        uosFcitx5.fcitx5.rimeAddonAvailable = true;
+        uosFcitx5.rime.librimeFound = true;
+        uosFcitx5.rime.rimeDeployerFound = true;
+        uosFcitx5.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+        uosFcitx5.onboard.installed = true;
+        uosFcitx5.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+        uosFcitx5.pkexecFound = true;
+        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosFcitx5).join(QStringLiteral(",")),
+                    QStringLiteral("fcitx,fcitx-rime"));
+
+        // UOS 的 fcitx4 缺少 Rime 插件时给出 fcitx-rime。
+        Environment uosFcitx4NoAddon;
+        uosFcitx4NoAddon.osId = QStringLiteral("uos");
+        uosFcitx4NoAddon.fcitx4.installed = true;
+        uosFcitx4NoAddon.rime.librimeFound = true;
+        uosFcitx4NoAddon.rime.rimeDeployerFound = true;
+        uosFcitx4NoAddon.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+        uosFcitx4NoAddon.onboard.installed = true;
+        uosFcitx4NoAddon.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+        uosFcitx4NoAddon.pkexecFound = true;
+        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosFcitx4NoAddon).join(QStringLiteral(",")),
+                    QStringLiteral("fcitx-rime"));
+
+        // UOS 上 fcitx4 与 fcitx5 并存且都缺 Rime 插件：只建议 fcitx-rime，不出现 fcitx5/fcitx5-rime。
+        Environment uosBoth;
+        uosBoth.osId = QStringLiteral("uos");
+        uosBoth.fcitx4.installed = true;
+        uosBoth.fcitx5.installed = true;
+        uosBoth.rime.librimeFound = true;
+        uosBoth.rime.rimeDeployerFound = true;
+        uosBoth.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+        uosBoth.onboard.installed = true;
+        uosBoth.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+        uosBoth.pkexecFound = true;
+        const QStringList uosBothPackages = DependencyInstaller::missingPackageSuggestions(uosBoth);
+        T9_CHECK_EQ(ctx, uosBothPackages.join(QStringLiteral(",")), QStringLiteral("fcitx-rime"));
+        T9_CHECK(ctx, !uosBothPackages.contains(QStringLiteral("fcitx5")));
+        T9_CHECK(ctx, !uosBothPackages.contains(QStringLiteral("fcitx5-rime")));
     }
 
     // ---------- 命令构造 ----------

@@ -280,14 +280,14 @@ OperationResult SettingsService::startOnboard()
     }
     OnboardLaunchOptions options;
     options.layout = QStringLiteral("xiaobai-t9");
-    options.size = QStringLiteral("380x360");
+    options.size = QStringLiteral("380x413");
     QString error;
     if (!adapter.start(options, &error)) {
         out.detail = error.isEmpty() ? tr("无法启动 onboard") : error;
         return out;
     }
     out.ok = true;
-    out.detail = tr("已启动 Onboard（布局 xiaobai-t9，尺寸 380x360）");
+    out.detail = tr("已启动 Onboard（布局 xiaobai-t9，尺寸 380x413）");
     return out;
 }
 

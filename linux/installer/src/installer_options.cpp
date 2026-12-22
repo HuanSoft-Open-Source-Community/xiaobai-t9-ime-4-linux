@@ -317,7 +317,7 @@ QString cliUsage(const QString &programName)
                "  %1 --help | --version\n"
                "\n"
                "通用选项：\n"
-               "  --framework <auto|fcitx5|fcitx4>  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）\n"
+               "  --framework <auto|fcitx5|fcitx4>  选择输入法框架（默认 auto：UOS V20 选 fcitx4，其他环境优先 fcitx5）\n"
                "  --lang <auto|zh_CN|en_US>         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）\n"
                "  --scheme-dir <目录>               指定 Rime 方案源目录（含 manifest.json）\n"
                "  --resources-dir <目录>            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）\n"
@@ -336,7 +336,7 @@ QString cliUsage(const QString &programName)
                "  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。\n"
                "  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。\n"
                "  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。\n"
-               "  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。")
+               "  - fcitx4 在 UOS V20 验证（默认输入法框架）；其他环境的 fcitx4 仅保留检测与适配。")
         .arg(program);
     return QStringLiteral("%1 %2\n%3")
         .arg(t9::app_identity::installerDisplayName(), QStringLiteral(T9_LINUX_VERSION), body);

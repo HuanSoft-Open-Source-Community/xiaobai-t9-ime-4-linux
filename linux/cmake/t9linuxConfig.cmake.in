@@ -5,7 +5,7 @@ include(CMakeFindDependencyMacro)
 if("@_t9_qt_major@" STREQUAL "6")
     find_dependency(Qt6 6.0 REQUIRED COMPONENTS Core DBus)
 else()
-    find_dependency(Qt5 5.12 REQUIRED COMPONENTS Core DBus)
+    find_dependency(Qt5 5.11 REQUIRED COMPONENTS Core DBus)
 endif()
 
 if("@_t9_dtk_major@" STREQUAL "6")

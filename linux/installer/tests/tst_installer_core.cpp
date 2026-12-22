@@ -134,8 +134,13 @@ void testCliParsing(Context &ctx)
     T9_CHECK(ctx, !parseCliOptions({"--check", "--json", "--framework"}, &options, &error));
     T9_CHECK_CONTAINS(ctx, error, QStringLiteral("缺少参数"));
 
-    T9_CHECK_CONTAINS(ctx, cliUsage(QStringLiteral("t9-installer")), QStringLiteral("用法："));
-    T9_CHECK_CONTAINS(ctx, cliUsage(QStringLiteral("t9-installer")), QStringLiteral("--install --yes"));
+    const QString usage = cliUsage(QStringLiteral("t9-installer"));
+    T9_CHECK_CONTAINS(ctx, usage, QStringLiteral("用法："));
+    T9_CHECK_CONTAINS(ctx, usage, QStringLiteral("--install --yes"));
+    T9_CHECK_CONTAINS(ctx, usage, QStringLiteral("UOS V20 选 fcitx4"));
+    T9_CHECK_NOT_CONTAINS(ctx, usage, QStringLiteral("未验证"));
+    T9_CHECK_NOT_CONTAINS(ctx, usage, QStringLiteral("代码级"));
+    T9_CHECK_NOT_CONTAINS(ctx, usage, QStringLiteral("Deepin 25"));
     T9_CHECK_CONTAINS(ctx, cliVersion(), QStringLiteral("t9-installer"));
 
     T9_CHECK(ctx, frameworkFromCli(QStringLiteral("fcitx5")) == FcitxFramework::Fcitx5);
@@ -495,7 +500,7 @@ void testDiagnosticsMissingDeps(Context &ctx)
 
 void testFrameworkSelection(Context &ctx)
 {
-    // 只有 fcitx4 的环境：自动选择 fcitx4，并提示未验证。
+    // 只有 fcitx4 的环境：自动选择 fcitx4。
     InstallerFixture f = makeReadyFixture("installer-core-diag-fcitx4");
     QFile::remove(f.bin + "/fcitx5");
     QFile::remove(f.bin + "/fcitx5-remote");
@@ -503,7 +508,9 @@ void testFrameworkSelection(Context &ctx)
     QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
     writeScript(f.bin + "/fcitx", "exit 0\n");
     // fcitx4 兼容设计：无参数查询状态时以 0/1/2 表达（此处默认运行中）。
-    writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+    const QString fcitx4Log = f.root + "/fcitx4-remote.log";
+    writeScript(f.bin + "/fcitx-remote",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(fcitx4Log) + "\necho 1\nexit 0\n").toUtf8());
     writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
 
     DiagnosticsOptions options;
@@ -515,7 +522,14 @@ void testFrameworkSelection(Context &ctx)
     T9_CHECK(ctx, report.selectionValid);
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Pass));
     const DiagItem *item = findDiag(report, QStringLiteral("framework"));
-    T9_CHECK(ctx, item != nullptr && item->detail.contains(QStringLiteral("未在真机验证")));
+    T9_CHECK(ctx, item != nullptr && item->detail.contains(QStringLiteral("仅在 UOS V20 验证")));
+    // fcitx4 的 fcitx-remote 不支持 -n：只允许无参状态探测，不得传入 -n。
+    const DiagItem *inputMethod = findDiag(report, QStringLiteral("current-input-method"));
+    T9_CHECK(ctx, inputMethod != nullptr && inputMethod->status == DiagStatus::Info);
+    T9_CHECK_CONTAINS(ctx, inputMethod->detail, QStringLiteral("fcitx4"));
+    T9_CHECK_CONTAINS(ctx, inputMethod->detail, QStringLiteral("不支持 -n"));
+    T9_CHECK(ctx, QFileInfo::exists(fcitx4Log));
+    T9_CHECK(ctx, !QString::fromUtf8(readFile(fcitx4Log)).contains(QStringLiteral("-n")));
     T9_CHECK(ctx, report.installReady());
 
     InstallRequest request;
@@ -531,6 +545,161 @@ void testFrameworkSelection(Context &ctx)
     T9_CHECK(ctx, !mismatch.selectionValid);
     T9_CHECK(ctx, hasDiag(mismatch, QStringLiteral("framework-selection"), DiagStatus::Blocking));
     T9_CHECK(ctx, !mismatch.installReady());
+}
+
+void testUosDiagnostics(Context &ctx)
+{
+    // UOS + fcitx4：验证包名映射、Lua/stroke/opencc 提示以及 fcitx4 不查询 -n。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-uos");
+        writeFile(sysrootPath(f, "/etc/os-release"),
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        QFile::remove(f.bin + "/fcitx5");
+        QFile::remove(f.bin + "/fcitx5-remote");
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+        writeScript(f.bin + "/fcitx", "exit 0\n");
+        const QString fcitx4Log = f.root + "/fcitx4-remote.log";
+        writeScript(f.bin + "/fcitx-remote",
+                    ("printf '%s\\n' \"$*\" >> " + shellQuote(fcitx4Log) + "\necho 1\nexit 0\n").toUtf8());
+        writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+
+        QFile::remove(sysrootPath(f, "/usr/share/rime-data/default.yaml"));
+        QFile::remove(sysrootPath(f, "/usr/share/rime-data/stroke.dict.yaml"));
+        QFile::remove(sysrootPath(f, "/usr/share/rime-data/essay.txt"));
+        QFile::remove(sysrootPath(f, "/usr/lib/" + hostMultiarchTriple()
+                                   + "/rime-plugins/librime-lua.so"));
+        QFile::remove(sysrootPath(f, "/usr/share/opencc/t2s.json"));
+        QFile::remove(f.bin + "/onboard");
+
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+        T9_CHECK(ctx, !report.installReady());
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-lua"), DiagStatus::Blocking));
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-shared"), DiagStatus::Blocking));
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("opencc"), DiagStatus::Warning));
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("dependencies"), DiagStatus::Warning));
+
+        const DiagItem *lua = findDiag(report, QStringLiteral("rime-lua"));
+        T9_CHECK(ctx, lua != nullptr);
+        T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("UOS"));
+        T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("手动安装"));
+        T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("不编译"));
+        T9_CHECK_NOT_CONTAINS(ctx, lua->suggestion, QStringLiteral("librime-plugin-lua"));
+        const DiagItem *shared = findDiag(report, QStringLiteral("rime-shared"));
+        T9_CHECK(ctx, shared != nullptr);
+        T9_CHECK_CONTAINS(ctx, shared->suggestion, QStringLiteral("librime-data"));
+        T9_CHECK_NOT_CONTAINS(ctx, shared->suggestion, QStringLiteral("rime-prelude"));
+        const DiagItem *opencc = findDiag(report, QStringLiteral("opencc"));
+        T9_CHECK(ctx, opencc != nullptr);
+        T9_CHECK_CONTAINS(ctx, opencc->suggestion, QStringLiteral("libopencc2-data"));
+        T9_CHECK_NOT_CONTAINS(ctx, opencc->suggestion, QStringLiteral("libopencc-data"));
+
+        const QStringList expected = {QStringLiteral("librime-data"), QStringLiteral("librime-data-stroke"),
+                                      QStringLiteral("libopencc2-data"), QStringLiteral("onboard")};
+        T9_CHECK_EQ(ctx, report.missingPackages, expected);
+        for (const QString &invalid : {QStringLiteral("fcitx5"), QStringLiteral("fcitx5-rime"),
+                                       QStringLiteral("librime-plugin-lua"),
+                                       QStringLiteral("rime-data-stroke"), QStringLiteral("rime-prelude"),
+                                       QStringLiteral("rime-essay"), QStringLiteral("libopencc-data"),
+                                       QStringLiteral("pkexec")}) {
+            T9_CHECK(ctx, !report.missingPackages.contains(invalid));
+        }
+        T9_CHECK(ctx, report.dependencyCommandValid);
+        T9_CHECK_EQ(ctx, report.dependencyCommand.program, f.bin + "/pkexec");
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(0), f.bin + "/apt-get");
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(1), QStringLiteral("install"));
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(2), QStringLiteral("-y"));
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(3), QStringLiteral("--no-install-recommends"));
+        T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("librime-data-stroke")));
+        T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("libopencc2-data")));
+
+        const DiagItem *inputMethod = findDiag(report, QStringLiteral("current-input-method"));
+        T9_CHECK(ctx, inputMethod != nullptr && inputMethod->status == DiagStatus::Info);
+        T9_CHECK_CONTAINS(ctx, inputMethod->detail, QStringLiteral("fcitx4"));
+        T9_CHECK_CONTAINS(ctx, inputMethod->detail, QStringLiteral("不支持 -n"));
+        T9_CHECK(ctx, QFileInfo::exists(fcitx4Log));
+        T9_CHECK(ctx, !QString::fromUtf8(readFile(fcitx4Log)).contains(QStringLiteral("-n")));
+
+        // 显式要求 UOS 不提供的 fcitx5-rime 时，不给出虚构包名。
+        DiagnosticsOptions requested = options;
+        requested.preferredFramework = FcitxFramework::Fcitx5;
+        const DiagnosticsReport mismatch = buildDiagnostics(requested);
+        T9_CHECK(ctx, !mismatch.selectionValid);
+        const DiagItem *selection = findDiag(mismatch, QStringLiteral("framework-selection"));
+        T9_CHECK(ctx, selection != nullptr && selection->status == DiagStatus::Blocking);
+        T9_CHECK_CONTAINS(ctx, selection->suggestion, QStringLiteral("UOS"));
+        T9_CHECK_CONTAINS(ctx, selection->suggestion, QStringLiteral("fcitx4"));
+        T9_CHECK_NOT_CONTAINS(ctx, selection->suggestion, QStringLiteral("fcitx5"));
+    }
+
+    // UOS 上仅缺 Lua 插件：无可安装包，但依赖项不得误报为通过。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-uos-lua");
+        writeFile(sysrootPath(f, "/etc/os-release"),
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        // 保留 fcitx5 并移除其 Rime 插件，同时安装 fcitx4：UOS 必须选择 fcitx4，
+        // 且不得因 fcitx5 缺插件而建议 fcitx5-rime。
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+        writeScript(f.bin + "/fcitx", "exit 0\n");
+        writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+        writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+        QFile::remove(sysrootPath(f, "/usr/lib/" + hostMultiarchTriple()
+                                   + "/rime-plugins/librime-lua.so"));
+
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+        T9_CHECK(ctx, report.environment.fcitx5.installed);
+        T9_CHECK(ctx, report.environment.fcitx5.rimeAddonAvailable == false);
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+        T9_CHECK(ctx, report.missingPackages.isEmpty());
+        T9_CHECK(ctx, report.dependencyCommandValid);
+        T9_CHECK(ctx, !report.dependencyCommand.isValid());
+        T9_CHECK(ctx, !report.installReady());
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-lua"), DiagStatus::Blocking));
+        const DiagItem *deps = findDiag(report, QStringLiteral("dependencies"));
+        T9_CHECK(ctx, deps != nullptr && deps->status == DiagStatus::Warning);
+        T9_CHECK_CONTAINS(ctx, deps->detail, QStringLiteral("手动安装"));
+        T9_CHECK_CONTAINS(ctx, deps->suggestion, QStringLiteral("Lua"));
+        T9_CHECK_NOT_CONTAINS(ctx, deps->suggestion, QStringLiteral("librime-plugin-lua"));
+    }
+
+    // UOS 上仅有 fcitx5：不得选择 fcitx5，也不得产生 fcitx5/fcitx5-rime 安装建议。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-uos-only-fcitx5");
+        writeFile(sysrootPath(f, "/etc/os-release"),
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+
+        T9_CHECK(ctx, report.environment.fcitx5.installed);
+        T9_CHECK(ctx, report.environment.activeFramework == FcitxFramework::Unknown);
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Unknown);
+        T9_CHECK(ctx, !report.installReady());
+        const DiagItem *framework = findDiag(report, QStringLiteral("framework"));
+        T9_CHECK(ctx, framework != nullptr && framework->status == DiagStatus::Blocking);
+        T9_CHECK_CONTAINS(ctx, framework->detail, QStringLiteral("未检测到 fcitx4 输入法框架"));
+        T9_CHECK_NOT_CONTAINS(ctx, framework->detail, QStringLiteral("fcitx5"));
+        T9_CHECK_CONTAINS(ctx, framework->suggestion, QStringLiteral("安装 fcitx 与 fcitx-rime"));
+        T9_CHECK_NOT_CONTAINS(ctx, framework->suggestion, QStringLiteral("fcitx5"));
+        T9_CHECK_EQ(ctx, report.missingPackages.join(QStringLiteral(",")),
+                    QStringLiteral("fcitx,fcitx-rime"));
+        T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("fcitx5")));
+        T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("fcitx5-rime")));
+    }
 }
 
 void testInstallRequest(Context &ctx)
@@ -825,6 +994,7 @@ int main(int argc, char **argv)
     testDiagnosticsBlocking(ctx);
     testDiagnosticsMissingDeps(ctx);
     testFrameworkSelection(ctx);
+    testUosDiagnostics(ctx);
     testInstallRequest(ctx);
     testHeadlessCheck(ctx);
     testHeadlessInstallFlow(ctx);

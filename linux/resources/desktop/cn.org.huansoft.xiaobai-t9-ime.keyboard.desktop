@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=小白 T9 软键盘
+Name[zh_CN]=小白 T9 软键盘
+Name[en_US]=Xiaobai T9 Keyboard
+GenericName=九宫格屏幕键盘
+GenericName[zh_CN]=九宫格屏幕键盘
+GenericName[en_US]=On-screen Keyboard
+Comment=启动小白 T9 九宫格屏幕键盘（Onboard 用户布局 xiaobai-t9）
+Comment[zh_CN]=启动小白 T9 九宫格屏幕键盘（Onboard 用户布局 xiaobai-t9）
+Comment[en_US]=Start the Xiaobai T9 3x3 on-screen keyboard (Onboard user layout xiaobai-t9)
+Exec=t9-onboard --layout xiaobai-t9 --size 380x413
+Icon=cn.org.huansoft.xiaobai-t9-ime.keyboard
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-Deepin-AppID=cn.org.huansoft.xiaobai-t9-ime

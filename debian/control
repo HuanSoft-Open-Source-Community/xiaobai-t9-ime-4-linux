@@ -1,0 +1,36 @@
+Source: cn.org.huansoft.xiaobai-t9-ime
+Section: utils
+Priority: optional
+Maintainer: 燕戏竹林 <cym666xx@163.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.16),
+               qt6-base-dev | qtbase5-dev,
+               qt6-l10n-tools | qttools5-dev-tools,
+               libdtk6core-dev | libdtkcore-dev,
+               libdtk6widget-dev | libdtkwidget-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/xiaobai9978/xiaobai-t9
+Rules-Requires-Root: no
+
+Package: cn.org.huansoft.xiaobai-t9-ime
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: fcitx5-rime | fcitx-rime,
+            librime1,
+            librime-bin,
+            librime-plugin-lua,
+            rime-prelude | librime-data,
+            rime-data-stroke | librime-data-stroke,
+            rime-essay | librime-data,
+            libopencc-data | libopencc2-data,
+            onboard
+Description: 小白 T9 输入法（for Linux）
+ 小白 T9 输入法（for Linux）提供一键部署安装工具（t9-installer）与控制中心
+ （t9-settings），并随包提供 Rime 方案负载、T9 Onboard 布局与中英文翻译。
+ 应用按 UOS /opt/apps 标准布局安装：桌面入口位于 entries/applications/，
+ 应用图标位于 entries/icons/，程序、库、头文件、方案与翻译位于 files/。
+ 并通过 /usr/share/applications/ 与 /usr/share/icons/hicolor/scalable/apps/
+ 下的符号链接暴露桌面入口与图标，确保 Deepin 25 / UOS 20 启动台可发现。
+ .
+ 本包不包含、不编译也不分发 Rime 引擎或 fcitx 插件；安装器仅在用户确认后
+ 调用系统包管理器补齐缺失的官方依赖，所有运行期配置写入仅限用户 XDG 目录。

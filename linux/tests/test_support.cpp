@@ -47,7 +47,10 @@ struct FakeSessionBus {
             if (::bind(fd, reinterpret_cast<const sockaddr *>(&addr), length) == 0
                 && ::listen(fd, 16) == 0) {
                 listenFd = fd;
-                address = QByteArrayLiteral("unix:abstract=") + name;
+                // Qt 5.11 下 QByteArrayLiteral(...) + name 会因内建 operator+(long, char*)
+                // 产生歧义告警（且可能选错重载），显式先构造再 append 兼容 Qt5/Qt6。
+                address = QByteArrayLiteral("unix:abstract=");
+                address.append(name);
                 std::thread([fd]() {
                     for (;;) {
                         const int client = ::accept(fd, nullptr, nullptr);

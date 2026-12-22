@@ -5,12 +5,12 @@
 #   - Qt6 + DTK6：find_package(Qt6 ...) + find_package(Dtk6 REQUIRED COMPONENTS Core) → Dtk6::Core
 #   - Qt5 + DTK5：find_package(Qt5 ...) + find_package(Dtk REQUIRED COMPONENTS Core)   → Dtk::Core
 # 自动检测优先 Qt6/DTK6；显式指定 -DT9_QT_MAJOR=5 -DT9_DTK_MAJOR=5 时走 DTK5 模板。
-# 两套库不允许混用。当前仅在 Deepin 25（Qt6/DTK6/fcitx5）环境实际构建与验证；
-# Qt5/DTK5 分支仅保留代码与构建兼容设计，未在旧工具链上验证。
+# 两套库不允许混用。当前已在 Deepin 25（Qt6/DTK6/fcitx5）与 UOS 20（Qt5.11/DTK5/fcitx4）
+# 环境实际构建验证；其中 UOS 20 使用 Qt 5.11.3 + DTK 5.6.x（glibc 2.28）。
 
 cmake_minimum_required(VERSION 3.16)
 
-project(t9linux VERSION 0.1.0 LANGUAGES CXX)
+project(t9linux VERSION 0.1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,8 +28,8 @@ option(T9_INSTALL "安装 libt9linux 库、公共头文件与 CMake 包配置" O
 option(T9_BUILD_SETTINGS "构建控制中心 GUI（t9-settings）" ON)
 option(T9_BUILD_INSTALLER "构建一键部署安装工具 GUI（t9-installer）" ON)
 option(T9_BUILD_TRANSLATIONS "用 lrelease 编译 Qt 翻译（.ts → .qm）" ON)
-set(T9_LRELEASE_EXECUTABLE "" CACHE FILEPATH "可选：lrelease 可执行文件（留空则从 PATH 查找）")
-set(T9_LUPDATE_EXECUTABLE "" CACHE FILEPATH "可选：lupdate 可执行文件（用于 t9-update-translations 目标，留空则从 PATH 查找）")
+set(T9_LRELEASE_EXECUTABLE "" CACHE FILEPATH "可选：lrelease 可执行文件（留空则自动查找 Qt 工具链）")
+set(T9_LUPDATE_EXECUTABLE "" CACHE FILEPATH "可选：lupdate 可执行文件（用于 t9-update-translations 目标，留空则自动查找 Qt 工具链）")
 
 set(_t9_need_widgets OFF)
 if(T9_BUILD_SETTINGS OR T9_BUILD_INSTALLER)
@@ -93,10 +93,11 @@ endif()
 if(_t9_qt_major STREQUAL "6")
     find_package(Qt6 6.0 REQUIRED COMPONENTS ${_t9_qt_components})
 else()
-    find_package(Qt5 5.12 REQUIRED COMPONENTS ${_t9_qt_components})
+    find_package(Qt5 5.11 REQUIRED COMPONENTS ${_t9_qt_components})
 endif()
 set(_t9_qt_targets Qt${_t9_qt_major}::Core Qt${_t9_qt_major}::DBus)
 set(_t9_qt_widgets_target Qt${_t9_qt_major}::Widgets)
+find_package(Threads REQUIRED)
 
 # ---------------------------------------------------------------------------
 # DTK 主版本解析（官方兼容模板：DTK6 用 Dtk6::Core，DTK5 用 Dtk::Core）
@@ -205,7 +206,7 @@ target_include_directories(t9linux
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_link_libraries(t9linux PUBLIC ${_t9_qt_targets} ${_t9_dtk_target})
+target_link_libraries(t9linux PUBLIC ${_t9_qt_targets} ${_t9_dtk_target} Threads::Threads)
 target_compile_definitions(t9linux
     PUBLIC
         T9_QT_MAJOR=${_t9_qt_major}
@@ -244,7 +245,14 @@ set(T9_SETTINGS_TRANSLATION_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app_identity.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/mainwindow.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/pages.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/status_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnose_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/about_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_settings_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_check_box.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_store.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/tray_icon.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_store.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_service.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnostics.cpp"
@@ -252,7 +260,14 @@ set(T9_SETTINGS_TRANSLATION_SOURCES
 
 if(T9_BUILD_TRANSLATIONS)
     if(NOT T9_LRELEASE_EXECUTABLE)
-        find_program(T9_LRELEASE_EXECUTABLE NAMES lrelease lrelease-qt6 lrelease-qt5 lrelease-qt)
+        # 注意：空字符串 CACHE 变量会让 find_program 认为变量已定义而直接跳过搜索，
+        # 这里先移除空缓存项，再提示 Qt 工具目录（UOS/Deepin 的 /usr/bin/lrelease 是
+        # qtchooser，默认指向不存在的 qt4，因此优先 /usr/lib/qt5/bin 与 /usr/lib/qt6/bin）。
+        unset(T9_LRELEASE_EXECUTABLE CACHE)
+        find_program(T9_LRELEASE_EXECUTABLE
+            NAMES lrelease lrelease-qt6 lrelease-qt5 lrelease-qt
+            HINTS "/usr/lib/qt${_t9_qt_major}/bin" "/usr/lib/qt6/bin" "/usr/lib/qt5/bin"
+        )
     endif()
     if(NOT T9_LRELEASE_EXECUTABLE)
         message(FATAL_ERROR
@@ -282,7 +297,11 @@ if(T9_BUILD_TRANSLATIONS)
 endif()
 
 if(NOT T9_LUPDATE_EXECUTABLE)
-    find_program(T9_LUPDATE_EXECUTABLE NAMES lupdate lupdate-qt6 lupdate-qt5 lupdate-qt)
+    unset(T9_LUPDATE_EXECUTABLE CACHE)
+    find_program(T9_LUPDATE_EXECUTABLE
+        NAMES lupdate lupdate-qt6 lupdate-qt5 lupdate-qt
+        HINTS "/usr/lib/qt${_t9_qt_major}/bin" "/usr/lib/qt6/bin" "/usr/lib/qt5/bin"
+    )
 endif()
 if(T9_LUPDATE_EXECUTABLE)
     function(t9_add_update_translations_target catalog sources)
@@ -364,6 +383,11 @@ if(T9_INSTALL)
     install(DIRECTORY resources/desktop/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
     )
+    # 软键盘启动包装器：与控制中心/安装器同目录安装，桌面入口通过 t9-onboard 启动，
+    # 以便按用户配置叠加软键盘背景并在无需背景时回退到系统 onboard。
+    install(PROGRAMS scripts/t9-onboard
+        DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    )
 endif()
 
 # ---------------------------------------------------------------------------
@@ -408,6 +432,30 @@ if(T9_BUILD_TESTS)
         target_compile_definitions(tst_i18n PRIVATE
             T9_TEST_TRANSLATIONS_DIR="${T9_TRANSLATION_OUTPUT_DIR}")
         add_dependencies(tst_i18n t9-translations)
+    endif()
+    # Debian 打包与 /opt/apps 布局测试：核对 debian/ 元数据并运行 entries 整理脚本。
+    t9_add_test(tst_package_layout tests/tst_package_layout.cpp tests/test_support.cpp)
+    target_compile_definitions(tst_package_layout PRIVATE
+        T9_PACKAGE_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
+        T9_PACKAGE_STAGE_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/scripts/stage-apps-layout.sh")
+    # 软键盘包装器测试：纯 Python 标准库 + 夹具，不依赖界面/显示，写入仅限 T9_TEST_TMP。
+    find_program(T9_PYTHON3_EXECUTABLE NAMES python3)
+    if(T9_PYTHON3_EXECUTABLE)
+        if(T9_TEST_RUNNER)
+            set(_t9_wrapper_cmd ${T9_TEST_RUNNER} "${T9_PYTHON3_EXECUTABLE}")
+        else()
+            set(_t9_wrapper_cmd "${T9_PYTHON3_EXECUTABLE}")
+        endif()
+        add_test(NAME tst_onboard_wrapper
+            COMMAND ${_t9_wrapper_cmd}
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_onboard_wrapper.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/t9-onboard")
+        set_tests_properties(tst_onboard_wrapper PROPERTIES
+            ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};PYTHONDONTWRITEBYTECODE=1"
+            TIMEOUT 180
+        )
+    else()
+        message(WARNING "未找到 python3，跳过 tst_onboard_wrapper 测试")
     endif()
 endif()
 

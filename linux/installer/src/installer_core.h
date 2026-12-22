@@ -139,7 +139,8 @@ struct DiagnosticsReport {
 };
 
 /// 执行完整环境检查。只读：不会创建目录、不写文件、不执行安装/部署命令；
-/// 仅在检测到输入法守护进程运行时调用 `fcitx5-remote -n` / `fcitx-remote -n` 读取当前输入法名称。
+/// 仅在检测到 fcitx5 守护进程运行时调用 `fcitx5-remote -n` 读取当前输入法名称；
+/// fcitx4 的 fcitx-remote 不支持 -n，不执行查询。
 DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options);
 
 // ---------------------------------------------------------------------------

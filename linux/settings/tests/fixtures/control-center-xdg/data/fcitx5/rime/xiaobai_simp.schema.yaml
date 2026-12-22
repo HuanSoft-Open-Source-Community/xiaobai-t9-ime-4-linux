@@ -1,0 +1,4 @@
+# fixture: 小白 T9 方案标识文件（仅用于离线页面渲染）
+schema:
+  schema_id: xiaobai_simp
+  name: 小白 T9

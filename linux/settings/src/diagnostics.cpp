@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include "t9linux/dependency_installer.h"
 #include "t9linux/fcitx_controller.h"
 #include "t9linux/onboard_adapter.h"
 #include "t9linux/process.h"
@@ -74,6 +75,11 @@ QString sessionType(const QProcessEnvironment &env)
 QString queryCurrentInputMethod(const QProcessEnvironment &env, FcitxFramework framework,
                                 QString *error)
 {
+    if (framework == FcitxFramework::Fcitx4) {
+        // fcitx4 的 fcitx-remote 不接受 -n（-n 不是名称查询而是切换指令）。
+        *error = Diagnostics::tr("fcitx4 的 fcitx-remote 不提供当前输入法名称查询（不支持 -n）");
+        return QString();
+    }
     const QString remoteName = framework == FcitxFramework::Fcitx5 ? QStringLiteral("fcitx5-remote")
                                                                    : QStringLiteral("fcitx-remote");
     const QString program = Executables::find(remoteName, env);
@@ -214,6 +220,7 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
     DiagnosticReport report;
     const QProcessEnvironment env = paths_.environment();
     const FcitxFramework framework = environment_.activeFramework;
+    const bool uos = isUosEnvironment(environment_);
     const bool frameworkKnown = framework != FcitxFramework::Unknown;
     const FcitxInfo *fcitxInfo = nullptr;
     if (framework == FcitxFramework::Fcitx5) {
@@ -262,12 +269,14 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
 
     if (!frameworkKnown) {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
-            tr("未检测到 fcitx5（或未验证的 fcitx4）。请通过部署安装器安装 fcitx5 + fcitx5-rime 依赖。"),
+            uos ? tr("未检测到 fcitx4 输入法框架。请通过部署安装器安装 fcitx + fcitx-rime 依赖。")
+                : tr("未检测到 fcitx5 或 fcitx4 输入法框架。请通过部署安装器安装 fcitx5 + fcitx5-rime 依赖。"),
             DiagnosticLevel::Error, kActionOpenInstaller);
     } else if (framework == FcitxFramework::Fcitx4) {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
-            tr("检测到 fcitx4。项目仅保留 fcitx4 代码级兼容接口，尚未在 fcitx4 环境验证。"),
-            DiagnosticLevel::Warning);
+            uos ? tr("检测到 fcitx4（UOS V20 默认输入法栈）。")
+                : tr("检测到 fcitx4（UOS V20 已验证；当前环境非 UOS，请确认 fcitx4 配置可用）。"),
+            uos ? DiagnosticLevel::Ok : DiagnosticLevel::Warning);
     } else {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
             tr("fcitx5：%1").arg(environment_.fcitx5.installed ? environment_.fcitx5.binaryPath
@@ -303,18 +312,24 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
         }
 
         if (detectRunning && fcitxInfo && fcitxInfo->running) {
-            QString imError;
-            const QString im = queryCurrentInputMethod(env, framework, &imError);
-            if (im.isEmpty()) {
+            if (framework == FcitxFramework::Fcitx4) {
                 add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
-                    tr("无法读取当前输入法：%1").arg(imError), DiagnosticLevel::Info);
-            } else if (im == QLatin1String("rime") || im.contains(QLatin1String("rime"))) {
-                add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
-                    tr("当前输入法：%1（Rime）").arg(im), DiagnosticLevel::Ok);
+                    tr("fcitx4 的 fcitx-remote 不提供当前输入法名称查询（不支持 -n），已跳过"),
+                    DiagnosticLevel::Info);
             } else {
-                add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
-                    tr("当前输入法为 %1，尚未切换到 rime").arg(im),
-                    DiagnosticLevel::Warning, kActionActivateRime);
+                QString imError;
+                const QString im = queryCurrentInputMethod(env, framework, &imError);
+                if (im.isEmpty()) {
+                    add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
+                        tr("无法读取当前输入法：%1").arg(imError), DiagnosticLevel::Info);
+                } else if (im == QLatin1String("rime") || im.contains(QLatin1String("rime"))) {
+                    add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
+                        tr("当前输入法：%1（Rime）").arg(im), DiagnosticLevel::Ok);
+                } else {
+                    add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
+                        tr("当前输入法为 %1，尚未切换到 rime").arg(im),
+                        DiagnosticLevel::Warning, kActionActivateRime);
+                }
             }
         } else if (detectRunning) {
             add(QStringLiteral("input-method"), kGroupEnv, tr("当前输入法"),
@@ -346,7 +361,9 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
 
     if (environment_.rime.rimeSharedDataDirs.isEmpty()) {
         add(QStringLiteral("rime-shared-data"), kGroupRime, tr("Rime 共享数据"),
-            tr("未找到 Rime 共享数据目录（/usr/share/rime-data）；请通过部署安装器安装 librime-data / fcitx5-rime 数据"),
+            uos ? tr("未找到 Rime 共享数据目录（/usr/share/rime-data）；请通过部署安装器安装 librime-data 数据")
+                : tr("未找到 Rime 共享数据目录（/usr/share/rime-data）；请通过部署安装器安装 librime-data / "
+                     "fcitx5-rime 数据"),
             DiagnosticLevel::Error, kActionOpenInstaller);
     } else if (!environment_.rime.rimeSharedDefaultFound) {
         add(QStringLiteral("rime-shared-data"), kGroupRime, tr("Rime 共享数据"),
@@ -367,7 +384,8 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             DiagnosticLevel::Ok);
     } else {
         add(QStringLiteral("librime"), kGroupRime, tr("librime 运行库"),
-            tr("未找到 librime.so（fcitx5-rime 依赖）"), DiagnosticLevel::Error,
+            uos ? tr("未找到 librime.so（fcitx-rime 依赖）") : tr("未找到 librime.so（fcitx5-rime 依赖）"),
+            DiagnosticLevel::Error,
             kActionOpenInstaller);
     }
 
@@ -386,7 +404,9 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             DiagnosticLevel::Ok);
     } else {
         add(QStringLiteral("rime-lua"), kGroupRime, tr("Lua 插件"),
-            tr("未发现 librime Lua 插件（librime-plugin-lua）；选词记忆、emoji、编码显示等功能不可用"),
+            uos ? tr("未发现 librime Lua 插件；UOS 20 默认软件源未提供该插件，选词记忆、emoji、编码显示等功能不可用"
+                     "（需从可信来源手动安装与系统 librime 版本匹配的 Lua 插件）")
+                : tr("未发现 librime Lua 插件（librime-plugin-lua）；选词记忆、emoji、编码显示等功能不可用"),
             DiagnosticLevel::Error, kActionOpenInstaller);
     }
 
@@ -419,8 +439,11 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             tr("已发现 stroke.dict.yaml / stroke.schema.yaml：%1").arg(strokeDictPath),
             DiagnosticLevel::Ok);
     } else {
+        const QString strokePackage =
+            DependencyInstaller::packageForEnvironment(environment_, QStringLiteral("rime-data-stroke"));
         add(QStringLiteral("rime-stroke"), kGroupRime, tr("stroke 笔画数据"),
-            tr("未找到 stroke.dict.yaml / stroke.schema.yaml（rime-data-stroke）；笔画与倒查相关功能不可用"),
+            tr("未找到 stroke.dict.yaml / stroke.schema.yaml（%1）；笔画与倒查相关功能不可用")
+                .arg(strokePackage.isEmpty() ? QStringLiteral("rime-data-stroke") : strokePackage),
             DiagnosticLevel::Warning, kActionOpenInstaller);
     }
 
@@ -585,7 +608,7 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             }
         } else {
             add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),
-                tr("fcitx4 的当前方案查询未实现（兼容接口未验证）"), DiagnosticLevel::Info);
+                tr("fcitx4 的当前方案查询未实现（fcitx4 仅提供状态查询）"), DiagnosticLevel::Info);
         }
     } else if (detectRunning && frameworkKnown) {
         add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),

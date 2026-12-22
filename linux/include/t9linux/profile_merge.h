@@ -10,7 +10,7 @@
 namespace t9 {
 
 /// fcitx5 profile 为 INI 风格分组结构（Groups/N、Groups/N/Items/M、GroupOrder）；
-/// fcitx4 profile 为 [Profile] 段中「输入法名=启用值」形式（设计适配，旧栈未验证）。
+/// fcitx4 profile 为 [Profile] 段中「输入法名=启用值」形式（已在 UOS V20 验证）。
 class FcitxProfile {
 public:
     /// 在 profile 中启用 imName：

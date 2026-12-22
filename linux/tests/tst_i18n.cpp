@@ -59,10 +59,14 @@ void testIdentity(Context &ctx)
                 QStringLiteral("cn.org.huansoft.xiaobai-t9-ime.installer"));
     T9_CHECK_EQ(ctx, app_identity::settingsDesktopFileId(),
                 QStringLiteral("cn.org.huansoft.xiaobai-t9-ime.settings"));
+    T9_CHECK_EQ(ctx, app_identity::keyboardDesktopFileId(),
+                QStringLiteral("cn.org.huansoft.xiaobai-t9-ime.keyboard"));
     T9_CHECK_EQ(ctx, app_identity::installerIconName(), app_identity::installerDesktopFileId());
     T9_CHECK_EQ(ctx, app_identity::settingsIconName(), app_identity::settingsDesktopFileId());
+    T9_CHECK_EQ(ctx, app_identity::keyboardIconName(), app_identity::keyboardDesktopFileId());
     T9_CHECK_EQ(ctx, app_identity::installerExecutableName(), QStringLiteral("t9-installer"));
     T9_CHECK_EQ(ctx, app_identity::settingsExecutableName(), QStringLiteral("t9-settings"));
+    T9_CHECK_EQ(ctx, app_identity::keyboardExecutableName(), QStringLiteral("t9-onboard"));
     T9_CHECK_EQ(ctx, app_identity::installerDisplayName(), QStringLiteral("小白 T9 一键部署安装工具"));
     T9_CHECK_EQ(ctx, app_identity::settingsDisplayName(), QStringLiteral("小白 T9 控制中心"));
 }
@@ -275,8 +279,8 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
                     QStringLiteral("t9-installer %1（%2）"));
         T9_CHECK_EQ(ctx,
                     QCoreApplication::translate(
-                        "SettingsCli", "未知页面：%1（可选：status、t9、diagnose、about）"),
-                    QStringLiteral("Unknown page: %1 (choices: status, t9, diagnose, about)"));
+                        "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose、about）"),
+                    QStringLiteral("Unknown page: %1 (choices: status, t9, skin, diagnose, about)"));
     }
 
     // 3) zh_CN 覆盖：加载中文目录后仍返回中文源串且 QTranslator 正常安装。
