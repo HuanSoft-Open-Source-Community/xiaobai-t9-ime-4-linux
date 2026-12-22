@@ -1,6 +1,8 @@
 # 小白 T9 Rime 方案依赖、Linux 兼容与双框架路径审计
 
-本文审计上游 `xiaobai_simp` Rime 方案在 Linux（Deepin 25、fcitx5-rime、librime 1.17.0）上的可运行性，给出缺失词典的重建决策、逐项兼容修复清单、验证方法、双框架路径结论与仍未验证的阻塞项。结论来自只读源码/安装包审计与 `.tmp/` 隔离实测；未修改上游副本，未修改宿主系统，未触碰 `/usr/share/rime-data/default.yaml`。
+本文审计上游 `xiaobai_simp` Rime 方案在 Linux（Deepin 25、fcitx5-rime、librime 1.17.0）上的可运行性，给出缺失词典的重建决策、逐项兼容修复清单、验证方法、双框架路径结论与审计时仍未验证的阻塞项。结论来自只读源码/安装包审计与 `.tmp/` 隔离实测；未修改上游副本，未修改宿主系统，未触碰 `/usr/share/rime-data/default.yaml`。
+
+> 版本说明：本文记录**审计时**（Deepin 25 宿主）的状态，文中 fcitx4 的“未安装/未验证/未运行验证”等结论均指审计当时。后续 UOS 20 最终复验已在独立工作树 `.tmp/uos-v20`（`master-uos-v20`，未提交）完成：`T9_BUILD_SETTINGS=ON` 干净构建 119/119 步、CTest 26/26、6506 checks，真实只读 `--check` 选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`（见 `docs/verification.md` §7、§10.4）；UOS 上真实桌面输入/切换与真实 Onboard 渲染仍未实机验收。
 
 ## 1. 审计范围、依据与环境
 
@@ -27,7 +29,7 @@
 | `rime-data-luna-pinyin` | `0.0~git20210805.6e67742-3` | 宿主共享方案；本方案自带 `dicts/luna_pinyin.dict.yaml` |
 | `rime-data-stroke` | `0.0~git20191221.ea8576d-3` | 方案 `dependencies: stroke` 的部署依赖 |
 | `libopencc1.1` / `libopencc-data` | `1.1.9+ds1-1deepin1` | `simplifier` 所需的 `/usr/share/opencc/t2s.json` 与 `.ocd2` 数据 |
-| fcitx4 / fcitx4-rime | 宿主未安装 | 仅路径与设计适配，见第 6 节 |
+| fcitx4 / fcitx4-rime | 审计时宿主未安装 | 审计时仅路径与设计适配，见第 6 节；后续 UOS 20 最终复验已完成，见第 8 节与 `docs/verification.md` §7、§10.4 |
 
 宿主共享数据目录为 `/usr/share/rime-data`；`default.yaml` 属于 `rime-prelude`，项目不得修改该文件。
 
@@ -36,7 +38,7 @@
 - 方案负载独立交付，目标目录为 `scheme/`（不打包、不编译、不分发 librime / fcitx5-rime / Rime 引擎或插件）。
 - 只通过用户目录的 `default.custom.yaml`、`xiaobai_simp.custom.yaml` 打补丁；不写 `/usr/share/rime-data`，不写宿主系统配置。
 - 不拦截、不模拟、不合成系统键盘事件；物理小键盘映射只由 Rime `key_binder` 声明式配置承担，屏幕键盘由 onboard 用户布局承担。
-- 首版只验证 Deepin 25 / fcitx5；fcitx4 只做路径与接口适配设计。
+- 审计时只验证 Deepin 25 / fcitx5；fcitx4 当时只做路径与接口适配设计（后续 UOS 20 最终复验已完成，见第 8 节与 `docs/verification.md` §7、§10.4）。
 
 ## 2. 结论摘要
 
@@ -48,7 +50,7 @@
    - 方案依赖 `librime-plugin-lua` 与宿主 `rime-data-stroke`；环境检查必须显式检查插件目录、`stroke` 方案与 OpenCC 文件是否存在。
 4. NumPad T9 语义成立：`KP_1`–`KP_9`/`KP_0` 等按键通过 `key_binder` 映射后正常组词、翻页、确认；普通大键盘数字因方案第 302–311 行的 `send_sequence "{N}{Return}"` 会直接上屏原始数字，这是上游设计，不是 Linux 缺陷。onboard 布局必须发送 `KP_*` keysym，不能发送普通数字或依赖外层改键。
 5. 方案在隔离用户目录对真实 `/usr/share/rime-data` 部署成功（2 个 schema 成功、0 失败）；部署前后共享 `default.yaml` 的 SHA-256 与 mtime 不变；`default.custom.yaml` 与 `xiaobai_simp.custom.yaml` 的补丁均反映在 `build/` 产物中。
-6. 阻塞项不在方案本身：fcitx4 无法在本宿主运行验证；真实 fcitx5 守护进程/图形界面下的完整按键与候选窗验证尚未执行，留给后续集成任务。
+6. 阻塞项不在方案本身：审计时 fcitx4 未在本宿主运行验证（后续 UOS 20 最终复验已在独立工作树完成 `T9_BUILD_SETTINGS=ON` 构建 119/119 步、CTest 26/26、6506 checks 与真实只读 `--check`：选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §7、§10.4）；真实 fcitx5 守护进程/图形界面下的完整按键与候选窗验证在审计时尚未执行，留给后续集成任务。
 7. 上游 `t9configui` 的全部用户可见设置已逐项映射为 Linux 用户目录 custom patch（全文见 §5.7 与 `docs/tool-mapping.md` §5.2）：模糊音 19 组、多一码、7 键分隔/筛选、方向键光标/翻页通过“整表替换 `speller/algebra` / `key_binder/bindings` + `speller/delimiter`”实现；emoji 与颜文字分别由 `xiaobai/emoji`（默认开）与 `xiaobai/kaomoji`（默认关）开关控制；全部已用隔离部署 + keysym 探针验证。外观类（输入码提示、候选大小/方向）与联想提示在 Linux 无对应补丁目标，不写无效键，只做界面说明。
 
 ## 3. 方案资产与依赖清单
@@ -233,7 +235,7 @@ patch:
   - 普通数字 `6,4`（`0x36,0x34`）→ commit `64`（直出数字）。
 - 结论：
   - 这是上游有意的双模设计，不应把普通数字直出误报为 Linux 缺陷；
-  - 首版 onboard 九宫格布局必须发送 NumPad keysym（`KP_1`–`KP_9`、`KP_0`、`KP_Decimal`、`KP_Enter`、`KP_Divide`、`KP_Multiply`、`KP_Subtract`、`KP_Add`），不能发送普通数字；
+  - 首版 onboard 九宫格布局的编码/功能键必须发送 NumPad keysym（`KP_1`–`KP_9`、`KP_0`、`KP_Decimal`、`KP_Enter`、`KP_Divide`、`KP_Multiply`、`KP_Subtract`、`KP_Add`），不能用普通数字替代九宫格编码键；工具栏下新增的候选行 `1`–`9` 是唯一例外，使用主键盘数字 `0x31`–`0x39`，专用于 `has_menu` 时选择候选、无候选时提交数字，不参与 T9 编码（见 [`docs/tool-mapping.md`](tool-mapping.md) §3.3）；
   - 物理小键盘在 NumLock 关闭时通常产生 `KP_End`/`KP_Down` 等导航 keysym，方案只绑定 `KP_1`–`KP_9` 等；项目不自动切换 NumLock，文档和 onboard 布局应明确提示；
   - 不通过 `xdotool`/XTest/evdev/uinput/全局钩子将普通数字转成 `KP_*`；这与用户确认的安全合规约束一致。
 - 测试方法提醒：`RimeApi::simulate_key_sequence` 只按字符串模拟普通字符，不能区分 NumPad；验证 NumPad 必须使用 `process_key` 传 X11 keysym（见第 7 节）。
@@ -337,7 +339,7 @@ patch:
 | 项 | 路径 | 证据 |
 | --- | --- | --- |
 | fcitx5-rime 用户目录 | `~/.local/share/fcitx5/rime/` | `.tmp/wiki/UserData.md:16-17`、`.tmp/wiki/RimeWithSchemata.md:132`；宿主存在 `~/.local/share/fcitx5/rime/` |
-| fcitx4-rime 用户目录 | `~/.config/fcitx/rime` | `.tmp/wiki/UserData.md:16`；宿主未安装 fcitx4-rime，目录不存在，未运行验证 |
+| fcitx4-rime 用户目录 | `~/.config/fcitx/rime` | `.tmp/wiki/UserData.md:16`；审计时宿主未安装 fcitx4-rime，目录不存在，未运行验证（后续 UOS 20 最终复验已完成，见 `docs/verification.md` §7、§10.4） |
 | 共享数据目录 | `/usr/share/rime-data/` | 宿主 `rime-prelude`/`rime-essay`/`rime-data-stroke` 文件位置；`fcitx5-rime` 库中存在 `/usr/share/rime-data` 常量 |
 
 ### 6.2 双框架适配原则
@@ -349,7 +351,7 @@ patch:
 - 部署目标始终是所选用户目录；`/usr/share/rime-data` 只读引用。`rime_deployer` 的 `user_data_dir` 与 `shared_data_dir` 分别指向所选用户目录与系统共享目录，构建输出落在用户目录的 `build/`。
 - 物理输入法启用、候选窗与配置文件位置属于前端差异：
   - fcitx5：宿主当前 `~/.config/fcitx5/profile` 已包含 `rime` 条目，具体启用/重载由后续 fcitx5 适配实现负责；本审计不修改宿主 fcitx5 profile。
-  - fcitx4：fcitx4-rime 未安装，`~/.config/fcitx/rime` 部署路径只做代码级兼容；其启用/重载与 GUI 交互需在用户提供的 fcitx4 调试机上验证，不能宣称已支持。
+  - fcitx4：审计时 fcitx4-rime 未安装，`~/.config/fcitx/rime` 部署路径只做代码级兼容；审计当时无法验证其启用/重载与 GUI 交互，因此不作已支持结论。后续 UOS 20 最终复验已在独立工作树 `.tmp/uos-v20`（`master-uos-v20`）完成 `T9_BUILD_SETTINGS=ON` 构建 119/119 步、CTest 26/26、6506 checks 与真实只读 `--check`（选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §7、§10.4）；真实桌面输入/切换与 GUI 交互仍未实机验收。
 
 ### 6.3 推荐写入用户目录的方案文件清单（供实现任务使用）
 
@@ -451,10 +453,10 @@ LP=$PWD/.tmp/probe/rimehost/lib:/run/host/rootfs/usr/lib/x86_64-linux-gnu:/run/h
 
 上述测试产物仅写入 `.tmp/probe/`；未启动宿主 fcitx5、未修改用户真实 Rime 目录。
 
-### 7.3 尚未完成的验证
+### 7.3 审计时尚未完成的验证
 
 - 真实 fcitx5 会话中的按键事件、候选窗显示、重载部署与图形界面截图尚未执行（需在隔离 XDG 环境的后续集成任务验证）。
-- fcitx4-rime 未安装，未做运行验证。
+- fcitx4-rime 在审计时未安装、未运行验证；后续 UOS 20 最终复验已完成构建、CTest 与真实只读检查（119/119、26/26、6506 checks，选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §7、§10.4）；真实桌面输入/切换与 GUI 交互仍未实机验收。
 - onboard 布局实际发出的 keysym 需要在 onboard 测试中核对；本审计只确认了 Rime 侧对 `KP_*` keysym 的行为。
 
 ### 7.4 T9 设置项探针验证（2026-12-22，t1）
@@ -487,8 +489,8 @@ LP=$PWD/.tmp/probe/rimehost/lib:/run/host/rootfs/usr/lib/x86_64-linux-gnu:/run/h
 | OpenCC 旧数据兼容性 | 已规避 | 不复制安装包 `opencc/`；使用系统 `t2s.json` 绝对路径补丁；若目标机缺少 `libopencc-data`，按环境检查阻断并给出安装提示 |
 | Lua 插件缺失 | 环境依赖 | 首版方案强依赖 `librime-plugin-lua`；部署前检查并在界面显示明确诊断，不打包 librime 插件 |
 | `stroke` 缺失 | 环境依赖 | 依赖 `rime-data-stroke`；共享数据只读，不能把 stroke 写入 `/usr/share/rime-data` |
-| NumLock 关闭时的物理小键盘 | 设计限制 | 方案只绑定 `KP_1`–`KP_9`；不允许项目自动修改 NumLock，也不允许全局钩子改键；onboard 布局与帮助文档告知用户保持 NumLock 开启或用 onboard 九宫格 |
-| fcitx4 未验证 | 范围限制（用户已确认） | 只保留 `~/.config/fcitx/rime` 路径/事务设计；需用户提供 fcitx4 调试机后再验收，不宣称首版支持 |
+| NumLock 关闭时的物理小键盘 | 设计限制 | 方案只绑定 `KP_1`–`KP_9`；不允许项目自动修改 NumLock，也不允许全局钩子改键；onboard 布局与帮助文档告知用户保持 NumLock 开启或用 onboard 九宫格；屏幕键盘候选行 `1`–`9` 使用主键盘数字选择候选（`has_menu` 时经 `key_binder` 映射为 `KP_1`–`KP_9`），不受 NumLock 影响 |
+| fcitx4 范围限制（审计时用户已确认） | 范围限制 | 审计时只保留 `~/.config/fcitx/rime` 路径/事务设计；后续 UOS 20 最终复验工作树已完成全量构建、CTest（26/26、6506 checks）与真实只读检查（见 `docs/verification.md` §7、§10.4），主树 Deepin 25 未运行 fcitx4 |
 | 真实 fcitx5 进程/图形验收 | 待后续任务 | 本审计只验证 librime 引擎层与路径/补丁；部署 GUI 与 fcitx5 配置需在临时 XDG 目录完成端到端验证并截图 |
 
 ### 8.1 对后续实现任务的直接结论

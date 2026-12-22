@@ -1,0 +1,59 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: xiaobai-t9-ime
+Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
+ https://github.com/xiaobai9978/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
+ 上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 MIT 提供。
+ 本包不包含、不编译也不分发 Rime 引擎、fcitx 插件或其他第三方运行时。
+
+Files: *
+Copyright: 2026 燕戏竹林 <cym666xx@163.com>
+License: MIT
+
+Files: scheme/*
+Copyright: Xiaobai T9 upstream authors
+License: GPL-3+
+Comment: 方案负载（含 manifest.json、default.custom.yaml 模板、词典与 Lua 脚本）
+ 派生自上游小白 T9 项目 output/data/。
+
+Files: debian/*
+Copyright: 2026 燕戏竹林 <cym666xx@163.com>
+License: MIT
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ .
+ 本仓库 linux/ 新代码各源文件头标注 SPDX-License-Identifier: MIT；上游项目与
+ scheme/ 方案负载的许可证为 GNU GPL v3（见上游 LICENSE.txt）。
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option) any
+ later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ more details.
+ .
+ You should have received a copy of the GNU General Public License along with
+ this program. If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.

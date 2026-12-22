@@ -61,7 +61,10 @@ QStringList baseAlgebraRules()
 /// p,q,r,s→1；t,u,v→2；w,x,y,z→3（§5.7.2）。
 QChar digitForLetter(char letter)
 {
-    static const char kMapping[] = "8889994445556661111222333";
+    // 必须覆盖全部 26 个字母（p,q,r,s→1 与 w,x,y,z→3 各 4 个），
+    // 少于 26 字符会让 `z` 取到尾 NUL 并写出非法 xform（见 t10 F1 / t17）。
+    static const char kMapping[] = "88899944455566611112223333";
+    static_assert(sizeof(kMapping) - 1 == 26, "kMapping must cover a..z");
     if (letter < 'a' || letter > 'z') {
         return QLatin1Char('?');
     }
@@ -316,22 +319,33 @@ QString fuzzyRuleAt(int index)
     return QString::fromLatin1(t9FuzzyRules().at(index).rule);
 }
 
-/// 从 key_binder/bindings 的列表项中读取 accept/send（仅支持 `{accept: X, send: Y, ...}` 映射）。
+/// 从 key_binder/bindings 的列表项中读取 accept/send。
+/// 支持 `{accept: X, send: Y, ...}` 与仅含 `send_sequence:` 的映射（如数字键直接上屏），
+/// 后者没有 `send:`，send 置空；是否与模板一致由调用方整表比较决定。
 bool parseBindingMap(const QString &item, QString *accept, QString *send)
 {
     static const QRegularExpression acceptRe(QStringLiteral("\\baccept:\\s*([A-Za-z0-9_+]+)"));
     static const QRegularExpression sendRe(QStringLiteral("\\bsend:\\s*([A-Za-z0-9_+]+)"));
+    static const QRegularExpression sendSequenceRe(QStringLiteral("\\bsend_sequence:\\s*"));
     if (!item.startsWith(QLatin1Char('{')) || !item.endsWith(QLatin1Char('}'))) {
         return false;
     }
     const auto a = acceptRe.match(item);
-    const auto s = sendRe.match(item);
-    if (!a.hasMatch() || !s.hasMatch()) {
+    if (!a.hasMatch()) {
         return false;
     }
-    *accept = a.captured(1);
-    *send = s.captured(1);
-    return true;
+    const auto s = sendRe.match(item);
+    if (s.hasMatch()) {
+        *accept = a.captured(1);
+        *send = s.captured(1);
+        return true;
+    }
+    if (sendSequenceRe.match(item).hasMatch()) {
+        *accept = a.captured(1);
+        send->clear();
+        return true;
+    }
+    return false;
 }
 
 } // namespace

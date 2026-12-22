@@ -21,7 +21,12 @@ class OnboardAdapter {
 public:
     explicit OnboardAdapter(const XdgPaths &paths = XdgPaths());
 
+    /// 系统 onboard 可执行文件（布局发现与可用性判断仍以它为准）。
     QString executable() const;
+    /// 项目软键盘包装器 t9-onboard：优先应用目录及其 ../bin，其次按 PATH / T9_SYSROOT 查找。
+    QString wrapperExecutable() const;
+    /// 上述查找逻辑的可测试入口：appDir 为空时只按 PATH / T9_SYSROOT 查找。
+    static QString findWrapperExecutable(const QString &appDir, const XdgPaths &paths);
     bool isInstalled() const;
     /// 用户布局目录：$XDG_DATA_HOME/onboard/layouts（自定义 xiaobai-t9 布局优先安装位置）。
     QString userLayoutsDir() const;
@@ -41,7 +46,8 @@ public:
     /// `gsettings set org.onboard layout <layout>`；不自动执行，仅构建命令。
     Command setLayoutCommand(const QString &layout, QString *error = nullptr) const;
 
-    /// 构造 `onboard --layout <layout> [--size WxH] [--xid] ...`，会校验布局存在。
+    /// 构造 `t9-onboard --layout <layout> [--size WxH] [--xid] ...`（包装器不存在时回退到
+    /// 系统 `onboard ...`）；仍以系统 onboard 可用且布局存在为前提。
     Command startCommand(const OnboardLaunchOptions &options = OnboardLaunchOptions(),
                          QString *error = nullptr) const;
 

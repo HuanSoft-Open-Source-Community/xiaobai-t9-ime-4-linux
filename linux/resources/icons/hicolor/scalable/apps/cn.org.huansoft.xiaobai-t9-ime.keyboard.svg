@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">小白 T9 软键盘</title>
+  <desc id="desc">靛紫色圆角方块上的 T9 标识与九宫格按键，表示启动小白 T9 软键盘。</desc>
+  <defs>
+    <linearGradient id="bg" x1="30" y1="22" x2="226" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b7cf6"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="72" y1="62" x2="190" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1e1b4b" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bg)" filter="url(#shadow)"/>
+  <rect x="24" y="24" width="208" height="208" rx="45" fill="url(#inner)" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2"/>
+
+  <g font-family="'Noto Sans', 'Source Han Sans SC', 'DejaVu Sans', sans-serif" font-weight="800" text-anchor="middle">
+    <text x="128" y="86" font-size="56" fill="#ffffff" letter-spacing="-1">T9</text>
+  </g>
+
+  <g fill="#ffffff" fill-opacity="0.95">
+    <rect x="64" y="106" width="36" height="28" rx="8"/>
+    <rect x="110" y="106" width="36" height="28" rx="8"/>
+    <rect x="156" y="106" width="36" height="28" rx="8"/>
+    <rect x="64" y="144" width="36" height="28" rx="8"/>
+    <rect x="110" y="144" width="36" height="28" rx="8" fill="#fde68a"/>
+    <rect x="156" y="144" width="36" height="28" rx="8"/>
+    <rect x="64" y="182" width="36" height="28" rx="8"/>
+    <rect x="110" y="182" width="36" height="28" rx="8"/>
+    <rect x="156" y="182" width="36" height="28" rx="8"/>
+  </g>
+
+  <g font-family="'Noto Sans', 'Source Han Sans SC', 'DejaVu Sans', sans-serif" font-weight="800" font-size="17" text-anchor="middle" fill="#3730a3">
+    <text x="82" y="125">1</text>
+    <text x="128" y="125">2</text>
+    <text x="174" y="125">3</text>
+    <text x="82" y="163">4</text>
+    <text x="128" y="163" fill="#78350f">5</text>
+    <text x="174" y="163">6</text>
+    <text x="82" y="201">7</text>
+    <text x="128" y="201">8</text>
+    <text x="174" y="201">9</text>
+  </g>
+</svg>

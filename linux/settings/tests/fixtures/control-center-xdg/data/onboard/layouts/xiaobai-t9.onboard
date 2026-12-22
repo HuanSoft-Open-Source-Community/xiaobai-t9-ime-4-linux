@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- fixture: Onboard 用户布局占位（真实布局由安装器部署） -->
+<layout>
+  <name>xiaobai-t9</name>
+  <width>380</width>
+  <height>360</height>
+</layout>

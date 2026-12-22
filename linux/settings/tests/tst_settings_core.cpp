@@ -13,6 +13,7 @@
 #include "diagnostics.h"
 #include "settings_service.h"
 #include "settings_store.h"
+#include "t9linux/app_identity.h"
 #include "t9linux/environment.h"
 #include "t9linux/rime_patch.h"
 #include "t9linux/xdg_paths.h"
@@ -86,6 +87,11 @@ Fixture makeFixture(const QString &name)
     writeScript(f.bin + QStringLiteral("/gsettings"),
                 QStringLiteral("echo \"$*\" >> %1\nexit 0\n")
                     .arg(shellQuote(f.root + QStringLiteral("/gsettings.log")))
+                    .toUtf8());
+    // 假部署安装器：方案启用、依赖/方案安装由 t9-installer 负责，控制中心只负责启动入口。
+    writeScript(f.bin + QStringLiteral("/") + app_identity::installerExecutableName(),
+                QStringLiteral("echo \"started $*\" >> %1\nexit 0\n")
+                    .arg(shellQuote(f.root + QStringLiteral("/installer.log")))
                     .toUtf8());
 
     f.env = baseEnv(f.root, f.sysroot);
@@ -264,6 +270,84 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, QString::fromUtf8(readFile(store.bmzsPath())).trimmed(), QStringLiteral("0"));
     }
 
+    // ---------- 回归（t17）：26 字母映射完整（z→3），algebra 52 条 xform 且无 NUL ----------
+    {
+        const QString mapping = QStringLiteral("88899944455566611112223333");
+        T9_CHECK_EQ(ctx, mapping.size(), 26);
+
+        const T9Settings defaults = T9Settings::defaults();
+        const QStringList lines = SettingsStore::algebraLines(defaults);
+        int xformCount = 0;
+        bool hasNul = false;
+        for (const QString &line : lines) {
+            if (line.startsWith(QStringLiteral("xform/")))
+                ++xformCount;
+            if (line.contains(QChar(0)))
+                hasNul = true;
+        }
+        T9_CHECK_EQ(ctx, xformCount, 52);
+        T9_CHECK(ctx, !hasNul);
+        for (int i = 0; i < 26; ++i) {
+            const QChar letter = QLatin1Char(static_cast<char>('a' + i));
+            const QChar digit = mapping.at(i);
+            // 两条 xform（带 ^ 与不带 ^）都要覆盖该字母，末尾 z 不能落成 NUL。
+            T9_CHECK_CONTAINS(ctx, lines, QStringLiteral("xform/^%1/%2/").arg(letter).arg(digit));
+            T9_CHECK_CONTAINS(ctx, lines, QStringLiteral("xform/%1/%2/").arg(letter).arg(digit));
+        }
+        T9_CHECK_CONTAINS(ctx, lines, QStringLiteral("xform/^z/3/"));
+        T9_CHECK_CONTAINS(ctx, lines, QStringLiteral("xform/z/3/"));
+
+        T9Settings filter = defaults;
+        filter.delimiter = T9DelimiterMode::Filter;
+        const QStringList filterLines = SettingsStore::algebraLines(filter);
+        int filterXformCount = 0;
+        bool filterHasNul = false;
+        for (const QString &line : filterLines) {
+            if (line.startsWith(QStringLiteral("xform/")))
+                ++filterXformCount;
+            if (line.contains(QChar(0)))
+                filterHasNul = true;
+        }
+        T9_CHECK_EQ(ctx, filterXformCount, 54);
+        T9_CHECK(ctx, !filterHasNul);
+        T9_CHECK_CONTAINS(ctx, filterLines, QStringLiteral("xform/^z/3/"));
+        T9_CHECK_CONTAINS(ctx, filterLines, QStringLiteral("xform/z/3/"));
+        T9_CHECK_CONTAINS(ctx, filterLines, QStringLiteral("xform/^;/7/"));
+        T9_CHECK_CONTAINS(ctx, filterLines, QStringLiteral("xform/;/7/"));
+
+        // 落盘内容：52 条 xform（含 z 两条）、无 NUL/替换字符，且保留用户注释与其他键。
+        Fixture m = makeFixture(QStringLiteral("tst_settings_mapping"));
+        const XdgPaths mPaths(m.env);
+        const QString mRimeDir = m.root + QStringLiteral("/xdg-data/fcitx5/rime");
+        const SettingsStore mStore(mPaths, FcitxFramework::Fcitx5);
+        T9_CHECK(ctx, QDir().mkpath(mRimeDir));
+        writeFile(mStore.schemaCustomPath(),
+                  "# 用户注释：保留我\n"
+                  "patch:\n"
+                  "  custom_phrase/dict_file: custom_phrase.txt\n");
+        const SettingsApplyResult saved = mStore.apply(defaults);
+        T9_CHECK(ctx, saved.ok);
+        T9_CHECK(ctx, saved.changed);
+        T9_CHECK(ctx, saved.rimeChanged);
+
+        const QByteArray schema = readFile(mStore.schemaCustomPath());
+        T9_CHECK(ctx, !schema.contains('\0'));
+        const QString schemaText = QString::fromUtf8(schema);
+        T9_CHECK(ctx, !schemaText.contains(QChar(0)));
+        T9_CHECK(ctx, !schemaText.contains(QChar(0xFFFD)));
+        T9_CHECK_EQ(ctx, schemaText.count(QStringLiteral("xform/")), 52);
+        T9_CHECK_CONTAINS(ctx, schemaText, QStringLiteral("- xform/^z/3/"));
+        T9_CHECK_CONTAINS(ctx, schemaText, QStringLiteral("- xform/z/3/"));
+        T9_CHECK_CONTAINS(ctx, schemaText, QStringLiteral("# 用户注释：保留我"));
+        T9_CHECK_EQ(ctx, scalar(mStore.schemaCustomPath(), QStringLiteral("custom_phrase/dict_file")),
+                    QStringLiteral("custom_phrase.txt"));
+
+        const SettingsLoadResult reloaded = mStore.load();
+        T9_CHECK(ctx, reloaded.ok);
+        T9_CHECK(ctx, reloaded.warnings.isEmpty());
+        T9_CHECK(ctx, reloaded.settings == defaults);
+    }
+
     // ---------- 设置异常值按默认显示并给出 warning ----------
     {
         const SettingsStore store(paths, FcitxFramework::Fcitx5);
@@ -326,7 +410,7 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, noop.detail, QStringLiteral("设置未变化"));
     }
 
-    // ---------- Diagnostics：缺失项、修复动作、启用方案 ----------
+    // ---------- Diagnostics：缺失项、修复动作、方案启用边界的安装器入口 ----------
     {
         SettingsService svc(paths, envInfo);
         // 让 Rime 目录回到初始：删除受管文件。
@@ -335,13 +419,16 @@ int main(int argc, char **argv)
 
         Diagnostics diag(paths, envInfo);
         const DiagnosticReport before = diag.collect(false);
-        T9_CHECK(ctx, before.hasAction(QStringLiteral("enable-schema")));
+        // 控制中心不再提供 enable-schema；方案启用属于部署安装器，诊断只给出安装器入口。
+        T9_CHECK(ctx, before.hasAction(QStringLiteral("open-installer")));
+        T9_CHECK(ctx, !before.hasAction(QStringLiteral("enable-schema")));
         T9_CHECK(ctx, before.hasErrors());
         T9_CHECK(ctx, before.hasAction(QStringLiteral("deploy-rime")) == false);
         T9_CHECK(ctx, before.hasAction(QStringLiteral("start-onboard")) == false);
         bool sawSchemeFilesError = false;
         bool sawOfflineRunning = false;
         bool sawOnboardLayoutWarning = false;
+        bool sawSchemaEnableBoundary = false;
         for (const DiagnosticItem &item : before.items) {
             if (item.id == QLatin1String("scheme-files")) {
                 T9_CHECK(ctx, item.level == DiagnosticLevel::Error);
@@ -358,30 +445,44 @@ int main(int argc, char **argv)
                 T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("xiaobai-t9.onboard"));
                 sawOnboardLayoutWarning = true;
             }
+            if (item.id == QLatin1String("schema-enabled")) {
+                T9_CHECK(ctx, item.level == DiagnosticLevel::Warning);
+                T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("方案启用由部署安装器负责"));
+                T9_CHECK_EQ(ctx, item.repairAction, QStringLiteral("open-installer"));
+                sawSchemaEnableBoundary = true;
+            }
         }
         T9_CHECK(ctx, sawSchemeFilesError);
         T9_CHECK(ctx, sawOfflineRunning);
         T9_CHECK(ctx, sawOnboardLayoutWarning);
+        T9_CHECK(ctx, sawSchemaEnableBoundary);
         T9_CHECK(ctx, !before.hasAction(QStringLiteral("start-onboard")));
 
-        // 启用方案（不部署、不重载），检查文件与诊断变化。
-        const OperationResult enabled = svc.enableSchema(false, false);
-        T9_CHECK(ctx, enabled.ok);
-        T9_CHECK_CONTAINS(ctx, enabled.detail, QStringLiteral("xiaobai_simp"));
-        const QString defaultCustom = QString::fromUtf8(readFile(rimeDir + QStringLiteral("/default.custom.yaml")));
+        // 方案启用由安装器负责：模拟安装器写入 default.custom.yaml，控制中心侧不调用任何
+        // enableSchema 服务方法（该方法已按边界移除）。
+        const QString defaultCustomPath = rimeDir + QStringLiteral("/default.custom.yaml");
+        T9_CHECK(ctx, !QFileInfo::exists(defaultCustomPath));
+        QByteArray enabledCustom;
+        bool customChanged = false;
+        QString customError;
+        T9_CHECK(ctx, RimeCustomPatch::enableSchema(readFile(defaultCustomPath),
+                                                    QStringLiteral("xiaobai_simp"), &enabledCustom,
+                                                    &customChanged, &customError));
+        T9_CHECK(ctx, customChanged);
+        T9_CHECK(ctx, writeFile(defaultCustomPath, enabledCustom));
+        const QString defaultCustom = QString::fromUtf8(readFile(defaultCustomPath));
         T9_CHECK(ctx, RimeCustomPatch::containsSchema(defaultCustom.toUtf8(), QStringLiteral("xiaobai_simp")));
 
-        // 再次启用：无变化但仍成功。
-        const OperationResult enabledAgain = svc.enableSchema(false, false);
-        T9_CHECK(ctx, enabledAgain.ok);
-        T9_CHECK_CONTAINS(ctx, enabledAgain.detail, QStringLiteral("已在"));
-
-        // 补齐方案文件与 Onboard 用户布局。
+        // 补齐方案文件（含 6 个必需文件）、共享 stroke 数据与 Onboard 用户布局。
         writeFile(rimeDir + QStringLiteral("/xiaobai_simp.schema.yaml"), "schema:\n  schema_id: xiaobai_simp\n");
         writeFile(rimeDir + QStringLiteral("/xiaobai_simp.dict.yaml"), "name: xiaobai_simp\n");
         writeFile(rimeDir + QStringLiteral("/lua/t9_code_comment.lua"), "-- fixture\n");
         writeFile(rimeDir + QStringLiteral("/lua/xiaobai_learning.lua"), "-- fixture\n");
         writeFile(rimeDir + QStringLiteral("/lua/xiaobai_emoji.lua"), "-- fixture\n");
+        writeFile(rimeDir + QStringLiteral("/lua/xiaobai_kaomoji.lua"), "-- fixture\n");
+        writeFile(f.shared + QStringLiteral("/stroke.dict.yaml"), "name: stroke\n");
+        writeFile(f.shared + QStringLiteral("/stroke.schema.yaml"),
+                  "schema:\n  schema_id: stroke\n");
         const QString layoutDir = paths.dataDir(QStringLiteral("onboard")) + QStringLiteral("/layouts");
         writeFile(layoutDir + QStringLiteral("/xiaobai-t9.onboard"), "<layout/>\n");
         writeFile(layoutDir + QStringLiteral("/xiaobai-t9.svg"), "<svg/>\n");
@@ -389,10 +490,13 @@ int main(int argc, char **argv)
         const DiagnosticReport after = diag.collect(false);
         T9_CHECK(ctx, !after.hasErrors());
         T9_CHECK(ctx, !after.hasAction(QStringLiteral("enable-schema")));
+        T9_CHECK(ctx, !after.hasAction(QStringLiteral("open-installer")));
+        T9_CHECK(ctx, after.repairActions().isEmpty());
         T9_CHECK(ctx, after.count(DiagnosticLevel::Error) == 0);
         bool schemeOk = false;
         bool layoutOk = false;
         bool enabledOk = false;
+        bool strokeOk = false;
         for (const DiagnosticItem &item : after.items) {
             if (item.id == QLatin1String("scheme-files") && item.level == DiagnosticLevel::Ok) {
                 schemeOk = true;
@@ -403,16 +507,26 @@ int main(int argc, char **argv)
             if (item.id == QLatin1String("schema-enabled") && item.level == DiagnosticLevel::Ok) {
                 enabledOk = true;
             }
+            if (item.id == QLatin1String("rime-stroke") && item.level == DiagnosticLevel::Ok) {
+                strokeOk = true;
+            }
         }
         T9_CHECK(ctx, schemeOk);
         T9_CHECK(ctx, layoutOk);
         T9_CHECK(ctx, enabledOk);
+        T9_CHECK(ctx, strokeOk);
         T9_CHECK_EQ(ctx, Diagnostics::levelName(DiagnosticLevel::Ok), QStringLiteral("正常"));
+        T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("open-installer")),
+                    QStringLiteral("打开部署安装器"));
+        // enable-schema 已移除：标签回退为原动作名，修复动作列表也不包含它。
         T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("enable-schema")),
-                    QStringLiteral("启用 T9 方案"));
+                    QStringLiteral("enable-schema"));
         T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("start-onboard")),
                     QStringLiteral("启动屏幕键盘"));
-        T9_CHECK_EQ(ctx, Diagnostics::repairActions().size(), 6);
+        const QStringList knownActions = Diagnostics::repairActions();
+        T9_CHECK_EQ(ctx, knownActions.size(), 6);
+        T9_CHECK(ctx, knownActions.contains(QStringLiteral("open-installer")));
+        T9_CHECK(ctx, !knownActions.contains(QStringLiteral("enable-schema")));
         T9_CHECK_EQ(ctx, before.items.size(), 21);
         T9_CHECK_EQ(ctx, after.items.size(), 21);
 
@@ -470,12 +584,19 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, !log.contains(QStringLiteral("-n")));
         }
 
-        // 修复动作：部署 / 重载 / 启动 fcitx / 切换 rime / 启动 onboard / 未知动作。
+        // 修复动作：打开安装器 / 部署 / 重载 / 启动 fcitx / 切换 rime / 启动 onboard / 未知动作。
         QFile::remove(f.root + QStringLiteral("/deployer.log"));
         QFile::remove(f.root + QStringLiteral("/remote.log"));
         QFile::remove(f.root + QStringLiteral("/fcitx5.log"));
         QFile::remove(f.root + QStringLiteral("/onboard.log"));
+        QFile::remove(f.root + QStringLiteral("/installer.log"));
 
+        const OperationResult openInstaller = svc.repair(QStringLiteral("open-installer"));
+        T9_CHECK(ctx, openInstaller.ok);
+        T9_CHECK_CONTAINS(ctx, openInstaller.detail, app_identity::installerExecutableName());
+        T9_CHECK_CONTAINS(ctx, waitForFileContains(f.root + QStringLiteral("/installer.log"),
+                                                   QStringLiteral("started")),
+                          QStringLiteral("started"));
         T9_CHECK(ctx, svc.repair(QStringLiteral("deploy-rime")).ok);
         T9_CHECK(ctx, svc.repair(QStringLiteral("reload-fcitx")).ok);
         T9_CHECK(ctx, svc.repair(QStringLiteral("start-fcitx")).ok);

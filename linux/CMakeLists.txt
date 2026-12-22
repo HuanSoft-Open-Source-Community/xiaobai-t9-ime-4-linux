@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(t9linux VERSION 0.1.0 LANGUAGES CXX)
+project(t9linux VERSION 0.1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -244,7 +244,14 @@ set(T9_SETTINGS_TRANSLATION_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app_identity.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/mainwindow.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/pages.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/status_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnose_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/about_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_settings_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_check_box.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_page.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_store.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/tray_icon.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_store.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_service.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnostics.cpp"
@@ -364,6 +371,11 @@ if(T9_INSTALL)
     install(DIRECTORY resources/desktop/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
     )
+    # 软键盘启动包装器：与控制中心/安装器同目录安装，桌面入口通过 t9-onboard 启动，
+    # 以便按用户配置叠加软键盘背景并在无需背景时回退到系统 onboard。
+    install(PROGRAMS scripts/t9-onboard
+        DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    )
 endif()
 
 # ---------------------------------------------------------------------------
@@ -408,6 +420,30 @@ if(T9_BUILD_TESTS)
         target_compile_definitions(tst_i18n PRIVATE
             T9_TEST_TRANSLATIONS_DIR="${T9_TRANSLATION_OUTPUT_DIR}")
         add_dependencies(tst_i18n t9-translations)
+    endif()
+    # Debian 打包与 /opt/apps 布局测试：核对 debian/ 元数据并运行 entries 整理脚本。
+    t9_add_test(tst_package_layout tests/tst_package_layout.cpp tests/test_support.cpp)
+    target_compile_definitions(tst_package_layout PRIVATE
+        T9_PACKAGE_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
+        T9_PACKAGE_STAGE_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/scripts/stage-apps-layout.sh")
+    # 软键盘包装器测试：纯 Python 标准库 + 夹具，不依赖界面/显示，写入仅限 T9_TEST_TMP。
+    find_program(T9_PYTHON3_EXECUTABLE NAMES python3)
+    if(T9_PYTHON3_EXECUTABLE)
+        if(T9_TEST_RUNNER)
+            set(_t9_wrapper_cmd ${T9_TEST_RUNNER} "${T9_PYTHON3_EXECUTABLE}")
+        else()
+            set(_t9_wrapper_cmd "${T9_PYTHON3_EXECUTABLE}")
+        endif()
+        add_test(NAME tst_onboard_wrapper
+            COMMAND ${_t9_wrapper_cmd}
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_onboard_wrapper.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/t9-onboard")
+        set_tests_properties(tst_onboard_wrapper PROPERTIES
+            ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};PYTHONDONTWRITEBYTECODE=1"
+            TIMEOUT 180
+        )
+    else()
+        message(WARNING "未找到 python3，跳过 tst_onboard_wrapper 测试")
     endif()
 endif()
 

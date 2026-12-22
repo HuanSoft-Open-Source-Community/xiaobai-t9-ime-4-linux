@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: MIT
+// Debian 打包与 /opt/apps 标准布局测试：
+//   - 核对 debian/ 元数据（包名/appid、构建依赖、安装清单、系统桌面入口/图标链接、版本、许可证与格式）；
+//   - 在 T9_TEST_TMP 内模拟 /opt/apps/<appid>/files 安装前缀并运行
+//     linux/scripts/stage-apps-layout.sh，验证 entries/ 三个桌面入口与图标的路径、
+//     installer/settings/keyboard 的绝对 Exec（keyboard 指向包装器 t9-onboard）、
+//     Icon 名称匹配、权限、无缺失，以及重复执行与错误输入的失败行为；
+//   - 确认 files/share 下的通用 XDG 副本保持相对 Exec（keyboard 亦为相对包装器 Exec），
+//     不改动安装树语义。
+// 所有写入仅发生在 T9_TEST_TMP 下；不触碰宿主系统，不执行 dpkg-buildpackage。
+#include "test_support.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStringList>
+
+#include <cstdio>
+
+using namespace t9test;
+
+namespace {
+
+const QString kAppId = QStringLiteral("cn.org.huansoft.xiaobai-t9-ime");
+const QString kKeyboardExec = QStringLiteral("t9-onboard --layout xiaobai-t9 --size 380x413");
+const QStringList kEntryComponents = {
+    QStringLiteral("installer"),
+    QStringLiteral("settings"),
+    QStringLiteral("keyboard"),
+};
+
+QString binaryNameFor(const QString &component)
+{
+    return component == QStringLiteral("keyboard") ? QStringLiteral("t9-onboard")
+                                                   : QStringLiteral("t9-") + component;
+}
+
+QString relativeExecFor(const QString &component)
+{
+    return component == QStringLiteral("keyboard") ? kKeyboardExec : binaryNameFor(component);
+}
+
+QString absoluteExecFor(const QString &component)
+{
+    return QStringLiteral("/opt/apps/") + kAppId + QStringLiteral("/files/bin/")
+        + relativeExecFor(component);
+}
+
+// Qt 在 Unix 上读取所有者权限时会同时置位 Owner 与 User 两组标记，
+// 因此按实际返回集合构造 0644/0755 的期望值。
+const QFile::Permissions kReadWriteOwner = QFileDevice::ReadOwner | QFileDevice::WriteOwner
+    | QFileDevice::ReadUser | QFileDevice::WriteUser;
+const QFile::Permissions kMode0644 = kReadWriteOwner | QFileDevice::ReadGroup
+    | QFileDevice::ReadOther;
+const QFile::Permissions kMode0755 = kReadWriteOwner | QFileDevice::ExeOwner
+    | QFileDevice::ExeUser | QFileDevice::ReadGroup | QFileDevice::ExeGroup
+    | QFileDevice::ReadOther | QFileDevice::ExeOther;
+
+struct RunResult {
+    bool started = false;
+    int exitCode = -1;
+    QString standardOutput;
+    QString standardError;
+};
+
+RunResult runTool(const QString &program, const QStringList &arguments,
+                  const QProcessEnvironment &env, const QString &workDir, int timeoutMs = 30000)
+{
+    RunResult result;
+    QProcess process;
+    process.setProgram(program);
+    process.setArguments(arguments);
+    process.setProcessEnvironment(env);
+    process.setWorkingDirectory(workDir);
+    process.start();
+    if (!process.waitForStarted(10000)) {
+        result.standardError = QStringLiteral("启动失败：") + process.errorString();
+        return result;
+    }
+    result.started = true;
+    if (!process.waitForFinished(timeoutMs)) {
+        process.kill();
+        process.waitForFinished(5000);
+        result.standardError = QStringLiteral("执行超时");
+        return result;
+    }
+    result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -999;
+    result.standardOutput = QString::fromUtf8(process.readAllStandardOutput());
+    result.standardError = QString::fromUtf8(process.readAllStandardError());
+    return result;
+}
+
+QStringList splitLines(const QByteArray &data)
+{
+    QStringList result;
+    const QString text = QString::fromUtf8(data);
+    const QStringList raw = text.split(QLatin1Char('\n'));
+    for (const QString &line : raw) {
+        result.append(line.endsWith(QLatin1Char('\r')) ? line.left(line.size() - 1) : line);
+    }
+    return result;
+}
+
+int countExactLine(const QByteArray &data, const QString &expected)
+{
+    int count = 0;
+    for (const QString &line : splitLines(data)) {
+        if (line == expected) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+int countPrefixLines(const QByteArray &data, const QString &prefix)
+{
+    int count = 0;
+    for (const QString &line : splitLines(data)) {
+        if (line.startsWith(prefix)) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+/// 返回键为 key（含尾部 '='）的首行值；不存在时返回空字符串。
+QString lineValue(const QByteArray &data, const QString &key)
+{
+    for (const QString &line : splitLines(data)) {
+        if (line.startsWith(key)) {
+            return line.mid(key.size());
+        }
+    }
+    return QString();
+}
+
+/// 提取 debian/control 字段的首行与续行，并按逗号拆分为去空白后的条目列表。
+QStringList controlFieldItems(const QString &control, const QString &field)
+{
+    const QString prefix = field + QLatin1Char(':');
+    QStringList parts;
+    bool collecting = false;
+    const QStringList lines = control.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (!collecting) {
+            if (line.startsWith(prefix)) {
+                collecting = true;
+                const QString first = line.mid(prefix.size()).trimmed();
+                if (!first.isEmpty()) {
+                    parts.append(first);
+                }
+            }
+            continue;
+        }
+        if (!line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1Char('\t'))) {
+            break;
+        }
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty()) {
+            parts.append(trimmed);
+        }
+    }
+    QStringList items;
+    for (const QString &part : parts) {
+        const QStringList separated = part.split(QLatin1Char(','));
+        for (const QString &item : separated) {
+            const QString trimmed = item.trimmed();
+            if (!trimmed.isEmpty()) {
+                items.append(trimmed);
+            }
+        }
+    }
+    return items;
+}
+
+void reportFailure(const char *label, const RunResult &result)
+{
+    std::fprintf(stderr, "---- %s: started=%d exit=%d ----\nstdout:\n%s\nstderr:\n%s\n----\n",
+                 label, result.started ? 1 : 0, result.exitCode,
+                 qPrintable(result.standardOutput), qPrintable(result.standardError));
+}
+
+/// 在临时根下创建一个模拟的 /opt/apps/<appid> 应用根：
+/// installer/settings/keyboard 的 files/bin 可执行文件（keyboard 为 t9-onboard 包装器）、
+/// 三个入口的 files/share 桌面入口与图标；其余目录仅创建占位。
+QString makeFakeAppRoot(const QString &appsBase, const QString &repoRoot)
+{
+    const QString appRoot = appsBase + QLatin1Char('/') + kAppId;
+    const QString files = appRoot + QStringLiteral("/files");
+    const QString resources = repoRoot + QStringLiteral("/linux/resources");
+    const QStringList dirs = {
+        files + QStringLiteral("/bin"),
+        files + QStringLiteral("/lib/cmake/t9linux"),
+        files + QStringLiteral("/include/t9linux"),
+        files + QStringLiteral("/share/applications"),
+        files + QStringLiteral("/share/icons/hicolor/scalable/apps"),
+        files + QStringLiteral("/share/t9linux/scheme"),
+        files + QStringLiteral("/share/t9linux/onboard"),
+        files + QStringLiteral("/share/t9linux/i18n"),
+    };
+    for (const QString &dir : dirs) {
+        QDir().mkpath(dir);
+    }
+    for (const QString &component : kEntryComponents) {
+        writeScript(files + QStringLiteral("/bin/") + binaryNameFor(component),
+                    QByteArrayLiteral("exit 0\n"));
+        const QString desktop = kAppId + QLatin1Char('.') + component
+            + QStringLiteral(".desktop");
+        const QString icon = kAppId + QLatin1Char('.') + component + QStringLiteral(".svg");
+        writeFile(files + QStringLiteral("/share/applications/") + desktop,
+                  readFile(resources + QStringLiteral("/desktop/") + desktop), 0644);
+        writeFile(files + QStringLiteral("/share/icons/hicolor/scalable/apps/") + icon,
+                  readFile(resources + QStringLiteral("/icons/hicolor/scalable/apps/") + icon),
+                  0644);
+    }
+    return appRoot;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication application(argc, argv);
+    Context ctx;
+
+    const QString repoRoot = QDir::cleanPath(QStringLiteral(T9_PACKAGE_REPO_ROOT));
+    const QString stageScript = QStringLiteral(T9_PACKAGE_STAGE_SCRIPT);
+    const QString resources = repoRoot + QStringLiteral("/linux/resources");
+    T9_CHECK(ctx, QFileInfo(repoRoot).isDir());
+    T9_CHECK(ctx, QFileInfo(stageScript).isFile() && QFileInfo(stageScript).isExecutable());
+
+    // 1) debian/ 元数据与仓库版本、布局约定一致
+    {
+        const QString control =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/debian/control")));
+        const QString rules =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/debian/rules")));
+        const QByteArray install = readFile(repoRoot + QStringLiteral("/debian/install"));
+        const QByteArray links = readFile(repoRoot + QStringLiteral("/debian/links"));
+        const QString changelog =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/debian/changelog")));
+        const QString copyright =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/debian/copyright")));
+        const QString format =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/debian/source/format")))
+                .trimmed();
+        const QString versionHeader =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/include/t9linux/version.h")));
+        const QString cmake =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/CMakeLists.txt")));
+
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("Source: ") + kAppId);
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("Package: ") + kAppId);
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("debhelper-compat (= 13)"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("cmake (>= 3.16)"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("qt6-base-dev | qtbase5-dev"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("qt6-l10n-tools | qttools5-dev-tools"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("libdtk6core-dev | libdtkcore-dev"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("libdtk6widget-dev | libdtkwidget-dev"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("Architecture: any"));
+        T9_CHECK_CONTAINS(ctx, control,
+                          QStringLiteral("Depends: ${shlibs:Depends}, ${misc:Depends}"));
+        T9_CHECK_CONTAINS(ctx, control, QStringLiteral("Recommends: "));
+        // Debian 优先选择备选中的第一个可用包，因此原 Debian 包名必须在前，
+        // UOS 20 已确认的包名作为第二备选；librime-plugin-lua 在 UOS 无候选，不虚构备选。
+        const QStringList expectedRecommends = {
+            QStringLiteral("fcitx5-rime | fcitx-rime"),
+            QStringLiteral("librime1"),
+            QStringLiteral("librime-bin"),
+            QStringLiteral("librime-plugin-lua"),
+            QStringLiteral("rime-prelude | librime-data"),
+            QStringLiteral("rime-data-stroke | librime-data-stroke"),
+            QStringLiteral("rime-essay | librime-data"),
+            QStringLiteral("libopencc-data | libopencc2-data"),
+            QStringLiteral("onboard"),
+        };
+        T9_CHECK_EQ(ctx, controlFieldItems(control, QStringLiteral("Recommends")),
+                    expectedRecommends);
+
+        T9_CHECK(ctx, QFileInfo(repoRoot + QStringLiteral("/debian/rules")).isExecutable());
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("APP_ID := ") + kAppId);
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("APP_ROOT := /opt/apps/$(APP_ID)"));
+        T9_CHECK_CONTAINS(ctx, rules,
+                          QStringLiteral("-DCMAKE_INSTALL_PREFIX=$(APP_ROOT)/files"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("-DT9_BUILD_TESTS=OFF"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("-DT9_BUILD_TRANSLATIONS=ON"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("-DT9_LRELEASE_EXECUTABLE="));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("stage-apps-layout.sh"));
+        T9_CHECK_CONTAINS(ctx, rules,
+                          QStringLiteral("\"$(CURDIR)/debian/tmp$(APP_ROOT)\" \"$(APP_ID)\""));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_auto_install:"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_auto_configure:"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_dwz:"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("dh_strip --no-automatic-dbgsym"));
+        // 顶层源码树没有 CMakeLists.txt，必须显式指定 linux/ 源码目录与构建目录，
+        // 同时走 dh_auto_* 以继承 dpkg-buildflags 的 hardening 参数。
+        T9_CHECK_CONTAINS(ctx, rules,
+                          QStringLiteral("dh_auto_configure --buildsystem=cmake --sourcedirectory=linux "
+                                         "--builddirectory=$(BUILD_DIR)"));
+        T9_CHECK_CONTAINS(ctx, rules,
+                          QStringLiteral("dh_auto_build --buildsystem=cmake --sourcedirectory=linux "
+                                         "--builddirectory=$(BUILD_DIR)"));
+        T9_CHECK_CONTAINS(ctx, rules,
+                          QStringLiteral("dh_auto_install --buildsystem=cmake --sourcedirectory=linux "
+                                         "--builddirectory=$(BUILD_DIR) "
+                                         "--destdir=$(CURDIR)/debian/tmp"));
+
+        const QStringList installLines = splitLines(install);
+        QStringList installEntries;
+        for (const QString &line : installLines) {
+            const QString trimmed = line.trimmed();
+            if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#'))) {
+                installEntries.append(trimmed);
+            }
+        }
+        T9_CHECK_EQ(ctx, installEntries.size(), 2);
+        const QString entriesLine =
+            QStringLiteral("opt/apps/") + kAppId + QStringLiteral("/entries/* opt/apps/")
+            + kAppId + QStringLiteral("/entries/");
+        const QString filesLine =
+            QStringLiteral("opt/apps/") + kAppId + QStringLiteral("/files/* opt/apps/")
+            + kAppId + QStringLiteral("/files/");
+        T9_CHECK(ctx, installEntries.contains(entriesLine));
+        T9_CHECK(ctx, installEntries.contains(filesLine));
+
+        // Deepin 25 / UOS 20 启动台扫描 /usr/share/applications 与系统图标主题目录，
+        // 包内必须通过 debian/links 暴露 entries/ 下的三个桌面入口与三个图标。
+        QStringList linkEntries;
+        for (const QString &line : splitLines(links)) {
+            const QString trimmed = line.trimmed();
+            if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#'))) {
+                linkEntries.append(trimmed);
+            }
+        }
+        T9_CHECK_EQ(ctx, linkEntries.size(), 6);
+        for (const QString &component : kEntryComponents) {
+            const QString desktopName = kAppId + QLatin1Char('.') + component
+                + QStringLiteral(".desktop");
+            const QString iconName = kAppId + QLatin1Char('.') + component
+                + QStringLiteral(".svg");
+            const QString desktopSource = QStringLiteral("opt/apps/") + kAppId
+                + QStringLiteral("/entries/applications/") + desktopName;
+            const QString iconSource = QStringLiteral("opt/apps/") + kAppId
+                + QStringLiteral("/entries/icons/hicolor/scalable/apps/") + iconName;
+            T9_CHECK(ctx, linkEntries.contains(desktopSource + QStringLiteral(" usr/share/applications/")
+                                              + desktopName));
+            T9_CHECK(ctx, linkEntries.contains(iconSource
+                                              + QStringLiteral(" usr/share/icons/hicolor/scalable/apps/")
+                                              + iconName));
+        }
+
+        T9_CHECK_CONTAINS(ctx, versionHeader,
+                          QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha2\""));
+        T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("project(t9linux VERSION 0.1.0.0"));
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha2-1) ")));
+        T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
+
+        T9_CHECK_CONTAINS(ctx, copyright,
+                          QStringLiteral("Format: https://www.debian.org/doc/packaging-manuals/"
+                                         "copyright-format/1.0/"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: scheme/*"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-3+"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: debian/*"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: MIT"));
+        T9_CHECK_CONTAINS(ctx, copyright,
+                          QStringLiteral("/usr/share/common-licenses/GPL-3"));
+        T9_CHECK_EQ(ctx, format, QStringLiteral("3.0 (quilt)"));
+    }
+
+    // 2) 模拟安装前缀并执行 entries 布局整理
+    const QString root = testRoot(QStringLiteral("package-layout"));
+    const QString appsBase = root + QStringLiteral("/opt/apps");
+    const QString appRoot = makeFakeAppRoot(appsBase, repoRoot);
+    const QString files = appRoot + QStringLiteral("/files");
+    const QString entries = appRoot + QStringLiteral("/entries");
+    const QString entriesApps = entries + QStringLiteral("/applications");
+    const QString entriesIcons =
+        entries + QStringLiteral("/icons/hicolor/scalable/apps");
+    const QProcessEnvironment env = baseEnv(root);
+    const QStringList components = kEntryComponents;
+
+    RunResult first = runTool(stageScript, {appRoot, kAppId}, env, root);
+    T9_CHECK(ctx, first.started && first.exitCode == 0);
+    if (!first.started || first.exitCode != 0) {
+        reportFailure("stage-apps-layout first run", first);
+    }
+
+    T9_CHECK(ctx, QFileInfo(entries).isDir());
+    T9_CHECK(ctx, QFileInfo(entriesApps).isDir());
+    T9_CHECK(ctx, QFileInfo(entriesIcons).isDir());
+    T9_CHECK_EQ(ctx,
+                QDir(entriesApps).entryList(QDir::Files | QDir::NoDotAndDotDot).size(), 3);
+    T9_CHECK_EQ(ctx,
+                QDir(entriesIcons).entryList(QDir::Files | QDir::NoDotAndDotDot).size(), 3);
+
+    for (const QString &component : components) {
+        const QString desktopName = kAppId + QLatin1Char('.') + component
+            + QStringLiteral(".desktop");
+        const QString iconName = kAppId + QLatin1Char('.') + component + QStringLiteral(".svg");
+        const QString binaryName = binaryNameFor(component);
+        const QString desktopPath = entriesApps + QLatin1Char('/') + desktopName;
+        const QString iconPath = entriesIcons + QLatin1Char('/') + iconName;
+        const QString sourceDesktop = files + QStringLiteral("/share/applications/") + desktopName;
+        const QString sourceIcon =
+            files + QStringLiteral("/share/icons/hicolor/scalable/apps/") + iconName;
+        const QString binaryPath = files + QStringLiteral("/bin/") + binaryName;
+
+        const QFileInfo desktopInfo(desktopPath);
+        const QFileInfo iconInfo(iconPath);
+        T9_CHECK(ctx, desktopInfo.isFile() && !desktopInfo.isSymLink());
+        T9_CHECK(ctx, iconInfo.isFile() && !iconInfo.isSymLink());
+        T9_CHECK_EQ(ctx, desktopInfo.permissions(), kMode0644);
+        T9_CHECK_EQ(ctx, iconInfo.permissions(), kMode0644);
+        T9_CHECK_EQ(ctx, QFileInfo(binaryPath).permissions(), kMode0755);
+        T9_CHECK(ctx, QFileInfo(binaryPath).isExecutable());
+
+        const QByteArray desktop = readFile(desktopPath);
+        const QByteArray icon = readFile(iconPath);
+        T9_CHECK(ctx, !desktop.isEmpty());
+        T9_CHECK(ctx, !icon.isEmpty());
+        T9_CHECK_EQ(ctx, icon, readFile(sourceIcon));
+        T9_CHECK_CONTAINS(ctx, icon, QByteArrayLiteral("<svg"));
+
+        T9_CHECK_EQ(ctx, countPrefixLines(desktop, QStringLiteral("Exec=")), 1);
+        const QString expectedExec = QStringLiteral("Exec=") + absoluteExecFor(component);
+        T9_CHECK_EQ(ctx, countExactLine(desktop, expectedExec), 1);
+        T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("Exec=") + relativeExecFor(component)), 0);
+        // 通用安装树副本保持相对 Exec，不改变 tst_install_tree 依赖的安装语义。
+        T9_CHECK(ctx, QFileInfo(sourceDesktop).isFile());
+        T9_CHECK_EQ(ctx, countExactLine(readFile(sourceDesktop),
+                                        QStringLiteral("Exec=") + relativeExecFor(component)), 1);
+        if (component == QStringLiteral("keyboard")) {
+            // 第三入口由 entries 重写到 /opt/apps 下的包装器绝对路径，不直接调用系统 onboard。
+            T9_CHECK_EQ(ctx, countExactLine(desktop,
+                                            QStringLiteral("Exec=onboard --layout xiaobai-t9 --size 380x413")),
+                        0);
+            T9_CHECK(ctx, !desktop.contains("Exec=/usr/bin/onboard"));
+            T9_CHECK(ctx, !QFileInfo(files + QStringLiteral("/bin/t9-keyboard")).exists());
+            T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("StartupNotify=false")), 1);
+            T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("Categories=Utility;")), 1);
+        }
+
+        // Icon 字段引用的名称必须能在 entries/icons 下找到同名 SVG。
+        const QString iconValue = lineValue(desktop, QStringLiteral("Icon="));
+        T9_CHECK(ctx, !iconValue.isEmpty());
+        T9_CHECK_EQ(ctx, iconValue, kAppId + QLatin1Char('.') + component);
+        T9_CHECK(ctx, QFileInfo(entriesIcons + QLatin1Char('/') + iconValue
+                                + QStringLiteral(".svg")).isFile());
+        T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("X-Deepin-AppID=") + kAppId), 1);
+        T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("Type=Application")), 1);
+
+        // Exec 必须指向 /opt/apps/<appid>/files/bin 下的绝对路径，且目标真实可执行。
+        const QString execValue = lineValue(desktop, QStringLiteral("Exec="));
+        const QString absolutePrefix = QStringLiteral("/opt/apps/") + kAppId + QLatin1Char('/');
+        T9_CHECK(ctx, execValue.startsWith(absolutePrefix));
+        if (execValue.startsWith(absolutePrefix)) {
+            const QString program = execValue.section(QLatin1Char(' '), 0, 0);
+            const QString mapped = appRoot + QLatin1Char('/') + program.mid(absolutePrefix.size());
+            T9_CHECK(ctx, QFileInfo(mapped).isExecutable());
+            T9_CHECK_EQ(ctx, QFileInfo(mapped).canonicalFilePath(),
+                        QFileInfo(binaryPath).canonicalFilePath());
+        }
+    }
+
+    // 3) 重复执行幂等：仍只有三个桌面入口与三个图标，Exec 保持不变
+    {
+        RunResult second = runTool(stageScript, {appRoot, kAppId}, env, root);
+        T9_CHECK(ctx, second.started && second.exitCode == 0);
+        if (!second.started || second.exitCode != 0) {
+            reportFailure("stage-apps-layout second run", second);
+        }
+        T9_CHECK_EQ(ctx,
+                    QDir(entriesApps).entryList(QDir::Files | QDir::NoDotAndDotDot).size(), 3);
+        T9_CHECK_EQ(ctx,
+                    QDir(entriesIcons).entryList(QDir::Files | QDir::NoDotAndDotDot).size(), 3);
+        for (const QString &component : components) {
+            const QString desktopPath = entriesApps + QLatin1Char('/') + kAppId
+                + QLatin1Char('.') + component + QStringLiteral(".desktop");
+            const QString expectedExec = QStringLiteral("Exec=") + absoluteExecFor(component);
+            T9_CHECK_EQ(ctx, countExactLine(readFile(desktopPath), expectedExec), 1);
+            T9_CHECK_EQ(ctx, QFileInfo(desktopPath).permissions(), kMode0644);
+        }
+    }
+
+    // 4) 非法输入失败且不产出 entries：目录名与 appid 不一致、缺少可执行文件或图标、Exec 异常
+    {
+        const QString wrongRoot = makeFakeAppRoot(root + QStringLiteral("/bad-id/opt/apps"),
+                                                   repoRoot);
+        QDir(wrongRoot + QStringLiteral("/entries")).removeRecursively();
+        RunResult wrongId = runTool(stageScript, {wrongRoot, QStringLiteral("wrong.appid")},
+                                    env, root);
+        T9_CHECK(ctx, wrongId.started && wrongId.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(wrongRoot + QStringLiteral("/entries")).exists());
+
+        const QString missingBinaryRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-binary/opt/apps"), repoRoot);
+        QFile::remove(missingBinaryRoot + QStringLiteral("/files/bin/t9-settings"));
+        RunResult missingBinary =
+            runTool(stageScript, {missingBinaryRoot, kAppId}, env, root);
+        T9_CHECK(ctx, missingBinary.started && missingBinary.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(missingBinaryRoot + QStringLiteral("/entries")).exists());
+
+        const QString missingWrapperRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-wrapper/opt/apps"), repoRoot);
+        QFile::remove(missingWrapperRoot + QStringLiteral("/files/bin/t9-onboard"));
+        RunResult missingWrapper =
+            runTool(stageScript, {missingWrapperRoot, kAppId}, env, root);
+        T9_CHECK(ctx, missingWrapper.started && missingWrapper.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(missingWrapperRoot + QStringLiteral("/entries")).exists());
+
+        const QString badExecRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-exec/opt/apps"), repoRoot);
+        const QString badDesktop =
+            badExecRoot + QStringLiteral("/files/share/applications/") + kAppId
+            + QStringLiteral(".settings.desktop");
+        QByteArray desktop = readFile(badDesktop);
+        desktop.replace("Exec=t9-settings", "Exec=/usr/bin/other");
+        T9_CHECK(ctx, writeFile(badDesktop, desktop, 0644));
+        RunResult badExec = runTool(stageScript, {badExecRoot, kAppId}, env, root);
+        T9_CHECK(ctx, badExec.started && badExec.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(badExecRoot + QStringLiteral("/entries")).exists());
+
+        const QString badKeyboardExecRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-keyboard-exec/opt/apps"), repoRoot);
+        const QString badKeyboardDesktop =
+            badKeyboardExecRoot + QStringLiteral("/files/share/applications/") + kAppId
+            + QStringLiteral(".keyboard.desktop");
+        QByteArray keyboardDesktop = readFile(badKeyboardDesktop);
+        keyboardDesktop.replace(
+            QByteArrayLiteral("Exec=") + kKeyboardExec.toUtf8(),
+            QByteArrayLiteral("Exec=/opt/apps/") + kAppId.toUtf8()
+                + QByteArrayLiteral("/files/bin/t9-settings"));
+        T9_CHECK(ctx, writeFile(badKeyboardDesktop, keyboardDesktop, 0644));
+        RunResult badKeyboardExec =
+            runTool(stageScript, {badKeyboardExecRoot, kAppId}, env, root);
+        T9_CHECK(ctx, badKeyboardExec.started && badKeyboardExec.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(badKeyboardExecRoot + QStringLiteral("/entries")).exists());
+
+        const QString badKeyboardSystemRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-keyboard-system/opt/apps"), repoRoot);
+        const QString badKeyboardSystemDesktop =
+            badKeyboardSystemRoot + QStringLiteral("/files/share/applications/") + kAppId
+            + QStringLiteral(".keyboard.desktop");
+        QByteArray keyboardSystemDesktop = readFile(badKeyboardSystemDesktop);
+        keyboardSystemDesktop.replace(
+            QByteArrayLiteral("Exec=") + kKeyboardExec.toUtf8(),
+            QByteArrayLiteral("Exec=onboard --layout xiaobai-t9 --size 380x413"));
+        T9_CHECK(ctx, writeFile(badKeyboardSystemDesktop, keyboardSystemDesktop, 0644));
+        RunResult badKeyboardSystem =
+            runTool(stageScript, {badKeyboardSystemRoot, kAppId}, env, root);
+        T9_CHECK(ctx, badKeyboardSystem.started && badKeyboardSystem.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(badKeyboardSystemRoot + QStringLiteral("/entries")).exists());
+
+        const QString missingKeyboardIconRoot =
+            makeFakeAppRoot(root + QStringLiteral("/bad-keyboard-icon/opt/apps"), repoRoot);
+        T9_CHECK(ctx, QFile::remove(missingKeyboardIconRoot
+                                    + QStringLiteral("/files/share/icons/hicolor/scalable/apps/")
+                                    + kAppId + QStringLiteral(".keyboard.svg")));
+        RunResult missingKeyboardIcon =
+            runTool(stageScript, {missingKeyboardIconRoot, kAppId}, env, root);
+        T9_CHECK(ctx, missingKeyboardIcon.started && missingKeyboardIcon.exitCode != 0);
+        T9_CHECK(ctx, !QFileInfo(missingKeyboardIconRoot + QStringLiteral("/entries")).exists());
+    }
+
+    return finish(ctx, "tst_package_layout");
+}

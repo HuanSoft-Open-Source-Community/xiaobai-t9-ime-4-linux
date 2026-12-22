@@ -1,0 +1,26 @@
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha2-1) unstable; urgency=medium
+
+  * Expose the three desktop entries and icons through symlinks in
+    /usr/share/applications and /usr/share/icons/hicolor/scalable/apps so
+    Deepin 25 and UOS 20 launchers discover them.
+  * Rebuild acceptance alpha package as 0.1.0.0~alpha2-1.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Wed, 23 Dec 2026 01:00:00 +0800
+
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-1) unstable; urgency=medium
+
+  * Alpha acceptance build: bump version to 0.1.0.0~alpha1 for Deepin 25 and
+    UOS 20 validation packages.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Wed, 23 Dec 2026 00:40:00 +0800
+
+cn.org.huansoft.xiaobai-t9-ime (0.1.0-1) unstable; urgency=medium
+
+  * Initial Debian packaging for Xiaobai T9 input method (for Linux).
+  * Install the applications under /opt/apps/cn.org.huansoft.xiaobai-t9-ime/:
+    entries/applications/*.desktop (absolute Exec), entries/icons/, and
+    files/{bin,lib,include,share/{t9linux/{scheme,onboard,i18n},applications,icons}}.
+  * Build with Qt6/DTK6 by default and keep Qt5/DTK5 build dependencies as
+    alternatives for older Deepin/UOS toolchains.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Tue, 22 Dec 2026 21:00:00 +0800

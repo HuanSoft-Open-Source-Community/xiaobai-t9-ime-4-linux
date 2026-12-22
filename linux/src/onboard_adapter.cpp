@@ -6,11 +6,14 @@
 #include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+
+#include "t9linux/app_identity.h"
 
 namespace t9 {
 
@@ -64,6 +67,37 @@ OnboardAdapter::OnboardAdapter(const XdgPaths &paths)
 QString OnboardAdapter::executable() const
 {
     return Executables::find(QStringLiteral("onboard"), paths_.environment());
+}
+
+QString OnboardAdapter::findWrapperExecutable(const QString &appDir, const XdgPaths &paths)
+{
+    const QString name = app_identity::keyboardExecutableName();
+    QStringList candidates;
+    if (!appDir.isEmpty()) {
+        const QString cleanAppDir = QDir::cleanPath(appDir);
+        candidates.append(cleanAppDir + QLatin1Char('/') + name);
+        const QString siblingBin =
+            QDir::cleanPath(cleanAppDir + QStringLiteral("/../bin/") + name);
+        if (!candidates.contains(siblingBin)) {
+            candidates.append(siblingBin);
+        }
+    }
+    for (const QString &candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.isFile() && info.isExecutable()) {
+            return info.absoluteFilePath();
+        }
+    }
+    return Executables::find(name, paths.environment());
+}
+
+QString OnboardAdapter::wrapperExecutable() const
+{
+    QString appDir;
+    if (QCoreApplication::instance()) {
+        appDir = QCoreApplication::applicationDirPath();
+    }
+    return findWrapperExecutable(appDir, paths_);
 }
 
 bool OnboardAdapter::isInstalled() const
@@ -213,7 +247,8 @@ Command OnboardAdapter::startCommand(const OnboardLaunchOptions &options, QStrin
         arguments.append(extra);
     }
     Command command;
-    command.program = exe;
+    const QString wrapper = wrapperExecutable();
+    command.program = wrapper.isEmpty() ? exe : wrapper;
     command.arguments = arguments;
     return command;
 }

@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
 <context>
@@ -58,7 +58,7 @@
   %1                         Launch the native DTK/Qt graphical installer wizard (default)
   %1 --check [--json] [options]   Environment check (read-only; writes nothing)
   %1 --install --yes [--json] [options]
-                             Deploy to the current user's directories (automatic backup before install; automatic rollback on failure)
+                             Deploy to the current user&apos;s directories (automatic backup before install; automatic rollback on failure)
   %1 --uninstall [--transaction ID] --yes [--json]
                              Uninstall and restore the most recent (or specified) installation transaction
   %1 --deps-plan [--json] [options]
@@ -88,7 +88,7 @@ Common options:
   --transaction &lt;ID&gt;                    Installation transaction ID to roll back
 
 Notes:
-  - All writes are limited to the current user's XDG directories and Rime user directory; /usr/share/rime-data is never modified.
+  - All writes are limited to the current user&apos;s XDG directories and Rime user directory; /usr/share/rime-data is never modified.
   - Schema activation is performed via default.custom.yaml (patch/schema_list/+) in the Rime user directory.
   - Dependency installation invokes the system package manager via pkexec and requires confirmation in the authorization dialog.
   - fcitx4 retains detection and code-level adaptation only and has not been verified on real hardware; currently only Deepin 25 (fcitx5) is verified.</translation>
@@ -182,15 +182,15 @@ Notes:
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 必须是数组</source>
-        <translation>"files" in manifest.json must be an array</translation>
+        <translation>&quot;files&quot; in manifest.json must be an array</translation>
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 不能为空</source>
-        <translation>"files" in manifest.json must not be empty</translation>
+        <translation>&quot;files&quot; in manifest.json must not be empty</translation>
     </message>
     <message>
         <source>方案清单 manifest.json 的 files 只能包含字符串</source>
-        <translation>"files" in manifest.json may only contain strings</translation>
+        <translation>&quot;files&quot; in manifest.json may only contain strings</translation>
     </message>
     <message>
         <source>方案文件不能是符号链接：%1</source>
@@ -398,7 +398,7 @@ Notes:
     </message>
     <message>
         <source>改选“自动选择”，或先安装 %1 与 %2</source>
-        <translation>Switch to "Auto (recommended)", or install %1 and %2 first</translation>
+        <translation>Switch to &quot;Auto (recommended)&quot;, or install %1 and %2 first</translation>
     </message>
     <message>
         <source>（fcitx4 用户目录为设计适配，未验证）</source>
@@ -678,7 +678,7 @@ Notes:
     </message>
     <message>
         <source>检测到 %1 次已提交的安装事务，可在“卸载/回滚”页恢复</source>
-        <translation>Detected %1 committed installation transaction(s); restore them on the "Uninstall &amp; Rollback" page</translation>
+        <translation>Detected %1 committed installation transaction(s); restore them on the &quot;Uninstall &amp; Rollback&quot; page</translation>
     </message>
     <message>
         <source>回滚前会先备份当前状态；回滚后可重新安装</source>
@@ -698,7 +698,7 @@ Notes:
     </message>
     <message>
         <source>可在“环境检查”页点击“安装缺失依赖…”（pkexec 会请求管理员授权），或手动执行上述命令</source>
-        <translation>Click "Install missing dependencies…" on the "Environment Check" page (pkexec requests administrator authorization), or run the command above manually</translation>
+        <translation>Click &quot;Install missing dependencies…&quot; on the &quot;Environment Check&quot; page (pkexec requests administrator authorization), or run the command above manually</translation>
     </message>
     <message>
         <source>缺少依赖：%1（%2）</source>
@@ -1278,7 +1278,7 @@ Notes:
     </message>
     <message>
         <source>安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。</source>
-        <translation>Install or upgrade the T9 schema, fcitx configuration and Onboard layout; changes are recorded as transactions and can be restored in "Uninstall &amp; Rollback".</translation>
+        <translation>Install or upgrade the T9 schema, fcitx configuration and Onboard layout; changes are recorded as transactions and can be restored in &quot;Uninstall &amp; Rollback&quot;.</translation>
     </message>
     <message>
         <source>输入法框架</source>
@@ -1366,7 +1366,7 @@ Notes:
     </message>
     <message>
         <source>完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。</source>
-        <translation>Full environment check report and this session's operation log; copy it for whoever is helping you troubleshoot.</translation>
+        <translation>Full environment check report and this session&apos;s operation log; copy it for whoever is helping you troubleshoot.</translation>
     </message>
     <message>
         <source>复制诊断信息</source>
@@ -1386,7 +1386,7 @@ Notes:
     </message>
     <message>
         <source> 环境满足安装条件，可前往“安装”页开始。</source>
-        <translation> Environment meets installation requirements; continue on the "Install" page.</translation>
+        <translation> Environment meets installation requirements; continue on the &quot;Install&quot; page.</translation>
     </message>
     <message>
         <source> 请先处理阻塞项后再安装。</source>
@@ -1394,7 +1394,7 @@ Notes:
     </message>
     <message>
         <source>未找到有效的方案源目录，请点击“浏览…”指定</source>
-        <translation>No valid schema source directory found; click "Browse…" to specify one</translation>
+        <translation>No valid schema source directory found; click &quot;Browse…&quot; to specify one</translation>
     </message>
     <message>
         <source>自动查找：%1</source>
@@ -1402,7 +1402,7 @@ Notes:
     </message>
     <message>
         <source>未找到有效的 Onboard 布局资源，请点击“浏览…”指定</source>
-        <translation>No valid Onboard layout resources found; click "Browse…" to specify them</translation>
+        <translation>No valid Onboard layout resources found; click &quot;Browse…&quot; to specify them</translation>
     </message>
     <message>
         <source>建议：%1</source>
@@ -1426,7 +1426,7 @@ Notes:
     </message>
     <message>
         <source>检查尚未完成，请点击“重新检查”。</source>
-        <translation>Check not completed yet; click "Check Again".</translation>
+        <translation>Check not completed yet; click &quot;Check Again&quot;.</translation>
     </message>
     <message>
         <source>资源目录：%1</source>
@@ -1442,7 +1442,7 @@ Notes:
     </message>
     <message>
         <source>存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。</source>
-        <translation>%1 blocking item(s); resolve them on the "Environment Check" page and check again.</translation>
+        <translation>%1 blocking item(s); resolve them on the &quot;Environment Check&quot; page and check again.</translation>
     </message>
     <message>
         <source>尚未选定输入法框架，无法确定安装位置。</source>
@@ -1684,11 +1684,11 @@ Exit code: %2
     </message>
     <message>
         <source>请查看“诊断日志”页了解详情。</source>
-        <translation>See the "Diagnostics Log" page for details.</translation>
+        <translation>See the &quot;Diagnostics Log&quot; page for details.</translation>
     </message>
     <message>
         <source>环境检查存在 %1 项阻塞，无法安装；请先在“环境检查”页处理。</source>
-        <translation>The environment check has %1 blocking item(s); resolve them on the "Environment Check" page first.</translation>
+        <translation>The environment check has %1 blocking item(s); resolve them on the &quot;Environment Check&quot; page first.</translation>
     </message>
     <message>
         <source>无法开始安装：%1</source>

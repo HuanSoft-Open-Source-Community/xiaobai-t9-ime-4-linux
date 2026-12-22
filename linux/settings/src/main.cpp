@@ -11,7 +11,12 @@
 
 #include <DApplication>
 
+#include "about_page.h"
+#include "diagnose_page.h"
 #include "mainwindow.h"
+#include "skin_page.h"
+#include "status_page.h"
+#include "t9_settings_page.h"
 #include "t9linux/app_identity.h"
 #include "t9linux/i18n.h"
 #include "t9linux/version.h"
@@ -54,7 +59,7 @@ int main(int argc, char *argv[])
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(
-        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
+        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于。所有写入仅发生在用户 XDG 目录。"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -65,7 +70,7 @@ int main(int argc, char *argv[])
         QStringLiteral("path"));
     QCommandLineOption pageOption(
         QStringList{QStringLiteral("page")},
-        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、diagnose、about（默认 status）。"),
+        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、skin、diagnose、about（默认 status）。"),
         QStringLiteral("page"), QStringLiteral("status"));
     QCommandLineOption offlineOption(
         QStringList{QStringLiteral("offline")},
@@ -95,10 +100,12 @@ int main(int argc, char *argv[])
 
     const QString page = parser.value(pageOption);
     static const QStringList pageNames{QStringLiteral("status"), QStringLiteral("t9"),
-                                       QStringLiteral("diagnose"), QStringLiteral("about")};
+                                       QStringLiteral("skin"), QStringLiteral("diagnose"),
+                                       QStringLiteral("about")};
     if (!pageNames.contains(page)) {
         QTextStream(stderr) << QCoreApplication::translate(
-                                   "SettingsCli", "未知页面：%1（可选：status、t9、diagnose、about）")
+                                   "SettingsCli",
+                                   "未知页面：%1（可选：status、t9、skin、diagnose、about）")
                                    .arg(page).toUtf8().constData()
                             << "\n";
         return 2;
@@ -109,6 +116,20 @@ int main(int argc, char *argv[])
     const t9::XdgPaths paths(environment);
 
     t9::SettingsWindow window(paths, environment, offline);
+    // 组合根：外壳保持通用，具体页面由入口按导航顺序注册。
+    window.registerPage(QStringLiteral("status"),
+                        QCoreApplication::translate("SettingsCli", "状态概览"),
+                        new t9::StatusPage(paths, offline));
+    window.registerPage(QStringLiteral("t9"), QCoreApplication::translate("SettingsCli", "T9 设置"),
+                        new t9::T9SettingsPage(paths, offline));
+    window.registerPage(QStringLiteral("skin"), QCoreApplication::translate("SettingsCli", "皮肤"),
+                        new t9::SkinPage(paths, offline));
+    window.registerPage(QStringLiteral("diagnose"),
+                        QCoreApplication::translate("SettingsCli", "诊断与修复"),
+                        new t9::DiagnosePage(paths, offline));
+    window.registerPage(QStringLiteral("about"),
+                        QCoreApplication::translate("SettingsCli", "关于"),
+                        new t9::AboutPage(paths, offline));
     if (!window.selectPage(page)) {
         QTextStream(stderr) << QCoreApplication::translate("SettingsCli", "无法切换到页面：%1")
                                    .arg(page).toUtf8().constData()

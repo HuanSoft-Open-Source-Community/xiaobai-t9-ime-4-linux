@@ -3,7 +3,8 @@
 // 以隔离 XDG/sysroot 夹具运行“安装后的” t9-installer 与 t9-settings，验证安装树自洽：
 //   - scheme/ 与 Onboard 资源随前缀安装到 <prefix>/share/t9linux/{scheme,onboard}；
 //   - 安装后的 t9-installer 自动优先发现安装前缀资源（不依赖编译期源码路径或 --scheme-dir）；
-//   - 翻译目录、应用图标与桌面入口随安装树提供，--lang 对安装后的两个程序生效；
+//   - 翻译目录、三个应用图标与桌面入口（installer/settings/keyboard）及软键盘包装器
+//     t9-onboard 随安装树提供，--lang 对安装后的两个程序生效；
 //   - 安装后的 t9-installer --check --json 与 t9-settings --screenshot 可独立运行。
 // 所有写入仅发生在 T9_TEST_TMP 下；不触碰宿主系统。
 #include "installer_fixture.h"
@@ -158,6 +159,7 @@ int main(int argc, char **argv)
     const QString installedDesktop = prefix + "/share/applications";
     const QString installedInstaller = prefix + "/bin/t9-installer";
     const QString installedSettings = prefix + "/bin/t9-settings";
+    const QString installedOnboardWrapper = prefix + "/bin/t9-onboard";
 
     // 2) 安装前缀落在 T9_TEST_TMP 内，且可执行文件与资源齐备
     {
@@ -166,6 +168,10 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, canonicalPrefix.startsWith(QFileInfo(tempRoot).canonicalFilePath() + QLatin1Char('/')));
         T9_CHECK(ctx, QFileInfo(installedInstaller).isExecutable());
         T9_CHECK(ctx, QFileInfo(installedSettings).isExecutable());
+        T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isFile());
+        T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isExecutable());
+        T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(installedOnboardWrapper)),
+                          QStringLiteral("onboard-background.png"));
         T9_CHECK(ctx, QFileInfo(installedScheme + "/manifest.json").isFile());
         T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.schema.yaml").isFile());
         T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.dict.yaml").isFile());
@@ -173,7 +179,8 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.onboard").isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.svg").isFile());
         const QString appId = QStringLiteral("cn.org.huansoft.xiaobai-t9-ime");
-        for (const QString &suffix : {QStringLiteral(".installer"), QStringLiteral(".settings")}) {
+        for (const QString &suffix : {QStringLiteral(".installer"), QStringLiteral(".settings"),
+                                      QStringLiteral(".keyboard")}) {
             const QString svg = installedIcons + QLatin1Char('/') + appId + suffix
                 + QStringLiteral(".svg");
             const QString desktop = installedDesktop + QLatin1Char('/') + appId + suffix
@@ -197,8 +204,14 @@ int main(int argc, char **argv)
             QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".installer.desktop"));
         const QString settingsDesktop =
             QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".settings.desktop"));
+        const QString keyboardDesktop =
+            QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".keyboard.desktop"));
         T9_CHECK_CONTAINS(ctx, installerDesktop, QStringLiteral("Exec=t9-installer"));
         T9_CHECK_CONTAINS(ctx, settingsDesktop, QStringLiteral("Exec=t9-settings"));
+        // 软键盘入口调用安装到同前缀 bin 的包装器 t9-onboard（安装树副本保持相对 Exec）。
+        T9_CHECK_CONTAINS(ctx, keyboardDesktop,
+                          QStringLiteral("Exec=t9-onboard --layout xiaobai-t9 --size 380x413"));
+        T9_CHECK_NOT_CONTAINS(ctx, keyboardDesktop, QStringLiteral("Exec=/opt/apps/"));
 #ifdef T9_TEST_TRANSLATIONS_EXPECTED
         for (const QString &name : {QStringLiteral("t9-installer_zh_CN.qm"),
                                     QStringLiteral("t9-installer_en_US.qm"),
