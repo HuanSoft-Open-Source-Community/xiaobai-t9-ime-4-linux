@@ -1,0 +1,18 @@
+# Local temporary workspace (upstream reference sources, research, release files)
+/.tmp/
+
+# AgentTeams runtime state
+/.agent-teams/
+
+# Build products
+/build/
+/linux/build/
+/linux/build-*/
+/dist/
+compile_commands.json
+.cache/
+
+# Editor/OS noise
+*.user
+*.swp
+.DS_Store

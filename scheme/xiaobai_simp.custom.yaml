@@ -1,0 +1,4 @@
+# 小白 T9 Linux 用户补丁：simplifier 使用系统 libopencc-data 的 t2s.json。
+# 若目标系统的 OpenCC 配置不在 /usr/share/opencc/t2s.json，请修改此路径或删除本文件后由部署工具校验后合并。
+patch:
+  simplifier/opencc_config: /usr/share/opencc/t2s.json

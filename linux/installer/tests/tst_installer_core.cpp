@@ -1,0 +1,833 @@
+// SPDX-License-Identifier: MIT
+// 安装器核心单元测试：参数解析、资源校验、环境诊断、安装请求、非交互入口。
+// 全部在 T9_TEST_TMP 隔离夹具中运行，不访问宿主 fcitx/rime/onboard 配置。
+#include "installer_core.h"
+#include "installer_fixture.h"
+#include "test_support.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+
+using namespace t9;
+using namespace t9::installer;
+using namespace t9test;
+
+namespace {
+
+const DiagItem *findDiag(const DiagnosticsReport &report, const QString &id)
+{
+    for (const DiagItem &item : report.items) {
+        if (item.id == id) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+bool hasDiag(const DiagnosticsReport &report, const QString &id, DiagStatus status)
+{
+    const DiagItem *item = findDiag(report, id);
+    return item && item->status == status;
+}
+
+QJsonObject parseJsonObject(const QString &text)
+{
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        return QJsonObject();
+    }
+    return document.object();
+}
+
+QStringList jsonStringList(const QJsonValue &value)
+{
+    QStringList result;
+    const QJsonArray array = value.toArray();
+    for (const QJsonValue &entry : array) {
+        result.append(entry.toString());
+    }
+    return result;
+}
+
+void testCliParsing(Context &ctx)
+{
+    CliOptions options;
+    QString error;
+
+    T9_CHECK(ctx, parseCliOptions({}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Gui);
+    T9_CHECK_EQ(ctx, options.framework, QStringLiteral("auto"));
+    T9_CHECK(ctx, !options.json && !options.yes);
+
+    T9_CHECK(ctx, parseCliOptions({"--check", "--json", "--framework", "FCITX5", "--scheme-dir", "/x",
+                                   "--resources-dir=/y"},
+                                  &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Check);
+    T9_CHECK(ctx, options.json);
+    T9_CHECK_EQ(ctx, options.framework, QStringLiteral("fcitx5"));
+    T9_CHECK_EQ(ctx, options.schemeDir, QStringLiteral("/x"));
+    T9_CHECK_EQ(ctx, options.resourcesDir, QStringLiteral("/y"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--install"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--yes"));
+
+    T9_CHECK(ctx, parseCliOptions({"--install", "--yes", "--no-onboard", "--no-deploy", "--no-reload",
+                                   "--no-configure-fcitx", "--no-enable-schema", "--force", "--framework=5"},
+                                  &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Install);
+    T9_CHECK(ctx, options.yes && options.noOnboard && options.noDeploy && options.noReload);
+    T9_CHECK(ctx, options.noConfigureFcitx && options.noEnableSchema && options.force);
+    T9_CHECK_EQ(ctx, options.framework, QStringLiteral("5"));
+
+    T9_CHECK(ctx, parseCliOptions({"--uninstall", "--yes", "--transaction", "tx-1", "--json"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Uninstall);
+    T9_CHECK_EQ(ctx, options.transactionId, QStringLiteral("tx-1"));
+    T9_CHECK(ctx, options.json);
+
+    T9_CHECK(ctx, parseCliOptions({"--deps-plan", "--json"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::DepsPlan);
+
+    T9_CHECK(ctx, parseCliOptions({"--install-deps", "--yes", "--json"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::InstallDeps);
+
+    T9_CHECK(ctx, parseCliOptions({"--screenshot", "/tmp/out.png", "--page", "2"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Screenshot);
+    T9_CHECK_EQ(ctx, options.outputPath, QStringLiteral("/tmp/out.png"));
+    T9_CHECK_EQ(ctx, options.page, 2);
+
+    T9_CHECK(ctx, parseCliOptions({"--self-test", "--screenshot=/tmp/self.png"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::SelfTest);
+    T9_CHECK_EQ(ctx, options.outputPath, QStringLiteral("/tmp/self.png"));
+
+    T9_CHECK(ctx, parseCliOptions({"--help", "--json"}, &options, &error));
+    T9_CHECK(ctx, options.help);
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--install", "--yes"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("只能指定一个操作模式"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--page", "1"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--page"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--screenshot", "/tmp/x.png", "--page", "4"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--page"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--json", "--framework", "ibus"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--framework"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--bogus"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("未知选项"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--yes"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--yes"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--install", "--yes", "--transaction", "tx"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--transaction"));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--json", "--screenshot", "/tmp/x.png"}, &options, &error));
+
+    T9_CHECK(ctx, !parseCliOptions({"--check", "--json", "--framework"}, &options, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("缺少参数"));
+
+    T9_CHECK_CONTAINS(ctx, cliUsage(QStringLiteral("t9-installer")), QStringLiteral("用法："));
+    T9_CHECK_CONTAINS(ctx, cliUsage(QStringLiteral("t9-installer")), QStringLiteral("--install --yes"));
+    T9_CHECK_CONTAINS(ctx, cliVersion(), QStringLiteral("t9-installer"));
+
+    T9_CHECK(ctx, frameworkFromCli(QStringLiteral("fcitx5")) == FcitxFramework::Fcitx5);
+    T9_CHECK(ctx, frameworkFromCli(QStringLiteral("5")) == FcitxFramework::Fcitx5);
+    T9_CHECK(ctx, frameworkFromCli(QStringLiteral("fcitx4")) == FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, frameworkFromCli(QStringLiteral("4")) == FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, frameworkFromCli(QStringLiteral("auto")) == FcitxFramework::Unknown);
+    T9_CHECK_EQ(ctx, frameworkCliValue(FcitxFramework::Fcitx5), QStringLiteral("fcitx5"));
+    T9_CHECK_EQ(ctx, frameworkCliValue(FcitxFramework::Fcitx4), QStringLiteral("fcitx4"));
+    T9_CHECK_EQ(ctx, frameworkCliValue(FcitxFramework::Unknown), QStringLiteral("auto"));
+}
+
+void testSchemeValidation(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-scheme");
+    QString error;
+    SchemeManifest manifest;
+
+    T9_CHECK(ctx, validateSchemeDir(f.payload, &error, &manifest));
+    T9_CHECK_EQ(ctx, manifest.schema, QStringLiteral("xiaobai_simp"));
+    T9_CHECK_EQ(ctx, manifest.name, QStringLiteral("Test T9 Scheme"));
+    T9_CHECK_EQ(ctx, manifest.version, QStringLiteral("0.1.0"));
+    // default.custom.yaml 由安装器合并，不作为方案负载文件。
+    T9_CHECK_EQ(ctx, manifest.files.size(), 2);
+    T9_CHECK(ctx, manifest.files.contains(QStringLiteral("xiaobai_simp.schema.yaml")));
+    T9_CHECK(ctx, manifest.files.contains(QStringLiteral("xiaobai_simp.dict.yaml")));
+    T9_CHECK(ctx, !manifest.files.contains(QStringLiteral("default.custom.yaml")));
+
+    // 缺少 manifest.json
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/no-such-dir", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("不存在"));
+    writeFile(f.root + "/empty-scheme/xiaobai_simp.schema.yaml", "schema: {}\n");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/empty-scheme", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("manifest.json"));
+
+    // 非法 JSON
+    writeFile(f.root + "/bad-json/manifest.json", "{ not json");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/bad-json", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("JSON"));
+
+    // 非法 schema 名
+    writeFile(f.root + "/bad-schema/manifest.json",
+              "{\"schema\": \"../evil\", \"files\": [\"../evil.schema.yaml\"]}");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/bad-schema", &error));
+
+    // schema 为 default 被拒绝
+    writeFile(f.root + "/default-schema/manifest.json", "{\"schema\": \"default\"}");
+    writeFile(f.root + "/default-schema/default.schema.yaml", "schema: {}\n");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/default-schema", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("schema"));
+
+    // 清单路径穿越
+    writeFile(f.root + "/traversal/manifest.json",
+              "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.schema.yaml\", \"../escape.yaml\"]}");
+    writeFile(f.root + "/traversal/xiaobai_simp.schema.yaml", "schema: {}\n");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/traversal", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("不合法"));
+
+    // 清单列出的文件缺失
+    writeFile(f.root + "/missing-file/manifest.json",
+              "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.schema.yaml\", \"missing.dict.yaml\"]}");
+    writeFile(f.root + "/missing-file/xiaobai_simp.schema.yaml", "schema: {}\n");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/missing-file", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("缺失"));
+
+    // 主方案文件未列出
+    writeFile(f.root + "/no-main/manifest.json",
+              "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.dict.yaml\"]}");
+    writeFile(f.root + "/no-main/xiaobai_simp.dict.yaml", "config_version: '1'\n");
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/no-main", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("主方案文件"));
+
+    // 符号链接文件被拒绝
+    writeFile(f.root + "/symlink-scheme/manifest.json",
+              "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.schema.yaml\"]}");
+    writeFile(f.root + "/symlink-scheme/real.yaml", "schema: {}\n");
+    T9_CHECK(ctx, QFile::link(f.root + "/symlink-scheme/real.yaml",
+                              f.root + "/symlink-scheme/xiaobai_simp.schema.yaml"));
+    T9_CHECK(ctx, !validateSchemeDir(f.root + "/symlink-scheme", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("符号链接"));
+
+    // 未列出 files 时自动收集：忽略 default.custom.yaml、顶层 README.md 与 build/ 目录。
+    writeFile(f.root + "/auto/manifest.json", "{\"schema\": \"xiaobai_simp\", \"name\": \"Auto\"}");
+    writeFile(f.root + "/auto/xiaobai_simp.schema.yaml", "schema: {}\n");
+    writeFile(f.root + "/auto/default.custom.yaml", "patch: {}\n");
+    writeFile(f.root + "/auto/README.md", "# doc\n");
+    writeFile(f.root + "/auto/build/generated.yaml", "x: 1\n");
+    writeFile(f.root + "/auto/dicts/base.dict.yaml", "name: base\n");
+    T9_CHECK(ctx, validateSchemeDir(f.root + "/auto", &error, &manifest));
+    T9_CHECK(ctx, manifest.files.contains(QStringLiteral("xiaobai_simp.schema.yaml")));
+    T9_CHECK(ctx, manifest.files.contains(QStringLiteral("dicts/base.dict.yaml")));
+    T9_CHECK(ctx, !manifest.files.contains(QStringLiteral("default.custom.yaml")));
+    T9_CHECK(ctx, !manifest.files.contains(QStringLiteral("README.md")));
+    T9_CHECK(ctx, !manifest.files.contains(QStringLiteral("build/generated.yaml")));
+
+    // Onboard 资源校验
+    T9_CHECK(ctx, validateOnboardResources(f.onboardResources, &error));
+    writeFile(f.root + "/onboard-no-svg/xiaobai-t9.onboard", "<onboard>\n");
+    T9_CHECK(ctx, !validateOnboardResources(f.root + "/onboard-no-svg", &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("xiaobai-t9.svg"));
+    writeFile(f.root + "/onboard-empty/xiaobai-t9.onboard", "");
+    writeFile(f.root + "/onboard-empty/xiaobai-t9.svg", "<svg/>\n");
+    T9_CHECK(ctx, !validateOnboardResources(f.root + "/onboard-empty", &error));
+    T9_CHECK(ctx, !validateOnboardResources(f.root + "/missing-onboard", &error));
+}
+
+void testResourceResolution(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-resolve");
+
+    ResolveOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    ResourcePaths resolved = resolveResources(options);
+    T9_CHECK_EQ(ctx, resolved.schemeDir, f.payload);
+    T9_CHECK_EQ(ctx, resolved.resourcesDir, f.onboardResources);
+    T9_CHECK_EQ(ctx, resolved.schemeCandidates.size(), 1);
+    T9_CHECK_EQ(ctx, resolved.resourceCandidates.size(), 1);
+    T9_CHECK(ctx, resolved.schemeError.isEmpty());
+    T9_CHECK(ctx, resolved.resourcesError.isEmpty());
+
+    // 显式指定无效目录时不回退自动搜索。
+    options.schemeDir = f.root + "/nope";
+    resolved = resolveResources(options);
+    T9_CHECK(ctx, resolved.schemeDir.isEmpty());
+    T9_CHECK(ctx, !resolved.schemeError.isEmpty());
+    T9_CHECK_EQ(ctx, resolved.schemeCandidates.size(), 1);
+
+    // 环境变量指定。
+    QProcessEnvironment env = f.env;
+    env.insert(QStringLiteral("T9_INSTALLER_SCHEME_DIR"), f.payload);
+    env.insert(QStringLiteral("T9_INSTALLER_RESOURCES_DIR"), f.onboardResources);
+    options.environment = env;
+    options.schemeDir.clear();
+    options.resourcesDir.clear();
+    resolved = resolveResources(options);
+    T9_CHECK_EQ(ctx, resolved.schemeDir, f.payload);
+    T9_CHECK_EQ(ctx, resolved.resourcesDir, f.onboardResources);
+
+    // 自动搜索：把 appDir 设为 <root>/app 并在其父目录放置 scheme/ 与 resources/onboard。
+    writeFile(f.root + "/app/t9-installer", "x");
+    QDir().mkpath(f.root + "/share/t9linux");
+    QDir().mkpath(f.root + "/resources");
+    // 通过复制构造可自动发现的布局。
+    writeFile(f.root + "/share/t9linux/scheme/manifest.json",
+              "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.schema.yaml\"]}");
+    writeFile(f.root + "/share/t9linux/scheme/xiaobai_simp.schema.yaml", "schema: {}\n");
+    writeFile(f.root + "/resources/onboard/xiaobai-t9.onboard", "<onboard>\n");
+    writeFile(f.root + "/resources/onboard/xiaobai-t9.svg", "<svg/>\n");
+    ResolveOptions autoOptions;
+    autoOptions.environment = baseEnv(f.root, f.sysroot);
+    autoOptions.appDir = f.root + "/app";
+    resolved = resolveResources(autoOptions);
+    T9_CHECK(ctx, resolved.schemeDir.endsWith(QStringLiteral("/share/t9linux/scheme")));
+    T9_CHECK(ctx, resolved.resourcesDir.endsWith(QStringLiteral("/resources/onboard")));
+    T9_CHECK(ctx, resolved.schemeCandidates.size() >= 1);
+}
+
+void testDiagnosticsReady(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-diag-ready");
+    applyProcessEnvironment(f.env);
+    writeFile(f.root + "/fcitx-running", "1\n");
+
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+
+    const DiagnosticsReport report = buildDiagnostics(options);
+    T9_CHECK(ctx, report.selectionValid);
+    T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx5);
+    T9_CHECK_EQ(ctx, report.requestedFramework, QStringLiteral("auto"));
+    T9_CHECK(ctx, report.schemeValid);
+    T9_CHECK(ctx, report.onboardResourcesValid);
+    T9_CHECK(ctx, report.missingPackages.isEmpty());
+    T9_CHECK(ctx, report.dependencyCommandValid);
+    T9_CHECK(ctx, report.installReady());
+    T9_CHECK_EQ(ctx, report.blockingCount(), 0);
+    T9_CHECK(ctx, report.passCount() >= 8);
+
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-user-dir"), DiagStatus::Warning));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-shared"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-deployer"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-runtime"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-lua"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("opencc"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-source"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-enabled"), DiagStatus::Warning));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-installed"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-resources"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-user-dir"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("transactions"), DiagStatus::Info));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("dependencies"), DiagStatus::Pass));
+
+    // 用户 Rime 目录中的 custom patch 已有本方案时，scheme-enabled 为通过。
+    writeFile(f.dataHome + "/fcitx5/rime/default.custom.yaml",
+              "patch:\n  schema_list/+:\n    - schema: xiaobai_simp\n");
+    const DiagnosticsReport enabled = buildDiagnostics(options);
+    T9_CHECK(ctx, hasDiag(enabled, QStringLiteral("scheme-enabled"), DiagStatus::Pass));
+    T9_CHECK(ctx, hasDiag(enabled, QStringLiteral("rime-user-dir"), DiagStatus::Pass));
+
+    // JSON 与文本序列化
+    const QJsonObject json = diagnosticsToJson(report);
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("ready")).toBool(), true);
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("framework")).toObject().value(QStringLiteral("selected")).toString(),
+                fcitxFrameworkId(FcitxFramework::Fcitx5));
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("scheme")).toObject().value(QStringLiteral("schema")).toString(),
+                QStringLiteral("xiaobai_simp"));
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("scheme")).toObject().value(QStringLiteral("fileCount")).toInt(), 2);
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("counts")).toObject().value(QStringLiteral("blocking")).toInt(), 0);
+    T9_CHECK(ctx, json.value(QStringLiteral("resources")).toObject().value(QStringLiteral("schemeValid")).toBool());
+    T9_CHECK_EQ(ctx, json.value(QStringLiteral("missingPackages")).toArray().size(), 0);
+    T9_CHECK(ctx, json.value(QStringLiteral("items")).toArray().size() >= 10);
+    T9_CHECK(ctx, json.value(QStringLiteral("environment")).toObject().contains(QStringLiteral("osPrettyName")));
+    T9_CHECK(ctx, json.value(QStringLiteral("installTransactions")).isArray());
+
+    const QString text = formatDiagnosticsText(report);
+    T9_CHECK_CONTAINS(ctx, text, QStringLiteral("小白 T9 安装器 · 环境检查"));
+    T9_CHECK_CONTAINS(ctx, text, QStringLiteral("—— 汇总 ——"));
+    T9_CHECK_CONTAINS(ctx, text, QStringLiteral("结论：环境满足安装条件"));
+    T9_CHECK_CONTAINS(ctx, text, QStringLiteral("方案目录：") + f.payload);
+    T9_CHECK_NOT_CONTAINS(ctx, text, QStringLiteral("阻塞 1"));
+}
+
+void testDiagnosticsBlocking(Context &ctx)
+{
+    // 1) 没有任何 fcitx 框架：阻塞且不可安装。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-noframework");
+        QFile::remove(f.bin + "/fcitx5");
+        QFile::remove(f.bin + "/fcitx5-remote");
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+        T9_CHECK(ctx, !report.installReady());
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Unknown);
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Blocking));
+        T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("fcitx5")));
+        T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("fcitx5-rime")));
+        InstallRequest request;
+        QString error;
+        T9_CHECK(ctx, !buildInstallRequest(report, InstallOptions{}, &request, &error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("阻塞"));
+        T9_CHECK_CONTAINS(ctx, formatDiagnosticsText(report), QStringLiteral("结论：存在"));
+    }
+
+    // 2) 指定 fcitx4 但只有 fcitx5：选择无效，阻塞。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-fcitx4-mismatch");
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.preferredFramework = FcitxFramework::Fcitx4;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+        T9_CHECK(ctx, !report.selectionValid);
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework-selection"), DiagStatus::Blocking));
+        T9_CHECK(ctx, !report.installReady());
+        InstallRequest request;
+        QString error;
+        T9_CHECK(ctx, !buildInstallRequest(report, InstallOptions{}, &request, &error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("阻塞"));
+    }
+
+    // 3) 用户 Rime 目录不可写：阻塞。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-unwritable");
+        QDir().mkpath(f.root + "/readonly");
+        writeFile(f.root + "/readonly/marker", "x");
+        QFile::setPermissions(f.root + "/readonly",
+                              QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        QProcessEnvironment env = f.env;
+        env.insert(QStringLiteral("XDG_DATA_HOME"), f.root + "/readonly/data");
+        DiagnosticsOptions options;
+        options.environment = env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-user-dir"), DiagStatus::Blocking));
+        T9_CHECK(ctx, !report.installReady());
+        // 还原权限，保证 testRoot 清理成功。
+        QFile::setPermissions(f.root + "/readonly",
+                              QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    }
+
+    // 4) 方案源无效：阻塞，且 buildInstallRequest 拒绝。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-badscheme");
+        QFile::remove(f.payload + "/manifest.json");
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+        T9_CHECK(ctx, !report.schemeValid);
+        T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-source"), DiagStatus::Blocking));
+        T9_CHECK(ctx, !report.installReady());
+        InstallRequest request;
+        QString error;
+        T9_CHECK(ctx, !buildInstallRequest(report, InstallOptions{}, &request, &error));
+    }
+}
+
+void testDiagnosticsMissingDeps(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-diag-deps");
+    const QString triple = hostMultiarchTriple();
+    QFile::remove(f.bin + "/onboard");
+    QFile::remove(sysrootPath(f, "/usr/lib/" + triple + "/rime-plugins/librime-lua.so"));
+    QFile::remove(sysrootPath(f, "/usr/share/rime-data/stroke.dict.yaml"));
+    QFile::remove(sysrootPath(f, "/usr/share/rime-data/essay.txt"));
+    QFile::remove(sysrootPath(f, "/usr/share/opencc/t2s.json"));
+
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    const DiagnosticsReport report = buildDiagnostics(options);
+
+    // 缺少 librime Lua 插件属于阻塞项（方案 emoji/学习记录/编码提示依赖 Lua）。
+    T9_CHECK(ctx, !report.installReady());
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-lua"), DiagStatus::Blocking));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("opencc"), DiagStatus::Warning));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-installed"), DiagStatus::Warning));
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("dependencies"), DiagStatus::Warning));
+    const QStringList expected = {QStringLiteral("librime-plugin-lua"), QStringLiteral("rime-data-stroke"),
+                                  QStringLiteral("rime-essay"), QStringLiteral("libopencc-data"),
+                                  QStringLiteral("onboard")};
+    T9_CHECK_EQ(ctx, report.missingPackages, expected);
+    T9_CHECK(ctx, report.dependencyCommandValid);
+    T9_CHECK_EQ(ctx, report.dependencyCommand.program, f.bin + "/pkexec");
+    T9_CHECK(ctx, report.dependencyCommand.arguments.size() >= 5);
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(0), f.bin + "/apt-get");
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(1), QStringLiteral("install"));
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(2), QStringLiteral("-y"));
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(3), QStringLiteral("--no-install-recommends"));
+    T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("onboard")));
+    T9_CHECK_CONTAINS(ctx, report.dependencyCommand.displayString(), QStringLiteral("pkexec"));
+    T9_CHECK_CONTAINS(ctx, formatDiagnosticsText(report), QStringLiteral("依赖安装命令："));
+
+    // 无 pkexec 时无法生成命令，但诊断仍可用。
+    QFile::remove(f.bin + "/pkexec");
+    const DiagnosticsReport noPkexec = buildDiagnostics(options);
+    T9_CHECK(ctx, !noPkexec.dependencyCommandValid);
+    T9_CHECK(ctx, !noPkexec.dependencyCommandError.isEmpty());
+    T9_CHECK_CONTAINS(ctx, formatDiagnosticsText(noPkexec), QStringLiteral("无法生成"));
+}
+
+void testFrameworkSelection(Context &ctx)
+{
+    // 只有 fcitx4 的环境：自动选择 fcitx4，并提示未验证。
+    InstallerFixture f = makeReadyFixture("installer-core-diag-fcitx4");
+    QFile::remove(f.bin + "/fcitx5");
+    QFile::remove(f.bin + "/fcitx5-remote");
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+    writeScript(f.bin + "/fcitx", "exit 0\n");
+    // fcitx4 兼容设计：无参数查询状态时以 0/1/2 表达（此处默认运行中）。
+    writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+    writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    const DiagnosticsReport report = buildDiagnostics(options);
+    T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, report.selectionValid);
+    T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Pass));
+    const DiagItem *item = findDiag(report, QStringLiteral("framework"));
+    T9_CHECK(ctx, item != nullptr && item->detail.contains(QStringLiteral("未在真机验证")));
+    T9_CHECK(ctx, report.installReady());
+
+    InstallRequest request;
+    QString error;
+    T9_CHECK(ctx, buildInstallRequest(report, InstallOptions{}, &request, &error));
+    T9_CHECK(ctx, request.framework == FcitxFramework::Fcitx4);
+    T9_CHECK_EQ(ctx, request.deployerPath, f.bin + "/rime_deployer");
+
+    // 显式指定 fcitx5 而环境只有 fcitx4：选择无效。
+    DiagnosticsOptions requested = options;
+    requested.preferredFramework = FcitxFramework::Fcitx5;
+    const DiagnosticsReport mismatch = buildDiagnostics(requested);
+    T9_CHECK(ctx, !mismatch.selectionValid);
+    T9_CHECK(ctx, hasDiag(mismatch, QStringLiteral("framework-selection"), DiagStatus::Blocking));
+    T9_CHECK(ctx, !mismatch.installReady());
+}
+
+void testInstallRequest(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-request");
+    writeFile(f.root + "/fcitx-running", "1\n");
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    const DiagnosticsReport report = buildDiagnostics(options);
+    T9_CHECK(ctx, report.installReady());
+
+    InstallRequest request;
+    QString error;
+    T9_CHECK(ctx, buildInstallRequest(report, InstallOptions{}, &request, &error));
+    T9_CHECK_EQ(ctx, request.sourceRimeDir, f.payload);
+    T9_CHECK(ctx, request.framework == FcitxFramework::Fcitx5);
+    T9_CHECK_EQ(ctx, request.onboardResourceDir, f.onboardResources);
+    T9_CHECK_EQ(ctx, request.deployerPath, f.bin + "/rime_deployer");
+    T9_CHECK(ctx, request.enableSchema && request.configureFcitx && request.deployRime);
+    T9_CHECK(ctx, request.reloadFcitx && request.installOnboard && !request.force);
+    {
+        const InstallService service(XdgPaths(f.env));
+        QStringList plan;
+        QString preflightError;
+        T9_CHECK(ctx, service.preflight(request, &plan, &preflightError));
+        T9_CHECK(ctx, !plan.isEmpty());
+        T9_CHECK_CONTAINS(ctx, plan.join(QLatin1Char('\n')), QStringLiteral("fcitx5"));
+    }
+    const QJsonObject requestJson = installRequestToJson(request);
+    T9_CHECK_EQ(ctx, requestJson.value(QStringLiteral("sourceRimeDir")).toString(), f.payload);
+    T9_CHECK_EQ(ctx, requestJson.value(QStringLiteral("framework")).toString(),
+                fcitxFrameworkId(FcitxFramework::Fcitx5));
+    T9_CHECK(ctx, !requestJson.contains(QStringLiteral("plan")));
+
+    // 关闭部分步骤与 Onboard
+    InstallOptions custom;
+    custom.enableSchema = false;
+    custom.configureFcitx = false;
+    custom.deployRime = false;
+    custom.reloadFcitx = false;
+    custom.installOnboard = false;
+    custom.force = true;
+    T9_CHECK(ctx, buildInstallRequest(report, custom, &request, &error));
+    T9_CHECK(ctx, !request.enableSchema && !request.configureFcitx && !request.deployRime);
+    T9_CHECK(ctx, !request.reloadFcitx && !request.installOnboard && request.force);
+    T9_CHECK(ctx, request.onboardResourceDir.isEmpty());
+
+    // Onboard 资源无效时：要求安装 Onboard 应拒绝，不要求则允许。
+    DiagnosticsReport noOnboard = report;
+    noOnboard.onboardResourcesValid = false;
+    noOnboard.resources.resourcesDir.clear();
+    InstallOptions withOnboard;
+    withOnboard.installOnboard = true;
+    T9_CHECK(ctx, !buildInstallRequest(noOnboard, withOnboard, &request, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("Onboard"));
+    InstallOptions withoutOnboard;
+    withoutOnboard.installOnboard = false;
+    T9_CHECK(ctx, buildInstallRequest(noOnboard, withoutOnboard, &request, &error));
+
+    // 环境存在阻塞项时拒绝。
+    DiagnosticsReport blocked = report;
+    blocked.items.append(DiagItem{QStringLiteral("x"), QStringLiteral("c"), QStringLiteral("t"),
+                                  DiagStatus::Blocking, QStringLiteral("d"), QString()});
+    T9_CHECK(ctx, !buildInstallRequest(blocked, InstallOptions{}, &request, &error));
+    T9_CHECK_CONTAINS(ctx, error, QStringLiteral("阻塞"));
+}
+
+void testHeadlessCheck(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-headless-check");
+    writeFile(f.root + "/fcitx-running", "1\n");
+    CliOptions cli;
+    cli.mode = RunMode::Check;
+    cli.json = true;
+    cli.schemeDir = f.payload;
+    cli.resourcesDir = f.onboardResources;
+    HeadlessContext context;
+    context.environment = f.env;
+
+    const HeadlessResult jsonResult = runHeadlessCheck(cli, context);
+    T9_CHECK_EQ(ctx, jsonResult.exitCode, 0);
+    T9_CHECK(ctx, jsonResult.standardError.isEmpty());
+    const QJsonObject root = parseJsonObject(jsonResult.standardOutput);
+    T9_CHECK_EQ(ctx, root.value(QStringLiteral("ready")).toBool(), true);
+    T9_CHECK_EQ(ctx, root.value(QStringLiteral("framework")).toObject().value(QStringLiteral("selected")).toString(),
+                fcitxFrameworkId(FcitxFramework::Fcitx5));
+    T9_CHECK_EQ(ctx, root.value(QStringLiteral("resources")).toObject().value(QStringLiteral("schemeDir")).toString(),
+                f.payload);
+    T9_CHECK_EQ(ctx, root.value(QStringLiteral("scheme")).toObject().value(QStringLiteral("schema")).toString(),
+                QStringLiteral("xiaobai_simp"));
+    T9_CHECK_EQ(ctx, jsonStringList(root.value(QStringLiteral("missingPackages"))).size(), 0);
+    T9_CHECK(ctx, root.value(QStringLiteral("dependencyCommand")).toObject().value(QStringLiteral("valid")).toBool());
+
+    cli.json = false;
+    const HeadlessResult textResult = runHeadlessCheck(cli, context);
+    T9_CHECK_EQ(ctx, textResult.exitCode, 0);
+    T9_CHECK_CONTAINS(ctx, textResult.standardOutput, QStringLiteral("小白 T9 安装器 · 环境检查"));
+    T9_CHECK_CONTAINS(ctx, textResult.standardOutput, QStringLiteral("结论：环境满足安装条件"));
+
+    // 指定不匹配的框架时文本/JSON 反映阻塞。
+    cli.json = true;
+    cli.framework = QStringLiteral("fcitx4");
+    const HeadlessResult mismatch = runHeadlessCheck(cli, context);
+    T9_CHECK_EQ(ctx, mismatch.exitCode, 0);
+    const QJsonObject mismatchRoot = parseJsonObject(mismatch.standardOutput);
+    T9_CHECK_EQ(ctx, mismatchRoot.value(QStringLiteral("ready")).toBool(), false);
+    T9_CHECK_EQ(ctx, mismatchRoot.value(QStringLiteral("framework")).toObject().value(QStringLiteral("selectionValid")).toBool(),
+                false);
+}
+
+void testHeadlessInstallFlow(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-install");
+    applyProcessEnvironment(f.env);
+    writeFile(f.root + "/fcitx-running", "1\n");
+
+    CliOptions cli;
+    cli.mode = RunMode::Install;
+    cli.json = true;
+    cli.schemeDir = f.payload;
+    cli.resourcesDir = f.onboardResources;
+    HeadlessContext context;
+    context.environment = f.env;
+
+    // 未显式 --yes：拒绝并返回 1，不写任何文件。
+    const HeadlessResult refused = runHeadlessInstall(cli, context);
+    T9_CHECK_EQ(ctx, refused.exitCode, 1);
+    T9_CHECK_CONTAINS(ctx, refused.standardError, QStringLiteral("--yes"));
+    T9_CHECK(ctx, !QFileInfo::exists(f.dataHome + "/fcitx5/rime"));
+
+    // --yes：执行安装。
+    cli.yes = true;
+    const HeadlessResult installed = runHeadlessInstall(cli, context);
+    T9_CHECK_EQ(ctx, installed.exitCode, 0);
+    T9_CHECK_CONTAINS(ctx, installed.standardOutput, QStringLiteral("\"ok\": true"));
+    const QJsonObject installedRoot = parseJsonObject(installed.standardOutput);
+    T9_CHECK_EQ(ctx, installedRoot.value(QStringLiteral("ok")).toBool(), true);
+    const QJsonObject result = installedRoot.value(QStringLiteral("result")).toObject();
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("framework")).toString(),
+                fcitxFrameworkId(FcitxFramework::Fcitx5));
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("rimeUserDir")).toString(), f.dataHome + "/fcitx5/rime");
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("profilePath")).toString(), f.configHome + "/fcitx5/profile");
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("deployed")).toBool(), true);
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("reloaded")).toBool(), true);
+    T9_CHECK_EQ(ctx, result.value(QStringLiteral("sharedDataDir")).toString(), sysrootPath(f, "/usr/share/rime-data"));
+    T9_CHECK(ctx, !result.value(QStringLiteral("transactionId")).toString().isEmpty());
+
+    // 用户目录写入结果
+    const QString userDir = f.dataHome + "/fcitx5/rime";
+    T9_CHECK(ctx, QFileInfo::exists(userDir + "/xiaobai_simp.schema.yaml"));
+    T9_CHECK(ctx, QFileInfo::exists(userDir + "/xiaobai_simp.dict.yaml"));
+    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(userDir + "/default.custom.yaml")), QStringLiteral("xiaobai_simp"));
+    T9_CHECK(ctx, QFileInfo::exists(f.dataHome + "/onboard/layouts/xiaobai-t9.onboard"));
+    T9_CHECK(ctx, QFileInfo::exists(f.dataHome + "/onboard/layouts/xiaobai-t9.svg"));
+    const QString profile = QString::fromUtf8(readFile(f.configHome + "/fcitx5/profile"));
+    T9_CHECK_CONTAINS(ctx, profile, QStringLiteral("rime"));
+    const QString deployLog = QString::fromUtf8(readFile(f.root + "/deploy.log"));
+    T9_CHECK_CONTAINS(ctx, deployLog, QStringLiteral("--build"));
+    T9_CHECK_CONTAINS(ctx, deployLog, userDir);
+    T9_CHECK_CONTAINS(ctx, deployLog, sysrootPath(f, "/usr/share/rime-data"));
+    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.root + "/reload.log")), QStringLiteral("-r"));
+
+    // 共享数据 default.yaml 未被修改
+    T9_CHECK_EQ(ctx, readFile(sysrootPath(f, "/usr/share/rime-data/default.yaml")),
+                QByteArray("schema_list: []\n"));
+
+    // 卸载/回滚
+    CliOptions uninstall;
+    uninstall.mode = RunMode::Uninstall;
+    uninstall.yes = true;
+    uninstall.json = true;
+    const HeadlessResult removed = runHeadlessUninstall(uninstall, context);
+    T9_CHECK_EQ(ctx, removed.exitCode, 0);
+    const QJsonObject removedRoot = parseJsonObject(removed.standardOutput);
+    T9_CHECK_EQ(ctx, removedRoot.value(QStringLiteral("ok")).toBool(), true);
+    T9_CHECK_EQ(ctx, removedRoot.value(QStringLiteral("result")).toObject()
+                        .value(QStringLiteral("transactionsRestored")).toInt(), 1);
+    T9_CHECK(ctx, !QFileInfo::exists(userDir + "/xiaobai_simp.schema.yaml"));
+    T9_CHECK(ctx, !QFileInfo::exists(userDir + "/xiaobai_simp.dict.yaml"));
+    T9_CHECK(ctx, !QFileInfo::exists(f.dataHome + "/onboard/layouts/xiaobai-t9.onboard"));
+    T9_CHECK_EQ(ctx, readFile(sysrootPath(f, "/usr/share/rime-data/default.yaml")),
+                QByteArray("schema_list: []\n"));
+
+    // 卸载未显式 --yes 被拒绝
+    uninstall.yes = false;
+    const HeadlessResult uninstallRefused = runHeadlessUninstall(uninstall, context);
+    T9_CHECK_EQ(ctx, uninstallRefused.exitCode, 1);
+    T9_CHECK_CONTAINS(ctx, uninstallRefused.standardError, QStringLiteral("--yes"));
+
+    // 安装环境不满足时拒绝安装（退出码 2）
+    QFile::remove(f.bin + "/fcitx5");
+    QFile::remove(f.bin + "/fcitx5-remote");
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+    cli.yes = true;
+    const HeadlessResult blocked = runHeadlessInstall(cli, context);
+    T9_CHECK_EQ(ctx, blocked.exitCode, 2);
+    T9_CHECK_CONTAINS(ctx, blocked.standardError, QStringLiteral("拒绝安装"));
+}
+
+void testHeadlessDeps(Context &ctx)
+{
+    InstallerFixture f = makeReadyFixture("installer-core-deps");
+    applyProcessEnvironment(f.env);
+    QFile::remove(f.bin + "/onboard");
+    QFile::remove(sysrootPath(f, "/usr/share/rime-data/stroke.dict.yaml"));
+    writeScript(f.bin + "/pkexec",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/pkexec.log") + "\n"
+                 "echo 'deps installed'\n"
+                 "exit 0\n").toUtf8());
+
+    CliOptions cli;
+    cli.mode = RunMode::DepsPlan;
+    cli.json = true;
+    cli.schemeDir = f.payload;
+    cli.resourcesDir = f.onboardResources;
+    HeadlessContext context;
+    context.environment = f.env;
+
+    const HeadlessResult plan = runHeadlessDepsPlan(cli, context);
+    T9_CHECK_EQ(ctx, plan.exitCode, 0);
+    const QJsonObject planRoot = parseJsonObject(plan.standardOutput);
+    T9_CHECK_EQ(ctx, planRoot.value(QStringLiteral("ready")).toBool(), true);
+    T9_CHECK_EQ(ctx, planRoot.value(QStringLiteral("commandValid")).toBool(), true);
+    const QStringList missing = jsonStringList(planRoot.value(QStringLiteral("missingPackages")));
+    T9_CHECK(ctx, missing.contains(QStringLiteral("onboard")));
+    T9_CHECK(ctx, missing.contains(QStringLiteral("rime-data-stroke")));
+    const QJsonObject command = planRoot.value(QStringLiteral("command")).toObject();
+    T9_CHECK_EQ(ctx, command.value(QStringLiteral("program")).toString(), f.bin + "/pkexec");
+    T9_CHECK_CONTAINS(ctx, command.value(QStringLiteral("display")).toString(), QStringLiteral("pkexec"));
+
+    // 文本计划
+    cli.json = false;
+    const HeadlessResult textPlan = runHeadlessDepsPlan(cli, context);
+    T9_CHECK_EQ(ctx, textPlan.exitCode, 0);
+    T9_CHECK_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("== 小白 T9 依赖计划 =="));
+    T9_CHECK_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("onboard"));
+    T9_CHECK_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("建议命令："));
+
+    // 未 --yes 的 --install-deps 被拒绝
+    CliOptions installDeps;
+    installDeps.mode = RunMode::InstallDeps;
+    installDeps.json = true;
+    installDeps.schemeDir = f.payload;
+    installDeps.resourcesDir = f.onboardResources;
+    const HeadlessResult refused = runHeadlessInstallDeps(installDeps, context);
+    T9_CHECK_EQ(ctx, refused.exitCode, 1);
+    T9_CHECK_CONTAINS(ctx, refused.standardError, QStringLiteral("--yes"));
+
+    // --install-deps --yes 通过 pkexec 调用假包管理器
+    installDeps.yes = true;
+    const HeadlessResult installed = runHeadlessInstallDeps(installDeps, context);
+    T9_CHECK_EQ(ctx, installed.exitCode, 0);
+    const QJsonObject installedRoot = parseJsonObject(installed.standardOutput);
+    T9_CHECK_EQ(ctx, installedRoot.value(QStringLiteral("ok")).toBool(), true);
+    T9_CHECK_CONTAINS(ctx, installedRoot.value(QStringLiteral("stdout")).toString(), QStringLiteral("deps installed"));
+    const QString log = QString::fromUtf8(readFile(f.root + "/pkexec.log"));
+    T9_CHECK_CONTAINS(ctx, log, f.bin + "/apt-get install -y --no-install-recommends");
+    T9_CHECK_CONTAINS(ctx, log, QStringLiteral("onboard"));
+    T9_CHECK_CONTAINS(ctx, log, QStringLiteral("rime-data-stroke"));
+
+    // 缺失依赖为空时直接成功
+    QFile::remove(f.root + "/pkexec.log");
+    writeScript(f.bin + "/onboard", "exit 0\n");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/stroke.dict.yaml"), "name: stroke\n");
+    const HeadlessResult nothing = runHeadlessInstallDeps(installDeps, context);
+    T9_CHECK_EQ(ctx, nothing.exitCode, 0);
+    T9_CHECK_EQ(ctx, parseJsonObject(nothing.standardOutput).value(QStringLiteral("ok")).toBool(), true);
+    T9_CHECK(ctx, !QFileInfo::exists(f.root + "/pkexec.log"));
+
+    // 无 pkexec 时 --deps-plan 返回 2（计划不可执行）
+    QFile::remove(f.bin + "/pkexec");
+    QFile::remove(f.bin + "/onboard");
+    const HeadlessResult blockedPlan = runHeadlessDepsPlan(cli, context);
+    T9_CHECK_EQ(ctx, blockedPlan.exitCode, 2);
+    T9_CHECK_CONTAINS(ctx, blockedPlan.standardOutput, QStringLiteral("无法生成安装命令"));
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication application(argc, argv);
+    Context ctx;
+
+    testCliParsing(ctx);
+    testSchemeValidation(ctx);
+    testResourceResolution(ctx);
+    testDiagnosticsReady(ctx);
+    testDiagnosticsBlocking(ctx);
+    testDiagnosticsMissingDeps(ctx);
+    testFrameworkSelection(ctx);
+    testInstallRequest(ctx);
+    testHeadlessCheck(ctx);
+    testHeadlessInstallFlow(ctx);
+    testHeadlessDeps(ctx);
+
+    return finish(ctx, "tst_installer_core");
+}

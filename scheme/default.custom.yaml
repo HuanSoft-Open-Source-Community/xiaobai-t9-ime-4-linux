@@ -1,0 +1,5 @@
+# 小白 T9 Linux 用户补丁：在共享默认方案列表后追加 xiaobai_simp。
+# 安装器会跳过本文件，并在目标用户目录用 schema_list/+ 安全合并等价补丁（保留已有配置）。
+patch:
+  schema_list/+:
+    - schema: xiaobai_simp

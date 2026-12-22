@@ -1,0 +1,265 @@
+# 上游 Windows 配套工具审计与 Linux 首版重构映射
+
+本文回答三个问题：上游除 Weasel 本体外的配套工具各自做了什么、Linux 原型用什么替代、哪些能力在首版明确不做。所有结论都基于只读源码审计与宿主 rootfs（`/run/host/rootfs`）实测；未运行 Windows 二进制、未修改上游副本、未修改宿主系统配置。
+
+## 1. 审计范围、依据与限制
+
+- **上游只读副本**：`.tmp/upstreams/xiaobai-t9`（来自 `xiaobait9-2025.11.24` 源码包）。审计对象：`t9keyboard/`、`numkeyboard/`、`t9configui/`、`helpme/`、`t9s2t/`、`ceui/`、`t9skin/`，以及它们依赖的 `output/data/*.yaml`、`output/data/lua/*.lua`、`output/rime.lua`、`output/install.nsi`、`output/rime-install-config.bat`。
+- **复用现有 Rime，不打包引擎**：本项目不编译、不内置、不分发 librime / fcitx5-rime / rime_deployer / Rime 引擎或插件运行时；部署器与工具直接调用宿主已有的 fcitx5-rime、librime 及 `rime_deployer`。仓库只保留 Xiaobai T9 方案文件（`scheme/`）与部署/配套工具。
+- **Linux 侧运行依据**：宿主 rootfs 中实际安装的 Deepin 25 组件：`onboard 1.4.1.1-deepin9`、`fcitx5 5.1.x`、`fcitx5-rime 5.1.10-2deepin1`、`rime_deployer/rime_patch`、`librime-plugin-lua`、`fcitx5-configtool`、`fcitx5-remote`。命令与接口均在该环境实测（只读探测），详见各节“依据”。
+- **限制**：
+  - Windows 工具只做了源码静态审计，没有在 Windows 上运行对照。
+  - 宿主 rootfs 中没有 fcitx4 的可执行文件与包，**fcitx4 路径仅保留代码级适配设计，未运行验证**。
+  - `onboard` 实际弹出窗口与用户在真实输入焦点下按键仍待真实桌面会话验证；隔离 XDG 下的安装/部署/输入探针与 GUI 验证结果见 `docs/verification.md`。本文主要记录上游源码/接口审计事实。
+
+### 1.1 安全与合规硬约束（用户确认）
+
+- **本项目不拦截、不监听、不重写、不合成系统键盘事件**：代码、脚本与配置中禁止全局低级键盘钩子（WH_KEYBOARD_LL 的 Linux 等价物）、evdev/uinput、XRecord/XGrabKey、XTest、xdotool/ydotool/wtype、keyd/kanata/interception、udev hwdb、setxkbmap/xmodmap 等；不读取 `/dev/input` 或物理设备节点。
+- **键盘映射只做声明式配置**：Rime 方案通过 `key_binder` 与用户目录 custom patch 生效；屏幕键盘使用 onboard 用户布局（`$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` + `xiaobai-t9.svg`）。这些文件透明、可审计、可回滚，不修改共享 `/usr/share` 数据。
+- **不模拟按键、不切换系统键盘锁**：不调用 XTest/xdotool 等模拟输入，不自动开关 NumLock/CapsLock，不以 root/pkexec 进行按键映射。屏幕键盘按键由用户在 onboard 界面主动触发，属于 onboard 自身正常功能；物理小键盘在 NumLock 开启时由 Rime `key_binder` 处理 `KP_*`。
+- 诊断与修复只调用有文档的只读查询或用户确认的输入法/部署接口（`fcitx5-remote`、fcitx5-rime D-Bus、`rime_deployer --build`、`onboard` 启动/显示及用户设置）。
+
+## 2. 结论速览
+
+| 上游工具/组件 | 上游职责 | Linux 首版落点 | 首版结论 |
+| --- | --- | --- | --- |
+| `t9keyboard` | Windows 屏幕九宫格键盘（WinForms）+ 全局低级键盘钩子按键重映射 | **onboard** + 自定义 T9 用户布局（`xiaobai-t9.onboard` + 配套 SVG），由控制中心启动/切换 | **首版适配**：实现屏幕九宫格输入与翻页/翻选/退格/确认；物理小键盘 NumLock-off 钩子改键、长按 0 语音、自绘浮窗与托盘交互**首版不做** |
+| `numkeyboard` | 针对特定 USB 小键盘（VID `32C2` / PID `0012`）的 WH_KEYBOARD_LL 硬件改键与功能键映射 | 物理小键盘输入直接交给 **Rime `key_binder`**（`KP_*`）+ 自定义 onboard 布局提供功能键；控制中心只展示按键与启动/诊断信息 | **首版不做硬件改键**；小键盘按键语义已由 Rime 方案原生覆盖；硬件驱动级重映射、长按/三击、语音键、鼠标键、提权自启**明确范围外** |
+| `t9configui` | WinForms 设置面板，直接改 schema/weasel/custom.yaml、写注册表与 `bmzs.txt` | **控制中心 GUI**（DTK/Qt/C++）：读取环境状态，通过用户目录 `custom.yaml` patch 与 `bmzs.txt` 实现等价设置，部署后生效 | **首版重构**：方案级设置（选词记忆、编码提示、编码展示、候选数量、超四字联想/`custom_phrase` 补全、恢复默认）首版实现；模糊音、7 键功能、方向键功能涉及 schema `algebra`/列表顺序，需与 rime-scheme 负载结构对齐后实现或延后；Weasel 外观/注册表项不照搬 |
+| `helpme` | WinForms 新手教程：拉起语音/小键盘、Win+Space、模拟输入 `64486` 的 6 步导览 | 控制中心的 **“诊断与修复”** 面板 + 首次使用引导文本；调用真实接口（fcitx5-remote、Rime 部署、onboard、fcitx5-rime D-Bus） | **首版重构**（只保留可验证的诊断/修复动作）；Win+Space、鼠标覆盖层、Windows 键盘模拟**不迁移** |
+| `t9s2t` | .NET 4.8 托盘语音输入：NAudio + sherpa-onnx，按住 Ctrl+Alt+D 说话，识别后粘贴上屏 | 首版没有可用 Linux 语音引擎/模型资产与授权验证 | **首版范围外**（不提供假按钮；文档明确说明） |
+| `ceui` | README 称“候选词弹窗”，实际源码只枚举 Windows 键盘布局/IME 名称 | Linux 候选界面由 **fcitx5 classicui + Rime** 提供 | **不迁移**；候选 UI 不属于本项目重写范围 |
+| `t9skin` | Weasel 肤色编辑器（编辑 `weasel.yaml` 的 `xiaobai` 配色并调用 WeaselDeployer） | Linux 候选外观由 fcitx5 classicui 主题管理（`fcitx5-configtool`） | **首版范围外**；不伪造皮肤编辑器 |
+| Weasel 本体与 `install.nsi` | Windows 输入法服务 + NSIS 安装器 + 注册表 | 本项目不移植 Weasel；Linux 由 **fcitx5-rime** 承载 Rime 方案，安装由一键部署工具完成 | **不迁移**；相关配置键只在 `t9configui` 映射中说明去向 |
+
+## 3. t9keyboard → onboard
+
+### 3.1 上游事实
+
+- 入口 `output/t9keyboard/t9keyboard/Program.cs` 用命名互斥量 `T9Keyboard_SingleInstance_Mutex_2025` 保证单实例；主界面 `Form1` 是九宫格按键（`1`–`9`、`0`、`.`、退格、`/`、`*`、`-`、`+` 等），通过 SendInput 发送 `VK_NUMPAD1..9`（`0x61..0x69`）与 `VK_NUMPAD0`（`0x60`）。
+- 另有 `Form2`（可拖动悬浮窗，`Opacity=0.4`、置顶、贴边停靠）、`Form3`/`Form4` 紧凑布局。
+- 设置窗口 `help.cs` 读取 `data/t9keyboard.txt`，注册全局低级键盘钩子（`WH_KEYBOARD_LL`）：
+   - 选项“NumLock 关闭状态为选字(大键盘数字)”：当 NumLock 关闭、物理小键盘发送 `Home/Up/PageUp/Left/Clear/Right/End/Down/Next` 时，改映射为数字 `7/8/9/4/5/6/1/2/3`；
+  - 选项“0 键为空格”“. 键为退格”；
+  - 全局热键（默认 `Ctrl + Shift + T`）用于暂停/恢复重映射；HKCU Run 开机自启（`t9keyboard`）。
+- 与 `numkeyboard` 同时运行，分工是：`numkeyboard` 处理特定硬件小键盘，`t9keyboard` 处理悬浮屏幕键盘与全局 NumLock-off 改键。
+
+### 3.2 onboard 能力核对（宿主 rootfs 实测）
+
+- 安装：`onboard 1.4.1.1-deepin9`，主程序 `/usr/bin/onboard`（Python 入口，加载 `Onboard.OnboardGtk`），布局与资源在 `/usr/share/onboard/layouts/`。
+- 系统自带布局只有：`Compact`、`Full Keyboard`、`Grid`、`Phone`、`Small`、`Whiteboard`、`Whiteboard_wide` + 配套 SVG。**没有 T9/九宫格小键盘布局**。
+- `Phone` 是带西里尔/字母层的电话式布局；其数字层（`Phone.onboard:137-166`）用主键区数字 `keysym="0x31".."0x39"` / `0x30`，不是小键盘 `KP_*`。在本项目的 Rime 方案里，主键区 `1..9/0` 在无候选时被 `key_binder` 绑定为 `send_sequence "{n}{Return}"`（直接上屏数字），**不能用于 T9 编码输入**。`Compact` 也不是九宫格小键盘。因此必须提供自定义布局。
+- 用户目录规则（`Onboard/Config.py:1453-1460`、`find_layout_filename` `:877-891`）：
+  - 用户数据目录：`$XDG_DATA_HOME/onboard`（默认 `~/.local/share/onboard`）；
+  - 用户布局目录：`$XDG_DATA_HOME/onboard/layouts/`，搜索顺序 **用户布局目录优先于** `/usr/share/onboard/layouts/`；
+  - 配置来自 GSettings schema `org.onboard`（以及 `org.onboard.keyboard` 等），用户配置文件位于 `$XDG_CONFIG_HOME/onboard/` / dconf；
+  - 布局选项：`org.onboard layout` 默认 `Compact`。
+- 布局文件由 `.onboard`（XML）和 SVG 面板组成：`LayoutLoaderSVG.py` 解析 `<key ... keysym="0xffb1">` 等属性；按键几何来自对应 SVG（`_get_svg_keys`），且 SVG 也通过 `find_layout_filename` 在用户布局目录内查找。**仅有一个 `.onboard` 而没有配套 SVG 不足以渲染出按键**。
+- CLI（`Onboard/Config.py` 选项定义）：
+  - `onboard -l <布局名或 .onboard 路径>`（`--layout`）、`-t <主题>`、`-s <宽x高>`、`-x/-y <位置>`、`-e/--xid`（XEmbed）、`-m/--allow-multiple-instances`、`-D/--startup-delay` 等；
+  - `gsettings set org.onboard layout <布局名>` 可把用户默认布局切到自定义布局；
+  - 运行中通过会话总线 D-Bus 控制：服务 `org.onboard.Onboard`，对象路径 `/org/onboard/Onboard/Keyboard`，接口 `org.onboard.Onboard.Keyboard`，方法 `Show` / `Hide` / `ToggleVisible`（`Onboard/OnboardGtk.py:847-875`）。
+
+### 3.3 Linux 首版 T9 布局设计与按键对照
+
+- 交付物（已由 gui-settings 产出，安装器负责事务安装到用户目录）：
+  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard`
+  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.svg`
+  - 不写入 `/usr/share/onboard`，不改系统布局。
+- 启动与选择：
+  - 首选临时启动：`onboard --layout xiaobai-t9 --size 380x360`（`-l` 同时接受布局名与文件路径；实现时会把上述用户目录加入检测，见 8.2 的适配项）；
+  - 设为默认：`gsettings set org.onboard layout xiaobai-t9`（只写入用户设置；控制中心提供“启动屏幕键盘（Onboard）”与“设为默认 Onboard 布局”，不静默改宿主配置）；
+  - 显示/隐藏/切换其他布局：D-Bus `org.onboard.Onboard` `/org/onboard/Onboard/Keyboard` 的 `Show`/`Hide`/`ToggleVisible` 与 Onboard 自身界面/托盘；首版控制中心未接这组 D-Bus 显隐操作（见 8.2 第 6 条）。
+- 按键对照（全部使用小键盘 keysym，使 Rime `key_binder` 生效；上游实现与 Rime 依据均已在源码中核对）：
+
+| T9 屏幕键 | 上游 t9keyboard 行为 | Linux onboard 键（keysym） | Rime `xiaobai_simp.schema.yaml` 依据 |
+| --- | --- | --- | --- |
+| `1`–`9` | 发送 `VK_NUMPAD1..9` | `KP_1`–`KP_9`（`0xffb1`–`0xffb9`） | `key_binder`: `KP_1..KP_9 → 1..9 when always` |
+| `0` | 发送 `VK_NUMPAD0`（长按语音在上游是附加功能） | `KP_0`（`0xffb0`） | `key_binder`: `KP_0 → space when has_menu` |
+| `/`、`*` | 翻页 | `KP_Divide`（`0xffaf`）、`KP_Multiply`（`0xffaa`） | `KP_Divide → Page_Up`、`KP_Multiply → Page_Down when has_menu` |
+| `-`、`+` | 翻选候选 | `KP_Subtract`（`0xffad`）、`KP_Add`（`0xffab`） | `KP_Subtract → Up`、`KP_Add → Down when has_menu` |
+| `.`（退格） | 退格（上游设置项可改） | `KP_Decimal`（`0xffae`） | `KP_Decimal → BackSpace when composing/has_menu` |
+| 确认/上屏 | 选字/确认 | `KP_Enter`（`0xff8d`） | `KP_Enter → Return when has_menu` |
+| `7` | 标点/分隔（由 Rime 处理） | `KP_7` | speller `delimiter: "7"`、`punctuator` 预设、T9 编码规则（由 rime-scheme 负载负责） |
+
+- 不在首版 T9 布局中伪造的按键：语音键（依赖 `t9s2t`）、鼠标键、长按 0 语音、字母层等。
+- 明确的移植缺口（首版不做，需如实告知用户）：
+   1. **物理小键盘 NumLock 关闭时的改键**（上游用 `WH_KEYBOARD_LL` 把 `KP_Home/KP_Up/...` 改成数字）：本项目不采用系统级键盘拦截、钩子、设备读取或改键工具（不使用 WH_KEYBOARD_LL 等价机制、evdev/uinput、keyd/kanata/interception、udev hwdb、setxkbmap/xmodmap 等）；首版要求物理小键盘在 NumLock 开启状态使用，由 Rime `key_binder` 映射 `KP_*`。
+  2. 悬浮窗拖动/透明度/贴边停靠（onboard 自身窗口行为），长按 `0` 触发语音，开机自启（上游写 HKCU Run；Linux 首版由用户手动从控制中心启动，不擅自写桌面自启项）。
+  3. 上游 `Form1` 对主键盘 `+ - * /` 的特殊发送语义只保留与 Rime 翻页/翻选等价的 `KP_*` 键；其余行为不逐一复制。
+- 未验证项：onboard 自定义 SVG+`.onboard` 在真实 X11/Wayland 会话的渲染与用户按键行为，需在隔离 XDG 环境做手工/截图验证（后续集成验收）。
+
+## 4. numkeyboard → Rime / fcitx5 按键与 onboard 适配
+
+### 4.1 上游事实
+
+- `output/numkeyboard/numkeyboard/Form1.cs`（约 787 行，manifest 要求管理员权限）：
+  - 通过 WMI `Win32_PnPEntity` 探测特定 USB 键盘 `VID_32C2` / `PID_0012`；
+  - 安装 `WH_KEYBOARD_LL` 全局钩子，按 `data/numkeyboard.txt` 改写按键；
+  - 界面可配置键位：`BrowserHomeKey`、`TabKey`、`LaunchMailKey`、`LaunchApp2Key`（四个功能键）、`Ctrl`（`comboBoxCtrl`）、`Single0Key`/`Triple0Key`（0 键单击/三击）、`DotKey`（`.` 键）；
+  - 动作枚举包含：无、Ctrl、Shift、语音输入（发送 `Ctrl+Alt+D`，并在需要时自动启动 `t9s2t`）、ESC、退格、空格、逗号、句号、Tab、`0`、`.`、Ctrl+A/C/V/X/Z、Ctrl+Shift、Alt+A、鼠标键开关等；三击 0 的判定窗口约 200 ms；还有强制断开模式 `Ctrl+Alt+Shift+V`；HKCU Run 自启动。
+- 上述功能强依赖 Windows 驱动/钩子/特定硬件；Linux 没有同款设备映射前提。
+
+### 4.2 Linux 映射
+
+| numkeyboard 能力 | Linux 首版处理 |
+| --- | --- |
+| 小键盘数字/`0`/`.`/翻页/翻选/确认 输入 | **由 Rime 方案原生 `key_binder` 完成**（见 3.3 表）：NumLock 开启时物理小键盘发送 `KP_*`，与 onboard 自定义布局发送同一组 keysym；无需改键程序 |
+| fcitx 切换/触发键 | 由 fcitx5 自身配置（`profile` 的触发键 / `fcitx5-configtool`）管理；控制中心只读展示当前输入法组/状态并提供 `fcitx5-remote` 操作（如切换输入法、重载），**不写 Windows 风格热键** |
+| 四个功能键（BrowserHome/Tab/Mail/App2）重映射 | **首版不做**：需要系统级键盘拦截/设备级重映射，违反本项目安全合规硬约束（禁止 evdev/keyd/udev 等）；不改写硬件按键事件 |
+| 0 键单击/三击判定、`. `键重映射 | **首版不做**（三击/长按计时属硬件钩子逻辑）；onboard 屏幕布局把 `0` 与 `.` 直接映射为 `KP_0`/`KP_Decimal` |
+| 语音输入键（Ctrl+Alt+D → t9s2t） | **首版范围外**（t9s2t 不迁移） |
+| 提权、开机自启、特定 VID/PID 设备检测 | **首版不做**，不写宿主规则/服务 |
+
+- 结论：`numkeyboard` 在 Linux 首版没有独立 GUI 设置页；其“让九宫格小键盘可输入 T9 编码”的核心目的已由 **Rime key_binder + onboard T9 布局** 覆盖；控制中心只呈现“按键适配说明 + 启动 onboard + fcitx5 状态/切换”作为可执行入口。避免做出点击无效果的“硬件改键”假设置。
+
+## 5. t9configui → 控制中心 GUI
+
+### 5.1 上游实现方式总览
+
+`output/t9configui/t9configui/Form1.cs` 直接编辑 Windows 安装目录/用户目录中的文件与注册表：
+
+- 直接改 `data/xiaobai_simp.schema.yaml`（`spelling_hints`、`delimiter`、`algebra` 模糊音/多一码、`key_binder` 的 `Left/Right`、`custom_phrase.enable_completion`）；
+- 直接改 `data/xiaobai.dict.yaml`（`#- dicts/ywz` 颜文字词库开关）；
+- 改写 `%APPDATA%\Rime\weasel.custom.yaml`、`%APPDATA%\Rime\default.custom.yaml`、`%APPDATA%\Rime\weasel.yaml`，以及注册表 `HKCU\Software\Rime\Weasel\PreeditCode`；
+- 写 `%APPDATA%\Rime\bmzs.txt`（内容 `1`=数字编码展示，`0`=拼音）；
+- 每次修改后调用 `DeployNow()`（`WeaselDeployer /deploy` + 重启 `WeaselServer`）。
+
+**Linux 统一原则**：绝不修改共享 `/usr/share/rime-data/default.yaml` 或交付方案文件（`scheme/`）中的基准 schema；方案级设置写入用户 Rime 目录的 `xiaobai_simp.custom.yaml` 的 `patch:`，全局设置写入 `default.custom.yaml` 的 `patch:`；外观由 fcitx5 classicui 自行管理。写入后调用 Rime 用户部署（`rime_deployer --build <user_dir> <shared_dir>`，复用 `linux/include/t9linux/rime_deployer.h`），并按需重载 fcitx5。
+
+### 5.2 逐项映射与首版取舍
+
+| 上游设置项 | 上游写入/键（证据） | Linux 等价实现与路径 | 首版结论 |
+| --- | --- | --- | --- |
+| 选词记忆（“记住打过的词并参与组句”） | `xiaobai_simp.custom.yaml` 内 `"xiaobai/learning": false`（关时写入；默认无此键=开）。`Form1.cs:437-493`；`xiaobai_learning.lua:90` 读取 | 用户 Rime 目录 `xiaobai_simp.custom.yaml` 的 `patch: {"xiaobai/learning": false}`；开启时移除该键；由 `xiaobai_learning.lua` 读取 | **首版实现**（需要 `xiaobai_simp.custom.yaml` 的 patch 合并能力，见 8.2） |
+| 短语组合（`〔短语组合〕` 候选） | 上游 `t9configui` 未单独暴露，仅与选词记忆共用复选框；但 `xiaobai_learning.lua:177` 原生读取 `xiaobai/combine`（`false` 关闭） | 用户 Rime 目录 `xiaobai_simp.custom.yaml` 的 `patch: {"xiaobai/combine": false}`；开启时移除该键 | **首版实现**（rime-scheme 已确认该键为原生支持项；控制中心与“选词记忆”分开展示） |
+| 编码提示（`spelling_hints` 99/0） | 正则改 schema 的 `  spelling_hints: 99`↔`0`（`Form1.cs:952-973`） | `xiaobai_simp.custom.yaml`：`translator/spelling_hints: 99` 或 `0` | **首版实现** |
+| 编码展示：数字 / 拼音 | 写 `<Rime 用户目录>/bmzs.txt` 为 `"1"` / `"0"`（`Form1.cs:2311`；`t9_code_comment.lua:19-21` 目前读 `%APPDATA%\Rime\bmzs.txt`） | 写 `$rime_user_dir/bmzs.txt`（`1` 数字/`0` 拼音）；**依赖 rime-scheme 把 `t9_code_comment.lua` 的路径改成 `rime_api.get_user_data_dir()`** | **首版实现**（前提：Lua 路径在 `scheme/` 方案文件中修复；本审计已把该依赖同步给 rime-scheme） |
+| 候选数量（`menu/page_size`，默认 9） | 先清空再重写 `default.custom.yaml`，写入 `menu/page_size` 与 `schema_list`（`Form1.cs:1029-1053`；会覆盖用户其它配置） | 用 `RimeCustomPatch::merge` 只改 `default.custom.yaml` 的 `patch` 中 `menu/page_size`，保留用户已有项，不覆盖 `schema_list`；校验为正整数（默认 9） | **首版实现**（复用 `rime_patch.h`；优于上游的整文件重写） |
+| 超四字联想（`custom_phrase` 补全） | 改 schema `custom_phrase.enable_completion: false`↔`true`（`Form1.cs:2229-2260`） | `xiaobai_simp.custom.yaml`：`custom_phrase/enable_completion: true` 或 `false` | **首版实现**（纯配置键替换，不触及列表顺序） |
+| 联想提示（predictor） | `xiaobai_simp.custom.yaml` 插入 `"engine/processors/@before 0": predictor`、`"engine/translators/@before 0": predict_translator`、`predictor: {db: predict.db, max_candidates: 5, max_iterations: 0}`；没有 `predict.db` 时复选框禁用（`Form1.cs:518-583`） | 宿主 rootfs 未发现 Rime predict 插件（无 `predictor`/`predict_translator` 符号及 `librime-plugin-predict`），也无可用的 `predict.db` 数据资产 | **首版范围外**：控制中心不显示可点击的联想提示开关；仅在没有能力时说明原因，绝不伪造 |
+| 模糊音（19 组，双向/单向） | 取消/注释 schema `speller/algebra` 中对应 `derive/...` 行（`Form1.cs:118-136` 与各 `button*_Click`） | 不能直接改共享 schema。最小 patch 需要**整体替换** `speller/algebra` 列表以保持顺序（模糊音 `derive` 必须位于拼音→数字 `xform` 之前）；或由 rime-scheme 在 `scheme/` 方案文件中提供可切换结构 | **首版延后**（不写顺序错误的 `speller/algebra/+` 追加补丁；待与 rime-scheme 对齐后再实现，见 7.3） |
+| 7 键功能（分隔/筛选） | 改 schema `delimiter: "7"` 与注释 `#- xform/;/7/`、`#- xform/^;/7/`（`Form1.cs:1950-2010`） | 同样涉及 `speller/algebra` 中 `xform` 行顺序及 `speller/delimiter`；不能用简单追加 patch 保证效果 | **首版延后**（需 `scheme/` 方案文件提供无冲突结构后实现） |
+| 多一码候选（单字母编码） | 取消/注释 schema `speller/algebra` 的 `derive/^([a-z]{1})([a-z])$/$1/`（`Form1.cs:2163-2224`） | 同上，属于 `algebra` 顺序敏感项 | **首版延后**（同上） |
+| 方向键功能（翻页/控制光标） | 正则改 schema `key_binder` 的 `Left/Right` 绑定（`Form1.cs:2031-2056`） | 需修改/替换 `key_binder/bindings` 中已有条目；Rime patch 只能追加到列表末尾，无法原位替换既有 `Left/Right` 绑定（且 `Left/Right` 默认在基准 schema 中已占位） | **首版延后**：建议 rime-scheme 将 `Left/Right` 默认绑定移出基准 schema 或提供可切换结构后，由 patch 追加对应绑定 |
+| 颜文字（`dicts/ywz`） | 改 `xiaobai.dict.yaml` 中 `#- dicts/ywz` ↔ `- dicts/ywz`（`Form1.cs:2071-2115`） | 词典源文件属于交付方案文件（`scheme/`），用户级 custom patch 不能安全切换词典行；需要 rime-scheme 提供独立词库或构建期选项 | **首版延后/不提供**（不编辑共享词典） |
+| emoji 开关 | 读 `data/xiaobai_simp.custom.yaml`，替换 `#simplifier@emoji_suggestion` ↔ `simplifier@emoji_suggestion`（`Form1.cs:2117-2161`） | 当前 `xiaobai_simp.schema.yaml` 中**不存在** `simplifier@emoji_suggestion` 行，emoji 由 `lua_translator@*xiaobai_emoji` 常开提供；上游开关对当前 schema 实为空操作 | **首版不提供**（标记为上游失效项；emoji 由方案文件决定） |
+| 输入码提示（“数字换成拼音”，`preedit_type: code`） | 写注册表 `HKCU\Software\Rime\Weasel\PreeditCode` 并同步 `weasel.yaml` 的 `preedit_type`（`Form1.cs:191-260`） | Linux 没有 Weasel 注册表与 `weasel.yaml`；应用内 preedit 由 fcitx5-rime 的 `PreeditMode`（`conf/rime.conf`）与 fcitx5 classicui 控制 | **首版不直接改写**：控制中心显示说明并引导用 `fcitx5-configtool` 调整 fcitx5-rime；不猜测枚举值写配置 |
+| 候选大小（`font_point`，默认 14） | 改 `weasel.yaml` 的 `font_point`（`Form1.cs:1930-1945`） | fcitx5 classicui 全局配置 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 的 `Font`（例如 `Font="Sans 14"`），对所有输入法生效 | **首版不直接改写**：说明并引导用 `fcitx5-configtool`（或后续版本提供独立外观页） |
+| 候选方向（横排/竖排） | 改 `%APPDATA%\Rime\weasel.custom.yaml` 的 `"style/horizontal"`（`Form1.cs:978-1002`） | fcitx5 classicui 全局配置 `classicui.conf` 的 `Vertical Candidate List=True/False` | **首版不直接改写**：说明并引导用 `fcitx5-configtool`；后续可评估仅在用户明确操作时写 classicui 配置 |
+| 初始化（恢复外观默认） | 重写 `weasel.custom.yaml` 为 `style/color_scheme: dota_2`、`style/horizontal: false`（`Form1.cs:1004-1020`） | Linux 没有 Weasel 主题；映射为控制中心“恢复 T9 默认设置”：仅移除/回退本工具写入的 `xiaobai_simp.custom.yaml`/`default.custom.yaml` 受管 patch 键（或恢复默认值），不删除用户其他自定义，不动 fcitx5 全局主题 | **首版适配实现**（只重置本项目受管设置） |
+
+### 5.3 控制中心首版可稳定交付的能力边界（t6 已实现）
+
+首版控制中心已落地为 `linux/settings/`（`t9-settings`，DTK/Qt/C++，链接公共核心库），页面与操作：
+
+1. **状态概览**：展示运行环境（系统、内核、输入法框架、运行状态、当前输入法/当前 Rime 方案）、用户 Rime 目录、librime 与插件/共享数据、Onboard 与用户布局（检测 `xiaobai-t9`）、T9 方案启用状态；操作按钮为“启用 T9 方案”“重新部署 Rime”“重载 fcitx”“启动屏幕键盘（Onboard）”“启动 fcitx”“切换到 T9（rime）输入法”“设为默认 Onboard 布局”“刷新状态”。所有写操作与外部命令仅在非离线模式且框架受支持时启用；探测/重载经 `FcitxController`（fcitx5 实测，fcitx4 仅代码级兼容未验证），切换输入法经 `fcitx5-remote`/`fcitx-remote -s rime`（不注入按键），Onboard 默认布局经用户级 `gsettings set org.onboard layout xiaobai-t9`；
+2. **T9 设置**：读取/写入 `xiaobai_simp.custom.yaml`（`xiaobai/learning`、`xiaobai/combine`、`translator/spelling_hints`、`custom_phrase/enable_completion`）、`default.custom.yaml`（`menu/page_size` 1–9，默认 9）与 `bmzs.txt`；合并保留用户已有其他 patch 键，应用前校验，应用后按开关部署 Rime 并重载 fcitx（仅在运行时）；支持“恢复默认”（仅回退受管键）与“重新读取”；模糊音/7 键/多一码/方向键/颜文字/联想提示/语音/候选界面/皮肤明确标注首版未提供并在页面说明；
+3. **诊断与修复**：实现 helpme 映射（见第 6 节）的只读诊断与 6 个修复动作（启用方案、部署、重载、启动 fcitx、启动 Onboard、切换输入法）；离线只读 21 项，在线且识别到受支持框架时追加当前输入法与当前 Rime 方案两项共 23 项；
+4. **关于**：版本、Qt/DTK 版本、数据路径与安全边界说明。
+
+详细使用、测试与隔离方法见 `docs/control-center.md`。所有用户级补丁合并而非覆盖已有 `custom.yaml`；实现基于公共核心库的 `RimeCustomPatch`/`OnboardAdapter`/`FcitxController`/`Transaction` 接口。
+
+## 6. helpme → 诊断与修复（控制中心面板）
+
+### 6.1 上游事实
+
+`output/helpme/helpme/Form1.cs`（约 619 行）是 WinForms 新手导览：
+
+1. 若 `t9s2t\t9s2t.exe` 未运行则最小化启动，若 `numkeyboard.exe` 未运行则启动，等待 900 ms；
+2. 用置顶箭头窗 + `WH_MOUSE_LL` 全局鼠标钩子绘制引导覆盖层；
+3. 用 `keybd_event` 发送 `Win+Space` 切换输入法，15 秒超时；
+4. 确保 WeaselServer 运行，强制打开 NumLock、关闭 CapsLock；
+5. 用 `ImmGetConversionStatus` 检查中文模式，不在中文模式则发 Shift；
+6. 通过 `VK_NUMPAD6/4/4/8/6` 模拟键入 `64486` 作为自测；
+7. 退出时释放 Win 键，防止卡键。
+
+### 6.2 Linux 映射
+
+| helpme 步骤 | Linux 首版对应动作 | 说明 |
+| --- | --- | --- |
+| 启动语音/硬件小键盘 | 不适用（t9s2t/numkeyboard 首版不在） | 不拉起不存在的程序 |
+| 引导覆盖层/鼠标钩子 | 不迁移 | Linux 桌面环境差异大，无跨桌面覆盖层方案 |
+| Win+Space 切输入法 | 调用 `fcitx5-remote -s <im>` / `fcitx5-remote --check` / `fcitx5-remote -n`（fcitx4 用 `fcitx-remote` 设计适配） | 实测与适配语义：`fcitx5-remote --check` 在会话总线不可达时退出 1；总线可连但未检测到 fcitx5 进程时曾观察到退出 0 并输出 `1`（状态码），因此仅凭退出码不能判为运行中。代码判定：非 0 退出不运行；退出 0 时输出 `0`/`2` 需会话总线可连或匹配的 fcitx5 进程之一，空输出需两者之一，输出 `1` 需两者同时成立，其他输出或证据不足不判运行中并给出原因。`-n` 输出当前输入法名；`-r` 重载配置（仅在二次确认运行中后调用）；`-s <im>` 切换输入法。验证时宿主 fcitx5 未运行，真实重载/切换效果未实测 |
+| 确保输入法中文模式/方案 | 查询 fcitx5-rime D-Bus `/rime` 接口 `org.fcitx.Fcitx.Rime1`：`GetCurrentSchema`、`ListAllSchemas`、`SetSchema`、`IsAsciiMode`、`SetAsciiMode` | 本环境只读内省已验证接口与方法签名；只读查询不改变宿主 |
+| 部署/修复 Rime | `rime_deployer --build <rime_user_dir> <rime_shared_data_dir>`；必要时 `fcitx5-remote -r` 或重启 fcitx5（用户确认后） | 复用核心库 `rime_deployer.h`/`fcitx_controller.h`；不修改 `/usr/share/rime-data` |
+| 模拟输入 `64486` 自测 | 控制中心提供可聚焦输入框与操作说明，由用户在真实输入焦点下通过物理/onboard 小键盘手动输入自测；**不进行任何系统级键盘模拟或注入**（不使用 xdotool/ydotool/wtype/XTest 等） | 不伪造系统级键盘模拟；不依赖特定 Windows 键盘布局 |
+
+- 首版诊断项清单（与部署工具一致，全部只读探测后给出中文状态与修复入口）：
+  1. 运行环境：Qt/DTK 版本、会话类型（X11/Wayland）、fcitx5/fcitx4 是否安装与运行、是否存在 Rime 插件（fcitx5：`/usr/share/fcitx5/addon/rime.conf` 与 `inputmethod/rime.conf`；fcitx4 路径仅设计适配）；
+  2. Rime 数据：用户目录是否存在/可写（fcitx5：`$XDG_DATA_HOME/fcitx5/rime`；fcitx4：`$XDG_CONFIG_HOME/fcitx/rime`）、共享数据目录是否存在（`/usr/share/rime-data`）、`rime_deployer` 是否可执行、Lua 插件是否可用；
+  3. 方案状态：`xiaobai_simp` 是否在用户补丁的 `schema_list` 中、`default.custom.yaml`/`xiaobai_simp.custom.yaml` 是否合法、`bmzs.txt` 当前值、当前 fcitx5 输入法/方案；
+  4. Onboard：可执行文件、系统布局列表、自定义 `xiaobai-t9` 布局文件是否齐全、onboard 是否运行（D-Bus `org.onboard.Onboard`）；
+  5. 修复操作：启用方案（合并 `default.custom.yaml`）、部署 Rime、重载/启动 fcitx5、启动/显示 onboard、设置默认 onboard 布局；每个操作显示命令/结果，失败给出原因，不静默修改宿主。
+
+> 诊断项数量随探测模式变化：离线只读（`--offline`/`--screenshot` 或探针关闭）为 21 项（含 `fcitx-running`/`onboard-running` 的离线降级说明）；在线且识别到受支持框架时追加 `input-method`（当前输入法，`fcitx5-remote -n`/`fcitx-remote -n`）与 `current-schema`（当前 Rime 方案，fcitx5 经只读 D-Bus，fcitx4 仅提示未实现）共 23 项；输入法未运行时这两项标注跳过查询。`tst_settings_core` 单元测试覆盖离线 21 项与在线（运行中/未运行）23 项的计数、追加项与跳过分支；交付截图为离线 21 项。
+
+## 7. t9s2t、ceui、t9skin 与其他边界
+
+### 7.1 t9s2t（语音识别）——首版范围外
+
+- 事实：`.NET Framework 4.8` WinForms 托盘程序，依赖 `NAudio 2.3.0`、`Newtonsoft.Json`、`sherpa-onnx 1.13.3 win-x64`；从 `https://t9.xiaobai.pro/models/models.json` / `engine.json` 下载模型与引擎（镜像 `https://wp.xiaobai.pro:1111/d/...`，`.tar.bz2`）；热键 `Ctrl+Alt+D` 按住说话，`WaveInEvent` 录音 + VAD，支持 SenseVoice/Paraformer/ParaformerLarge/ParaformerStreaming/OfflineZipformer(X-ASR)，结果通过剪贴板 + `SendKeys "^v"` 注入；单实例互斥量 `Global\t9s2t_single_instance_mutex_v3`，写 HKCU Run 自启。
+- 结论：Linux 首版**不迁移**语音识别。原因：Windows 专属录音/键盘注入链路 + 需下载大型模型与 onnxruntime 资产 + 网络服务/许可未审计。首版不放置“语音输入”按钮或占位开关；在控制中心说明页与文档中列为后续范围。若后续实现，应作为独立组件评估 whisper.cpp / sherpa-onnx Linux 与 fcitx5 输入上下文提交，不混入首版。
+
+### 7.2 ceui（候选界面）——不迁移
+
+- 事实：`output/ceui/ceui/ceui.cpp` 仅 36 行，调用 `GetKeyboardLayoutList` + `ImmGetIMEFileName`/`ImmGetDescription` 枚举 Windows 键盘布局与输入法；README 中“候选词弹窗”与实际源码不符，仓库中没有候选窗实现。
+- 结论：Linux 候选界面由 fcitx5 classicui + Rime 提供，首版不实现自绘候选窗；控制中心不提供“候选皮肤/弹窗”设置。上游 README 的“ceui=候选界面”描述按源码事实纠正记录。
+
+### 7.3 t9skin（Weasel 皮肤）——首版范围外
+
+- 事实：WinForms 皮肤编辑器，面向 Weasel 的 `weasel.yaml`/`weasel.custom.yaml`；编辑 `xiaobai` 主题的 14 个 ARGB（BGRX）颜色槽与阴影参数，保存后调用 `WeaselDeployer` 重载；依赖 Cyotek ColorPicker、含过时的 Avalonia 引用。
+- 结论：Linux 没有 Weasel，不迁移皮肤编辑器；候选外観由 fcitx5 classicui 主题/`fcitx5-configtool` 管理。控制中心可提供 fcitx5-configtool 入口，但不伪造 Weasel 颜色槽编辑。
+
+### 7.4 Rime Lua 扩展与词典（属于 `scheme/` 方案文件，由 rime-scheme 负责，非独立 GUI 工具）
+
+- 已审计：`t9_code_comment.lua`（读取 `bmzs.txt`，当前硬编码 `%APPDATA%\Rime`，**必须改为 `rime_api.get_user_data_dir()`**）、`xiaobai_learning.lua`（已用 `rime_api.get_user_data_dir() .. '/xiaobai_learned.tsv'`）、`xiaobai_emoji.lua`（T9 emoji 转换）、`t9_preedit.lua`（当前 schema 注释未启用）、`output/rime.lua`（日期/时间等翻译器）。
+- 控制中心只写用户数据（`bmzs.txt`、`xiaobai_learned.tsv` 由 Lua 管理），不直接改 Lua 脚本；路径修复由 rime-scheme 在独立 `scheme/` 方案文件中完成。
+
+## 8. 给 gui-settings / gui-installer 的可执行结论
+
+### 8.1 给 gui-installer（一键部署安装工具）
+
+1. **依赖/环境检查必须包含**（均可通过公共核心库探测）：
+   - fcitx5 与 fcitx5-rime 插件（`/usr/share/fcitx5/addon/rime.conf`、`/usr/share/fcitx5/inputmethod/rime.conf`）；fcitx4 仅保留检测/提示，未验证前不要声称支持；
+   - `rime_deployer`、共享数据目录 `/usr/share/rime-data`、`librime-plugin-lua`（`xiaobai_emoji`/`xiaobai_learning`/`t9_code_comment` 需要 Lua）；
+   - `onboard`（1.4.x）及用户布局目录 `$XDG_DATA_HOME/onboard/layouts/`；`fcitx5-remote`；可选 `fcitx5-configtool`（用于外观设置入口）；
+   - **不要**检查/安装 `librime-plugin-predict`（首版不支持联想提示）、`t9s2t` 资产。
+2. **安装内容**（仅用户级方案文件与布局；Rime 引擎、librime、fcitx5-rime、rime_deployer 直接复用系统现有安装，不打包/编译/替换）：
+   - Rime 方案装入选定的 Rime 用户目录（fcitx5 默认 `$XDG_DATA_HOME/fcitx5/rime`，绝不写 `/usr/share/rime-data`）；
+   - onboard 资源安装到 `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`（随安装事务备份/回滚，不覆盖系统 `/usr/share/onboard`）；
+   - 启用方案通过 `RimeCustomPatch` 合并 `default.custom.yaml` 的 `schema_list/+`，不覆盖用户已有配置；部署用 `rime_deployer --build`；
+   - 已安装 fcitx5 时按需合并/启用 Rime 输入法（仅用户配置，修改前备份并可回滚）。
+3. **诊断复用**：安装工具与 6.2 的诊断项保持一致，安装完成后给出“下一步”：从控制中心启动 onboard T9 布局、验证 `64486` 输入。
+
+### 8.2 原审计缺口与 t3/t6 落实结果
+
+1. **`OnboardAdapter` 用户布局目录（已落实）**：`availableLayouts()` 合并 `$XDG_DATA_HOME/onboard/layouts/*.onboard`（用户优先去重），`isLayoutAvailable("xiaobai-t9")` 与 `startCommand()` 识别自定义布局，默认布局优先 `xiaobai-t9`（否则 Phone/Compact）；布局与 SVG 由安装器事务安装到用户布局目录，控制中心“启动屏幕键盘（Onboard）”使用 `--layout xiaobai-t9 --size 380x360`。
+2. **`RimeCustomPatch` 方案级 `xiaobai_simp.custom.yaml`（已落实）**：支持用户 Rime 目录内 `xiaobai_simp.custom.yaml` 的 `patch:` 合并/移除，保留用户已有其他键；仍禁止写共享 schema/共享数据目录。`bmzs.txt` 由控制中心/用户目录写入，`t9_code_comment.lua` 已改为读取 `rime_api.get_user_data_dir() .. '/bmzs.txt'`。
+3. **控制中心首版设置范围（已按 5.2 表实现）**：选词记忆、词语组合、编码提示、超四字联想、候选数量（1–9）、数字编码提示（`bmzs.txt`）、恢复 T9 默认；外观类（候选大小/方向/输入码提示）不直接改写，页面说明首版未提供；模糊音/7 键/多一码/方向键/颜文字/联想提示/emoji/语音/皮肤明确列为未提供，不写无效 patch。
+4. **Lua 依赖（已落实）**：rime-scheme 交付的 `t9_code_comment.lua` 从 Rime 用户目录读取 `bmzs.txt`，不再使用 `%APPDATA%\Rime`。
+5. **fcitx5-rime 实测接口**（已用于控制中心/安装工具）：
+   - `fcitx5-remote --check`（退出码 0=运行）、`fcitx5-remote`（状态 0/1/2）、`-n`（当前输入法名）、`-r`（重载配置）、`-s <im>`（切换输入法）；
+   - D-Bus（会话总线）：服务 `org.fcitx.Fcitx5`；`/rime` 接口 `org.fcitx.Fcitx.Rime1` 方法 `GetCurrentSchema()`、`IsAsciiMode()`、`ListAllSchemas()`、`SetAsciiMode(b)`、`SetSchema(s)`；`/controller` 接口 `org.fcitx.Fcitx.Controller1` 方法含 `ReloadConfig()`、`ReloadAddonConfig(s)`、`SetCurrentIM(s)` 等（以上为本环境只读内省实测）；fcitx4 对应接口未验证；
+   - 部署：`rime_deployer --build [user_data_dir] [shared_data_dir] [staging_dir]`；patch 辅助：`rime_patch config_id key [yaml]`；
+   - fcitx5-rime 配置键（字符串核实）：`PreeditMode`、`SwitchInputMethodBehavior`、`Shared Input State`、`UserDataDir`；classicui 配置 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 键：`Vertical Candidate List`、`Font`、`MenuFont`、`Theme`、`DarkTheme`等。
+6. **首版未接的控制中心能力（边界声明）**：Onboard 的 D-Bus `Show`/`Hide`/`ToggleVisible` 显隐操作与在控制中心内切换任意其他 Onboard 布局未实现；当前仅提供以 `xiaobai-t9` 启动与设为用户默认布局，显隐/选择其他布局由 Onboard 自身界面负责。fcitx4 落盘 profile 与 DTK5/Qt5 仅保留代码级兼容，未在旧环境实测。
+
+### 8.3 需与 rime-scheme 对齐的事项（已同步）
+
+- `t9_code_comment.lua` 改为读取 `rime_api.get_user_data_dir() .. '/bmzs.txt'`（Linux 用户目录），避免 `%APPDATA%` 硬编码；
+- rime-scheme 已确认（t1 反馈）：方案文件保持上游语义，不为 UI 改造锚点；模糊音/7 键/多一码/方向键 4 项在控制中心显示为“首版未支持/暂不可用”并附原因；`xiaobai_simp.custom.yaml` 原生支持 `xiaobai/learning`、`xiaobai/combine`、`translator/spelling_hints`、`custom_phrase/enable_completion`，写入时必须保留用户已有其他键；emoji 与颜文字不做。后续若支持上述 4 项，统一走 `xiaobai_simp.custom.yaml` 的 Rime patch（列表整段替换或 `@before` 插入），不得直接改 schema 源文件；
+- `xiaobai_simp.custom.yaml` 作为方案级用户补丁文件名需与 `scheme/` 方案文件/部署方式一致（Rime 用户目录内，不修改共享数据目录）。
+
+## 9. 验证记录（可复现证据）
+
+| 检查 | 命令/来源 | 结果 |
+| --- | --- | --- |
+| onboard 安装与布局 | `ls /run/host/rootfs/usr/share/onboard/layouts`；阅读 `Onboard/Config.py`、`LayoutLoaderSVG.py`、`OnboardGtk.py` | 7 个系统布局，无 T9；用户布局目录 `$XDG_DATA_HOME/onboard/layouts` 优先；布局需配套 SVG；D-Bus 服务/路径/方法与 `OnboardAdapter` 一致 |
+| fcitx5 运行状态 | `.tmp/toolchain/bin/t9-host-run /run/host/rootfs/usr/bin/fcitx5-remote --check` / `fcitx5-remote` / `fcitx5-remote -n` | 退出码 0；状态 `2`；当前输入法 `rime`（仅只读探测） |
+| fcitx5-rime D-Bus | `dbus-send --session --print-reply --dest=org.fcitx.Fcitx5 /rime org.freedesktop.DBus.Introspectable.Introspect`；调用 `GetCurrentSchema` | 接口 `org.fcitx.Fcitx.Rime1` 及 5 个方法已确认；当前方案只读查询为 `wubi86` |
+| Rime 工具 | 阅读 `/usr/share/doc`/二进制字符串与核心头文件 | `rime_deployer --build`、`rime_patch` 存在；librime 无 predict 插件符号 |
+| 上游配置/键位 | `.tmp/upstreams/xiaobai-t9/output/data/xiaobai_simp.schema.yaml`、`weasel.yaml`、`lua/*.lua`、各工具 `*.cs` | 见正文逐项引用（未修改上游文件） |
+| 控制中心 GUI（t17 复验承接 t16；t18 独立复审再次确认） | `linux/scripts/build.sh --build-dir .tmp/repair2-build`（t17）与干净构建 `.tmp/t18-build`（t18）；CTest 16/16、2038 checks（`.tmp/repair2-build.log`，49.43 s；`.tmp/t18-logs/ctest.log`，46.55 s）；隔离 XDG 下运行 `--screenshot` 冒烟 | t17 构建与测试通过；t18 干净构建复测 CTest 16/16 通过（46.55 s、2038 checks），其中 `tst_settings_core` 182 项、`tst_settings_ui` 181 项检查全部 PASS（offscreen，含 T9 复选框指示框/状态徽标/焦点/空格切换的像素断言）；交付截图 4 张 1000×780 逐张目检（`settings-t9.png` 由 R4 整改后的 gui-settings 重新生成，已选/未选与禁用态可辨；t16、t18 复核哈希未变）；详见 `docs/control-center.md` 与 `docs/verification.md` |
+
+隔离 XDG 下的 `xiaobai_simp.custom.yaml` patch 经 `rime_deployer` 部署与输入探针（`KP_6`/`KP_4` → `64`）已由集成验证完成，见 `docs/verification.md`。仍需补做：onboard 自定义布局在真实桌面会话中的渲染与用户按键行为、fcitx4 旧环境验证（不得使用系统级键盘事件模拟/注入工具）。

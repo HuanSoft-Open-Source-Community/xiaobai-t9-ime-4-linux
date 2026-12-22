@@ -1,0 +1,197 @@
+# 一键部署安装工具（t9-installer）
+
+`t9-installer` 是“小白 T9”在 Linux 上的原生安装向导，使用 DTK/Qt Widgets 与 C++ 实现。它把 `scheme/` Rime 方案、Onboard T9 用户布局、fcitx 用户配置与 Rime 部署串成一次可回滚的事务，**只写入当前用户目录**，绝不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
+
+- 已验证环境：Deepin 25（Qt 6 / DTK 6、fcitx5）。DTK5/Qt5 与 fcitx4 只保留代码级兼容设计，**未在旧工具链/旧输入法框架上验证**。
+- 本文档描述的行为均可在 `linux/installer/` 源码与 `tst_installer_core` / `tst_installer_offscreen` / `tst_install_tree` 测试中核对；上游工具审计与接口实测见 `docs/tool-mapping.md`，公共核心库见 `docs/core-library.md`。
+
+## 1. 目录与模块
+
+```
+linux/installer/
+├── CMakeLists.txt
+├── src/
+│   ├── installer_options.{h,cpp}   # 命令行/离屏入口参数解析与帮助文本
+│   ├── installer_core.{h,cpp}      # 非 GUI 业务核心：资源定位、诊断项、请求构造、无显示模式
+│   ├── installer_window.{h,cpp}    # 原生 DTK 主窗口（4 个页签 + 底部状态栏）
+│   └── main.cpp                    # 入口：GUI / --check / --install / --uninstall / --deps-plan / --install-deps / --screenshot / --self-test
+└── tests/
+    ├── installer_fixture.h         # 隔离 XDG + sysroot + 假 fcitx/rime_deployer/onboard/pkexec/apt-get 夹具
+    ├── tst_installer_core.cpp      # 核心逻辑单元/流程测试（300 项检查）
+    ├── tst_installer_offscreen.cpp # 真正启动 t9-installer 的离屏端到端测试（70 项检查）
+    └── tst_install_tree.cpp        # cmake --install 前缀隔离测试：从安装树在源码树外运行 t9-installer/t9-settings（69 项检查）
+```
+
+`t9installer_core` 是仅依赖 Qt Core 与 `libt9linux` 的静态库，GUI 与无显示模式共用同一套诊断、请求构造与安装/卸载逻辑；`t9-installer` 链接 `t9installer_core`、`Qt::Widgets` 与 `DTK::Widget`（顶层 `linux/CMakeLists.txt` 统一选择 DTK6/Qt6 或 DTK5/Qt5）。工程不使用 Qt 的 moc/uic/rcc，全部信号连接为 C++ lambda / 成员函数指针，便于双工具链编译。
+
+## 2. 构建与运行
+
+```bash
+# 在仓库根目录（宿主工具链可用时；沙箱内可用 .tmp/toolchain/bin/t9-* 包装器）
+linux/scripts/build.sh --build-dir linux/build
+
+# 只构建安装器与测试（含安装树隔离测试）
+cmake --build linux/build --target t9-installer t9-settings tst_installer_core tst_installer_offscreen tst_install_tree
+
+# 运行（默认启动 GUI）
+./linux/build/installer/t9-installer
+
+# 隔离 XDG 的无显示/离屏运行
+export XDG_CONFIG_HOME=$PWD/.tmp/run/config XDG_DATA_HOME=$PWD/.tmp/run/data \
+       XDG_STATE_HOME=$PWD/.tmp/run/state XDG_RUNTIME_DIR=$PWD/.tmp/run/runtime
+./linux/build/installer/t9-installer --check --scheme-dir "$PWD/scheme" --resources-dir "$PWD/linux/resources/onboard"
+QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp/run/page1.png --page 1 \
+       --scheme-dir "$PWD/scheme" --resources-dir "$PWD/linux/resources/onboard"
+```
+
+方案源与 Onboard 资源的自动查找顺序（也可用 `--scheme-dir` / `--resources-dir` 显式指定）。前缀安装由顶层 CMake 安装规则把方案写入 `${CMAKE_INSTALL_DATADIR}/t9linux/scheme`、Onboard 资源写入 `${CMAKE_INSTALL_DATADIR}/t9linux/onboard`（默认 `share/`），并把 `t9-installer`、`t9-settings` 装到 `<prefix>/bin`；安装后 `<appDir>/../share/t9linux/{scheme,onboard}` 会优先命中安装前缀，不再依赖源码树。`<appDir>` 取 `applicationDirectory()`（`QCoreApplication::applicationDirPath()`；若经 `t9-run` 一类加载器启动导致程序路径为加载器，则回退解析 `argv[0]`）：
+
+- 方案源（须含合法 `manifest.json`）：`--scheme-dir` > `$T9_INSTALLER_SCHEME_DIR` > `<appDir>/../share/t9linux/scheme` > `<appDir>/../scheme` > `<appDir>/scheme` > `<appDir>/../../scheme` > `<appDir>/../../../scheme` > `<appDir>/../../../../scheme` > `<cwd>/scheme` > `<cwd>/../scheme` > `<cwd>/../share/t9linux/scheme` > 编译期源码目录（仅当构建时存在 `scheme/manifest.json`，由 `linux/installer/CMakeLists.txt` 注入 `T9_INSTALLER_SOURCE_SCHEME_DIR`）。
+- Onboard 资源（须含 `xiaobai-t9.onboard` 与 `xiaobai-t9.svg`）：`--resources-dir` > `$T9_INSTALLER_RESOURCES_DIR` > `<appDir>/../share/t9linux/onboard` > `<appDir>/../resources/onboard` > `<appDir>/resources/onboard` > `<appDir>/../../resources/onboard` > `<appDir>/../../../resources/onboard` > `<appDir>/../../../../resources/onboard` > `<cwd>/resources/onboard` > `<cwd>/../resources/onboard` > `<cwd>/../share/t9linux/onboard` > 编译期源码目录（仅当构建时存在 `linux/resources/onboard/xiaobai-t9.onboard`，注入 `T9_INSTALLER_SOURCE_RESOURCES_DIR`）。
+
+候选目录去重后按顺序校验；无效目录不会阻止继续尝试后续候选。
+
+## 3. 图形界面
+
+主窗口继承 `Dtk::Widget::DMainWindow`（标题栏 `DTitlebar`），顶部为横幅，中部为 4 个页签，底部为状态栏与“打开控制中心”按钮。默认尺寸 940×760（与 4 页离屏截图及 `docs/images/installer-page*.png` 一致），最小 900×640。
+
+| 页签 | 内容与操作 |
+| --- | --- |
+| 环境检查 | 只读诊断表（状态 / 检查项 / 详情与建议），结论行，下方汇总检查结果、选定框架、方案源、Onboard 资源、缺失依赖；“重新检查”重新探测。存在阻塞项时安装按钮禁用。 |
+| 安装选项 | 框架选择（自动 / fcitx5 / fcitx4（未验证））、方案源与 Onboard 资源目录（可浏览）、6 个动作开关（启用方案、配置 fcitx profile、执行 rime_deployer 部署、部署后重载输入法、安装 Onboard T9 布局、覆盖安装）、目标路径预览；“开始一键部署”与“安装缺失依赖…”按钮。内容放在无边框滚动区，窗口变矮时滚动而不压缩控件。 |
+| 卸载 / 回滚 | 列出 `$XDG_STATE_HOME/t9linux/transactions/` 中已提交的安装事务（标签 `t9linux-install`），选中后“卸载并回滚所选事务”。 |
+| 诊断与日志 | 只读显示完整环境检查文本与本次会话的操作日志（安装/卸载/依赖命令输出）；“复制诊断信息”写入剪贴板。 |
+
+交互约束：
+
+- 点击“开始一键部署”前会重新执行一次诊断；有阻塞项则切回“环境检查”并拒绝安装。
+- 安装、卸载、依赖安装都会先弹出确认框，列出将写入的目录、框架与动作；默认按钮为“否”。
+- 安装/卸载成功后自动刷新诊断、切到“诊断与日志”并显示结果摘要；失败时弹出日志。
+- “打开控制中心”在 `PATH` 或安装器同目录查找 `t9-settings` 并启动；未找到时在状态栏提示。安装完成提示用户从控制中心启动 Onboard T9 屏幕键盘（`onboard --layout xiaobai-t9 --size 380x360`）。
+
+## 4. 环境检查与诊断项
+
+`buildDiagnostics()` 只读探测（`EnvironmentProbe` + 资源校验 + `FileTransaction` 列表），不写任何文件。诊断项按 `Pass / Warning / Blocking / Info` 分级；`installReady()` 等价于 `blockingCount() == 0`。
+
+| 类别 | 检查项 ID | 判定要点 |
+| --- | --- | --- |
+| 运行环境 | `system`、`glibc` | OS/内核/架构、glibc、Qt 与 DTK 版本；glibc 低于基线给提醒 |
+| 输入法框架 | `framework`、`framework-other`、`framework-selection` | 识别 fcitx5 / fcitx4 的安装与运行状态；自动选择优先 fcitx5；仅 fcitx4 时自动选择 fcitx4 并提示“未在真机验证”；两者皆无或显式指定不可用框架为阻塞 |
+| Rime 方案 | `rime-user-dir`、`rime-shared`、`rime-deployer`、`rime-runtime`、`rime-lua`、`opencc`、`scheme-source`、`scheme-enabled` | 用户 Rime 目录（不存在为提醒，安装时创建）；共享数据目录（只读，`default.yaml` 缺失为阻塞）；`rime_deployer`（缺失阻塞）；`librime.so.1`（缺失提醒）；Lua 插件 `rime-plugins/librime-lua.so`（缺失阻塞）；`/usr/share/opencc/t2s.json`（缺失提醒）；方案源目录与 `manifest.json` 校验；用户 `default.custom.yaml` 是否已启用 `xiaobai_simp` |
+| Onboard | `onboard-installed`、`onboard-resources`、`onboard-user-dir`、`onboard-layout-state` | onboard 可执行文件（缺失提醒）；`xiaobai-t9.onboard` + `xiaobai-t9.svg` 资源（缺失阻塞）；用户布局目录；`$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 是否已安装 |
+| 当前输入法 | `current-input-method` | 通过 `fcitx5-remote -n` / `fcitx-remote -n` 查询当前输入法（仅在识别到框架且运行中时执行命令；未运行时记录“输入法守护进程未运行，无法读取当前输入法”） |
+| 事务 | `transactions` | 已提交安装事务数量与最近事务 |
+| 依赖 | `dependencies` | 缺失的官方包清单（见下）与 `pkexec + 包管理器` 安装命令是否可构造 |
+
+缺失依赖映射（仅在对应组件缺失时计入 `missingPackages`，顺序固定）：
+
+| 缺失项 | 包名 |
+| --- | --- |
+| fcitx5 | `fcitx5` |
+| fcitx5-rime 插件 | `fcitx5-rime` |
+| fcitx4 | `fcitx` |
+| fcitx4-rime 插件 | `fcitx-rime` |
+| librime 运行库 | `librime1` |
+| `rime_deployer` | `librime-bin` |
+| Rime Lua 插件 | `librime-plugin-lua` |
+| Rime 预置配置（`default.yaml`） | `rime-prelude` |
+| `stroke.dict.yaml` | `rime-data-stroke` |
+| `essay.txt` | `rime-essay` |
+| OpenCC 配置 | `libopencc-data` |
+| onboard | `onboard` |
+
+诊断项随环境条件出现或省略（未识别到框架时省略 Rime 组与 `current-input-method`；已存在安装事务时才出现相应提示内容），在真实隔离冒烟环境为 17 项（通过 10、提醒 3、阻塞 0、信息 4）。按 `docs/tool-mapping.md` 的审计结论，**不检查、不安装** `fcitx5-predict` 类预测插件与 `t9s2t` 语音资产（首版范围外）。缺失依赖非空且可构造命令时 `dependencies` 为提醒；命令不可构造（缺 `pkexec`、无支持的包管理器或无法确定包名）时为阻塞。
+
+## 5. 安装、备份与回滚事务
+
+`--install` 与 GUI“开始一键部署”都通过 `InstallService::preflight()` + `install()` 执行：
+
+1. **前置校验**：解析框架（`auto`/`fcitx5`/`fcitx4`）、校验方案源（`manifest.json`、schema 合法性、清单文件存在且非符号链接）、校验 Onboard 资源（`xiaobai-t9.onboard` 与 `xiaobai-t9.svg`）、检查冲突文件（未勾选“覆盖安装”时已存在的方案文件/布局文件视为冲突并拒绝）、生成步骤计划。
+2. **启用 Rime 方案**（可选）：合并用户 Rime 目录 `default.custom.yaml` 的 `patch:` 块，仅追加 `schema_list/+`（保留用户已有配置与注释），不触碰 `/usr/share/rime-data`。
+3. **配置 fcitx**（可选）：按所选框架写入用户 profile（见第 6 节），将 `rime` 设为当前输入法并保留用户其他输入法与分组。
+4. **复制方案文件**：将方案源文件写入用户 Rime 目录（`$XDG_DATA_HOME/fcitx5/rime` 或 `$XDG_CONFIG_HOME/fcitx/rime`）。
+5. **安装 Onboard 布局**（可选）：写入 `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`，不写 `/usr/share/onboard`。
+6. **提交事务**：`FileTransaction` 在首次触碰任何路径前备份原文件（新增/覆盖/删除/权限/符号链接），清单位于 `$XDG_STATE_HOME/t9linux/transactions/<id>/manifest.json`，标签 `t9linux-install`。
+7. **部署 Rime**（可选）：`rime_deployer --build <用户 Rime 目录> <共享数据目录>`（共享目录须含 `default.yaml`，否则诊断阻塞）。日志分类：`duplicate word definition` 与 `Encode failure` 记为**非致命警告**；出现 `E` 级错误、schema 加载失败或非零退出码视为**真实失败**。
+8. **重载输入法**（可选）：先确认输入法守护进程正在运行（判定规则见第 6 节），运行中才执行 `fcitx5-remote -r` / `fcitx-remote -r`；未运行或无法确认则跳过重载并写入结果。
+
+**失败回滚**：第 2–8 步任一步失败，安装器回滚当前事务并返回失败原因；提交前不会留下半安装状态（注意：若 `rime_deployer` 失败，它可能在用户 Rime 目录留下 `build/` 构建产物，回滚不会删除该目录，结果警告中会提示）。**卸载/回滚**：`--uninstall [--transaction <ID>] --yes` 或 GUI 选择事务后，通过 `InstallService::uninstall()` 恢复该事务记录的所有用户目录文件（新增文件删除、覆盖文件还原、权限/符号链接按备份恢复），恢复前为当前状态再创建一个备份事务，恢复后按需重新部署并重载输入法。默认回滚最近一次已提交的安装事务。
+
+## 6. 输入法框架适配
+
+| 项 | fcitx5（已验证） | fcitx4（仅代码级设计，未验证） |
+| --- | --- | --- |
+| 用户 Rime 目录 | `$XDG_DATA_HOME/fcitx5/rime` | `$XDG_CONFIG_HOME/fcitx/rime` |
+| 用户 profile | `$XDG_CONFIG_HOME/fcitx5/profile` | `$XDG_CONFIG_HOME/fcitx/profile` |
+| profile 写入 | 解析 `[Profile]` / `[Groups/0]`，启用 `rime` 并设为默认，保留用户组与其他输入法 | 同左（公共核心库 `profile_merge` 实现，未在 fcitx4 真机验证） |
+| 重载 / 查询 | `fcitx5-remote --check`、`fcitx5-remote -n`、`fcitx5-remote -r` | `fcitx-remote`（无参数查状态）、`fcitx-remote -n`、`fcitx-remote -r` |
+| 状态 | 自动检测 + 显式选择；缺失或未运行给提醒/阻塞 | 仅检测/提示，界面标注“未验证” |
+
+运行状态判定（`FcitxController::isRunning`）：
+
+- fcitx5：执行 `fcitx5-remote --check`（使用 `XdgPaths` 环境：`T9_SYSROOT` 映射、`PATH`、`HOME`/`XDG_*`）；命令无法执行、超时或非 0 退出码不视为运行中。退出码 0 时按输出判定：`0`/`2` 需“会话总线可连”或“发现匹配的 fcitx5 进程”之一；空输出需二者之一；`1` 需二者同时成立（真实 `fcitx5-remote --check` 在会话总线可达但无 fcitx5 进程时曾输出 `1`，仅凭退出码会误判）；其他输出不视为运行中并记录原因。证据不足时 `isRunning` 返回 `false` 并带说明。
+- fcitx4（代码级兼容，未真机验证）：`fcitx-remote` 退出 0 且输出 `1`/`2` 视为运行中，`0` 视为未运行，空/未知输出给出无法确认原因。
+- `FcitxController::reload()` 自身在调用 `-r` 前先检查运行状态，未运行/无法确认时返回失败且不执行重载；`InstallService::install` 与 `uninstall`、`SettingsService::runReload`/`reloadFcitx` 在调用前还会再次确认（二次确认），避免两次确认之间状态变化。
+
+安装器不修改 `/usr/share/rime-data/default.yaml` 或 `/usr/share/rime-data` 下任何文件（`FileTransaction::isProtectedPath` 显式拦截）；Rime 方案启用只通过用户目录 `default.custom.yaml` 的 custom patch 生效。fcitx5-rime D-Bus 接口（`org.fcitx.Fcitx.Rime1`）与 `fcitx5-remote` 的实测语义见 `docs/tool-mapping.md`。
+
+## 7. 依赖安装入口
+
+- `--deps-plan [--json]` 或 GUI 的“安装缺失依赖…”只构造并展示 `pkexec <包管理器> install -y [--no-install-recommends] <官方包...>` 命令：环境探测按 `apt-get` → `apt` → `dnf` → `yum` 顺序选择首个可用的包管理器，仅在 `apt-get`/`apt` 时附加 `--no-install-recommends`，以 `pkexec` 提权，**不自动执行**；无缺失依赖时命令为空且视为无需执行。
+- `--install-deps --yes` 或 GUI 确认框（列出缺失包与完整命令，默认“否”）后才会调用 `pkexec`；输出写入“诊断与日志”页。依赖安装只安装官方软件包，不用于任何按键映射或系统 Rime 配置修改。
+- 缺少 `pkexec` 或无法确定包管理器时，诊断给阻塞项并说明原因。
+- 建议包名按 Debian/Deepin 系（`apt-get`/`apt`）命名；`dnf`/`yum` 仅支持命令构造，对应发行版的包名未验证。
+
+## 8. 命令行与离屏入口
+
+| 用法 | 说明 | 退出码 |
+| --- | --- | --- |
+| `t9-installer` | 启动原生 GUI（默认） | 0 / 1（截图失败等） |
+| `--check [--json] [选项]` | 只读环境检查；文本或 JSON | 0（诊断完成，即使存在阻塞；解析 `ready`/`blocking` 判定） |
+| `--install --yes [--json] [选项]` | 一键部署到当前用户目录 | 0 成功；1 失败/拒绝（含未就绪）；2 被阻塞 |
+| `--uninstall [--transaction ID] --yes [--json]` | 卸载并恢复最近/指定安装事务 | 0 成功；1 失败/拒绝 |
+| `--deps-plan [--json] [选项]` | 只读列出缺失依赖与 pkexec 安装命令 | 0 无缺失依赖或可构造命令；2 存在缺失依赖且无法构造命令 |
+| `--install-deps --yes [--json] [选项]` | 通过 pkexec 请求授权安装缺失依赖 | 0 成功/无缺失；1 失败/拒绝；2 无法构造命令 |
+| `--screenshot <png> [--page 0..3] [选项]` | 离屏渲染并保存页面截图（940×760 PNG） | 0 成功；1 失败 |
+| `--self-test [--screenshot <png>] [选项]` | 离屏启动窗口并自检（窗口、页签、诊断、按钮联动），不写用户目录 | 0 通过；1 失败 |
+| `--help` / `--version` | 帮助 / 版本（含构建摘要） | 0 |
+
+通用选项：`--framework <auto|fcitx5|fcitx4>`、`--scheme-dir <目录>`、`--resources-dir <目录>`、`--no-enable-schema`、`--no-configure-fcitx`、`--no-deploy`、`--no-reload`、`--no-onboard`、`--force`、`--json`、`--yes`、`--page <0..3>`、`--transaction <ID>`。非交互写入模式（`--install`、`--uninstall`、`--install-deps`）必须显式加 `--yes`，否则参数错误退出 2。`--json` 不能与 GUI/截图/自检模式同用；`--page` 只能与 `--screenshot` 同用；`--transaction` 只能与 `--uninstall` 同用。
+
+`--self-test` 输出每项检查的“通过/失败”、窗口尺寸、诊断项数量、选定框架、阻塞状态、事务数量、状态栏文本，最后输出“自检通过”或“自检失败：…”。`--screenshot` 与 `--self-test --screenshot` 会先创建输出目录；离线渲染依赖 Qt `offscreen` 平台插件（沙箱中通过 `T9_INSTALLER_RUNNER` 包装器与 `QT_QPA_PLATFORM_PLUGIN_PATH` 加载宿主插件）。
+
+## 9. 安全合规
+
+遵循用户确认的硬约束：安装器不拦截/监听/重写/合成系统键盘事件，不使用全局键盘钩子、evdev/uinput、XRecord/XGrabKey、XTest、xdotool/ydotool/wtype、keyd/kanata/interception、udev hwdb、setxkbmap/xmodmap，不读取 `/dev/input`，不自动切换 NumLock/CapsLock，不以 root/pkexec 执行按键映射。`pkexec` 仅用于经用户明确确认的官方依赖包安装。所有文件写入限制在当前用户 XDG 目录与用户 Rime 目录：`/usr/share/rime-data` 由 `FileTransaction::isProtectedPath` 显式拦截；Onboard 布局目标固定为 `$XDG_DATA_HOME/onboard/layouts`，并拒绝与系统布局目录重叠，不写 `/usr/share/onboard`。
+
+## 10. 兼容性与已知限制
+
+- 当前仅 Deepin 25（Qt 6.8 / DTK 6.7.52、fcitx5）实测通过；Qt5/DTK5 仅保留代码级兼容设计（CMake 由顶层探测 DTK6/Qt6 或 DTK5/Qt5，源码只使用公共 API），未在旧工具链编译验证。
+- fcitx4 的 profile 路径/格式与重载命令按公共核心库设计实现，界面与诊断明确提示“未在真机验证”。
+- 安装器不打包/编译/替换 Rime 引擎，依赖宿主已安装的 fcitx5-rime、librime、Lua 插件与 `rime_deployer`；方案源与 Onboard 资源缺失时诊断阻塞并提示用 `--scheme-dir`/`--resources-dir` 指定。
+- GUI 的“打开控制中心”依赖 `t9-settings` 已构建/安装；安装器不自动启动 onboard（由用户在控制中心主动操作，符合安全约束）。
+- 安装/卸载的 GUI 交互通过确认框完成；无显示/离屏自动化覆盖参数解析、诊断、安装/卸载/依赖计划与真实窗口自检，但确认框点击路径由代码审查与 `--self-test` 的按钮状态联动覆盖。
+
+## 11. 测试与验证证据
+
+```bash
+# 构建（宿主工具链可用时）
+linux/scripts/build.sh --build-dir linux/build --configure-only
+cmake --build linux/build --target t9-installer tst_installer_core tst_installer_offscreen
+
+# 安装器测试（ctest 自动注入 T9_TEST_TMP / QT_QPA_PLATFORM=offscreen / T9_INSTALLER_BIN / T9_INSTALLER_RUNNER / T9_INSTALLER_CMAKE / T9_INSTALLER_BUILD_DIR）
+ctest --test-dir linux/build -R 'installer' --output-on-failure
+```
+
+- `tst_installer_core`（300 项检查）：命令行解析与冲突选项、方案 manifest 校验、资源自动定位、就绪/阻塞/缺失依赖诊断、fcitx4 自动选择与未验证提示、安装请求构造、`--check` 文本/JSON、`--install` 完整流程（用户 Rime 目录、`default.custom.yaml`、onboard 用户布局、profile、rime_deployer `--build`、`fcitx5-remote -r`、系统 `default.yaml` 不变）、未加 `--yes` 拒绝、`--uninstall` 恢复、`--deps-plan`/`--install-deps`（含无 pkexec 与命令构造失败）。
+- `tst_installer_offscreen`（70 项检查）：启动真实 `t9-installer` 可执行文件，验证 `--help`/`--version`/`--check --json`/文本检查/未加 `--yes` 拒绝/`--deps-plan --json`/4 页离屏截图/`--self-test`/隔离 XDG 下 `--install --yes --json`/安装后 `scheme-enabled` 通过/`--uninstall --yes --json` 恢复/未知选项退出 2。夹具使用假 `fcitx5`、`fcitx5-remote`、`rime_deployer`、`onboard`、`pkexec`、`apt-get` 与 sysroot 映射的只读系统数据，**不触碰宿主系统**。
+- `tst_install_tree`（69 项检查）：对统一构建目录执行 `cmake --install ... --prefix <隔离前缀>`，确认 `bin/t9-installer`、`bin/t9-settings`、`share/t9linux/scheme/`（完整复制 `scheme/` 的 22 个文件；`manifest.json` 列 20 项，跳过 `default.custom.yaml` 模板后 19 个负载逐项校验为普通文件非符号链接）与 `share/t9linux/onboard/{xiaobai-t9.onboard,xiaobai-t9.svg}` 落盘；随后在源码树外运行安装后的 `t9-installer --check --json`（`ready=true`、`resources.schemeDir/resourcesDir` 指向前缀 `share/t9linux/...` 且为首选候选、`scheme.fileCount=19`、`framework.selected=fcitx5`、未创建事务目录）与安装后的 `t9-settings --screenshot`（生成 PNG）。
+- 离屏截图由测试生成在 `$T9_TEST_TMP/installer-offscreen/screenshots/`（默认 `linux/build/test-tmp/...`，已被 `.gitignore` 忽略）：`page0.png`（环境检查）、`page1.png`（安装选项）、`page2.png`（卸载/回滚）、`page3.png`（诊断与日志）、`selftest.png`。交付截图（`docs/images/installer-page0..3.png`，940×760）于 2026-12-21 逐张目检（代理目检记录见 `docs/verification.md`，非人工验收；最终交付截图由 t7/t12 隔离夹具生成，t14 重新核对尺寸与哈希，t16 复核哈希未变）：安装选项页 6 个复选框与目标路径完整显示，按钮不被裁切；4 个页签布局正常。
+
+最近验证结果（t17 复验承接 t16；t18 二次独立复审再次确认；Deepin 25 宿主工具链，沙箱内通过 `.tmp/toolchain/bin/t9-*` 包装器调用干净统一构建 `.tmp/repair2-build` / `.tmp/t18-build`）：`tst_installer_core` PASS（300 checks）、`tst_installer_offscreen` PASS（70 checks）、`tst_install_tree` PASS（69 checks），安装器相关 4 项（含核心库 `tst_dependency_installer` 44 checks）均 PASS；统一回归 CTest **16/16** 通过（t17 49.43 s，2038 checks，日志 `.tmp/repair2-build.log`；t18 干净构建重新 configure/build 后 46.55 s，自解析 `.tmp/t18-build/Testing/Temporary/LastTest.log` 16 项合计同为 2038 checks，日志 `.tmp/t18-logs/ctest.log`；t16 首轮 71.56 s 归档于 `.tmp/repair2-run/logs/t16-build.log` 仅作历史）。t18 独立复审另在 `.tmp/t18-prefix` 重新安装 45 文件，源码树外 `--check --json` 得 `ready=true`（通过 11、提醒 2、阻塞 0、信息 4）、`scheme.fileCount=19`，`--self-test` 输出“自检通过”，详见 `docs/verification.md` §3.5。
+
+真实资源隔离冒烟（`T9_SYSROOT=/run/host/rootfs`、临时 `XDG_*` 位于 `.tmp/`，使用交付版 `scheme/` 与 `linux/resources/onboard/`，不传 `--scheme-dir`/`--resources-dir`）：`--check --json` 自动找到 `scheme/`（19 个文件）与 `linux/resources/onboard/`，`ready=true`、17 项（通过 10、提醒 3、阻塞 0、信息 4）、`missingPackages=[]`；`--self-test --screenshot` 全部通过（窗口 940×760、诊断 17 项、选定 fcitx5、按钮状态与阻塞一致）。
+
+安装前缀场景（t16）：`cmake --install .tmp/repair2-build --prefix .tmp/repair2-prefix` 落盘 45 个文件（2 个可执行文件、`include/t9linux` 14 个公共头、`lib/libt9linux.a`、4 个 CMake 包文件、2 个 Onboard 资源、22 个方案文件），安装副本与 `scheme/` 22 文件 diff 为空。安装后二进制须经 `.tmp/toolchain/bin/t9-run` 加载工具链库（直接执行会因 `libdtk6widget.so.6` 不在默认路径而退出 127）；在源码树外以该前缀为相对位置运行 `--check --json`（隔离 XDG `.tmp/repair2-run/prefix`），`ready=true`、计数通过 10/提醒 3/阻塞 0/信息 4、`scheme.fileCount=19`、`schemeDir`/`resourcesDir` 均指向前缀且为首选候选，未创建事务（`.tmp/repair2-run/logs/prefix-check.json`，stderr `.tmp/repair2-run/logs/prefix-check.err` 0 字节）；`--self-test` 退出 0、输出“自检通过”（`.tmp/repair2-run/logs/selftest.log`）。t14 独立性复验保留为历史：临时移开 `scheme/` 与 `linux/resources/onboard/` 后再次检查仍成功（`ready=true`、`scheme.fileCount=19`、`schemeDir`/`resourcesDir` 仍指向前缀且 `schemeValid`/`onboardResourcesValid` 为 true；`.tmp/repair-run/logs/prefix-check-nosource.json`），随后已按 `.tmp/repair-run/logs/src-before.sha` 字节级恢复源码；t16 未再移动源码树。`tst_install_tree` 以自动化测试覆盖同类前缀场景。
+
+统一构建、隔离 XDG 下安装真实 `rime_deployer` 部署到卸载恢复与失败回滚、以及交付版截图索引见 `docs/verification.md`。

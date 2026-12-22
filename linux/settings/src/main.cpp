@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+// 小白 T9 控制中心入口。支持 --page 起始页与 --screenshot PNG 离屏截图。
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QPixmap>
+#include <QProcessEnvironment>
+#include <QStringList>
+#include <QTextStream>
+
+#include <DApplication>
+
+#include "mainwindow.h"
+#include "t9linux/version.h"
+#include "t9linux/xdg_paths.h"
+
+int main(int argc, char *argv[])
+{
+    Dtk::Widget::DApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("t9-settings"));
+    app.setApplicationDisplayName(QStringLiteral("小白 T9 控制中心"));
+    app.setOrganizationName(QStringLiteral("xiaobai-t9"));
+    app.setApplicationVersion(QString::fromLatin1(T9_LINUX_VERSION));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral(
+        "小白 T9 控制中心：状态概览、T9 设置、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+
+    QCommandLineOption screenshotOption(
+        QStringList{QStringLiteral("screenshot")},
+        QStringLiteral("渲染窗口到 PNG 文件后退出（隐式启用离线模式；可配合 QT_QPA_PLATFORM=offscreen）。"),
+        QStringLiteral("path"));
+    QCommandLineOption pageOption(
+        QStringList{QStringLiteral("page")},
+        QStringLiteral("起始页面：status、t9、diagnose、about（默认 status）。"),
+        QStringLiteral("page"), QStringLiteral("status"));
+    QCommandLineOption offlineOption(
+        QStringList{QStringLiteral("offline")},
+        QStringLiteral("离线模式：跳过运行态探测，并禁用写入与外部命令（诊断仅做只读文件检查）。"));
+
+    parser.addOption(screenshotOption);
+    parser.addOption(pageOption);
+    parser.addOption(offlineOption);
+    parser.process(app);
+
+    const QString page = parser.value(pageOption);
+    static const QStringList pageNames{QStringLiteral("status"), QStringLiteral("t9"),
+                                       QStringLiteral("diagnose"), QStringLiteral("about")};
+    if (!pageNames.contains(page)) {
+        QTextStream(stderr) << "未知页面：" << page.toUtf8().constData()
+                            << "（可选：status、t9、diagnose、about）\n";
+        return 2;
+    }
+
+    const bool screenshot = parser.isSet(screenshotOption);
+    const bool offline = parser.isSet(offlineOption) || screenshot;
+    const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    const t9::XdgPaths paths(environment);
+
+    t9::SettingsWindow window(paths, environment, offline);
+    if (!window.selectPage(page)) {
+        QTextStream(stderr) << "无法切换到页面：" << page.toUtf8().constData() << "\n";
+        return 2;
+    }
+
+    if (screenshot) {
+        const QString path = parser.value(screenshotOption);
+        if (path.isEmpty()) {
+            QTextStream(stderr) << "--screenshot 需要输出 PNG 路径\n";
+            return 2;
+        }
+        window.show();
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
+        window.selectPage(page);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
+        const QPixmap pixmap = window.grab();
+        if (pixmap.isNull() || !pixmap.save(path, "PNG")) {
+            QTextStream(stderr) << "无法保存截图：" << path.toUtf8().constData() << "\n";
+            return 1;
+        }
+        return 0;
+    }
+
+    window.show();
+    return app.exec();
+}

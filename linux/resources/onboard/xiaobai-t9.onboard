@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  小白 T9 Onboard 用户布局（Linux 首版）。
+  设计依据：上游 t9keyboard 的九宫格/功能键语义，经 Rime xiaobai_simp.schema.yaml 的
+  key_binder（KP_*）实现；不模拟物理小键盘、不拦截系统按键。
+  安装位置：$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard 与同目录 xiaobai-t9.svg。
+  启动方式：onboard -l xiaobai-t9 -s 380x360
+-->
+<keyboard id="xiaobai-t9" format="3.2" section="user" summary="小白 T9 九宫格屏幕键盘（用户布局）">
+  <box border="0" spacing="0" orientation="vertical">
+    <panel filename="xiaobai-t9.svg">
+      <key id="key-1" group="t9" keysym="0xffb1" label="1 PQRS"/>
+      <key id="key-2" group="t9" keysym="0xffb2" label="2 TUV"/>
+      <key id="key-3" group="t9" keysym="0xffb3" label="3 WXYZ"/>
+      <key id="key-backspace" group="t9" keysym="0xffae" label="⌫ 退格"/>
+      <key id="key-4" group="t9" keysym="0xffb4" label="4 GHI"/>
+      <key id="key-5" group="t9" keysym="0xffb5" label="5 JKL"/>
+      <key id="key-6" group="t9" keysym="0xffb6" label="6 MNO"/>
+      <key id="key-comma" group="t9" char="，" label="，"/>
+      <key id="key-7" group="t9" keysym="0xffb7" label="7 ，。？！"/>
+      <key id="key-8" group="t9" keysym="0xffb8" label="8 ABC"/>
+      <key id="key-9" group="t9" keysym="0xffb9" label="9 DEF"/>
+      <key id="key-period" group="t9" char="。" label="。"/>
+      <key id="key-excl" group="t9" char="！" label="！"/>
+      <key id="key-0" group="t9" keysym="0xffb0" label="0 空格"/>
+      <key id="key-quest" group="t9" char="？" label="？"/>
+      <key id="key-enter" group="t9" keysym="0xff8d" label="↵ 确认"/>
+      <key id="key-divide" group="t9" keysym="0xffaf" label="/ 上页"/>
+      <key id="key-multiply" group="t9" keysym="0xffaa" label="* 下页"/>
+      <key id="key-subtract" group="t9" keysym="0xffad" label="- 上选"/>
+      <key id="key-add" group="t9" keysym="0xffab" label="+ 下选"/>
+    </panel>
+  </box>
+</keyboard>

@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: MIT
+// 安装树隔离测试：把构建产物安装到 T9_TEST_TMP 下的独立前缀，切换到源码树之外的工作目录，
+// 以隔离 XDG/sysroot 夹具运行“安装后的” t9-installer 与 t9-settings，验证安装树自洽：
+//   - scheme/ 与 Onboard 资源随前缀安装到 <prefix>/share/t9linux/{scheme,onboard}；
+//   - 安装后的 t9-installer 自动优先发现安装前缀资源（不依赖编译期源码路径或 --scheme-dir）；
+//   - 安装后的 t9-installer --check --json 与 t9-settings --screenshot 可独立运行。
+// 所有写入仅发生在 T9_TEST_TMP 下；不触碰宿主系统。
+#include "installer_fixture.h"
+#include "test_support.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStringList>
+
+using namespace t9test;
+
+namespace {
+
+struct RunResult {
+    bool started = false;
+    int exitCode = -1;
+    QString standardOutput;
+    QString standardError;
+};
+
+QProcessEnvironment hostEnvForCmake()
+{
+    // cmake 安装只依赖宿主工具链环境；测试变量本身从当前进程继承即可。
+    return QProcessEnvironment::systemEnvironment();
+}
+
+RunResult runProcess(const QString &program, const QStringList &arguments,
+                     const QProcessEnvironment &env, const QString &workingDirectory,
+                     int timeoutMs)
+{
+    RunResult result;
+    QProcess process;
+    process.setProgram(program);
+    process.setArguments(arguments);
+    process.setProcessEnvironment(env);
+    if (!workingDirectory.isEmpty()) {
+        process.setWorkingDirectory(workingDirectory);
+    }
+    process.start();
+    if (!process.waitForStarted(15000)) {
+        result.standardError = QStringLiteral("启动失败：") + process.errorString();
+        return result;
+    }
+    result.started = true;
+    if (!process.waitForFinished(timeoutMs)) {
+        process.kill();
+        process.waitForFinished(5000);
+        result.standardError = QStringLiteral("执行超时");
+        return result;
+    }
+    result.exitCode = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -999;
+    result.standardOutput = QString::fromUtf8(process.readAllStandardOutput());
+    result.standardError = QString::fromUtf8(process.readAllStandardError());
+    return result;
+}
+
+QJsonObject parseJsonObject(const QString &text)
+{
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        return QJsonObject();
+    }
+    return document.object();
+}
+
+bool isPngFile(const QString &path)
+{
+    const QByteArray content = readFile(path);
+    return content.size() > 8 && content.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8));
+}
+
+void reportFailure(const char *label, const RunResult &result)
+{
+    std::fprintf(stderr, "---- %s: exit=%d ----\nstdout:\n%s\nstderr:\n%s\n----\n", label,
+                 result.exitCode, qPrintable(result.standardOutput),
+                 qPrintable(result.standardError));
+}
+
+/// 运行安装前缀中的可执行文件；沙箱内通过 T9_INSTALLER_RUNNER 包装器加载。
+RunResult runInstalled(const QString &binary, const QStringList &arguments,
+                       const QProcessEnvironment &env, const QString &workingDirectory,
+                       int timeoutMs)
+{
+    const QString runner = qEnvironmentVariable("T9_INSTALLER_RUNNER");
+    if (!runner.isEmpty()) {
+        return runProcess(runner, QStringList{binary} + arguments, env, workingDirectory, timeoutMs);
+    }
+    return runProcess(binary, arguments, env, workingDirectory, timeoutMs);
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QCoreApplication application(argc, argv);
+    Context ctx;
+
+    const QString tempRoot = QDir::cleanPath(qEnvironmentVariable("T9_TEST_TMP"));
+    const QString cmake = qEnvironmentVariable("T9_INSTALLER_CMAKE");
+    const QString buildDir = qEnvironmentVariable("T9_INSTALLER_BUILD_DIR");
+    T9_CHECK(ctx, !tempRoot.isEmpty() && QFileInfo(tempRoot).isDir());
+    T9_CHECK(ctx, !cmake.isEmpty());
+    T9_CHECK(ctx, !buildDir.isEmpty() && QFileInfo(buildDir).isDir());
+    if (tempRoot.isEmpty() || cmake.isEmpty() || buildDir.isEmpty()) {
+        return finish(ctx, "tst_install_tree");
+    }
+
+    InstallerFixture f = makeReadyFixture("install-tree");
+    writeFile(f.root + "/fcitx-running", "1\n");
+    QDir().mkpath(f.root + "/runtime");
+    QFile::setPermissions(f.root + "/runtime",
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    // 工作目录放在夹具根下（源码树之外），排除 cwd 候选对自动发现的干扰。
+    const QString workDir = f.root + "/workdir";
+    QDir().mkpath(workDir);
+    const QString prefix = f.root + "/installed-prefix";
+
+    // 1) cmake --install 到独立前缀
+    {
+        const QString runner = qEnvironmentVariable("T9_INSTALLER_RUNNER");
+        QProcessEnvironment env = hostEnvForCmake();
+        RunResult installed;
+        if (!runner.isEmpty()) {
+            installed = runProcess(runner,
+                                   QStringList{cmake, QStringLiteral("--install"), buildDir,
+                                               QStringLiteral("--prefix"), prefix},
+                                   env, workDir, 180000);
+        } else {
+            installed = runProcess(cmake,
+                                   QStringList{QStringLiteral("--install"), buildDir,
+                                               QStringLiteral("--prefix"), prefix},
+                                   env, workDir, 180000);
+        }
+        T9_CHECK(ctx, installed.started && installed.exitCode == 0);
+        if (installed.exitCode != 0) {
+            reportFailure("cmake --install", installed);
+        }
+    }
+
+    const QString installedScheme = prefix + "/share/t9linux/scheme";
+    const QString installedOnboard = prefix + "/share/t9linux/onboard";
+    const QString installedInstaller = prefix + "/bin/t9-installer";
+    const QString installedSettings = prefix + "/bin/t9-settings";
+
+    // 2) 安装前缀落在 T9_TEST_TMP 内，且可执行文件与资源齐备
+    {
+        const QString canonicalPrefix = QFileInfo(prefix).canonicalFilePath();
+        T9_CHECK(ctx, !canonicalPrefix.isEmpty());
+        T9_CHECK(ctx, canonicalPrefix.startsWith(QFileInfo(tempRoot).canonicalFilePath() + QLatin1Char('/')));
+        T9_CHECK(ctx, QFileInfo(installedInstaller).isExecutable());
+        T9_CHECK(ctx, QFileInfo(installedSettings).isExecutable());
+        T9_CHECK(ctx, QFileInfo(installedScheme + "/manifest.json").isFile());
+        T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.schema.yaml").isFile());
+        T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.dict.yaml").isFile());
+        T9_CHECK(ctx, QFileInfo(installedScheme + "/dicts/word.dict.yaml").isFile());
+        T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.onboard").isFile());
+        T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.svg").isFile());
+    }
+
+    // 3) 按安装清单核对方案负载（20 个清单项，跳过 default.custom.yaml 模板后为 19 个）
+    {
+        const QJsonObject manifest =
+            parseJsonObject(QString::fromUtf8(readFile(installedScheme + "/manifest.json")));
+        const QJsonArray files = manifest.value(QStringLiteral("files")).toArray();
+        T9_CHECK_EQ(ctx, files.size(), 20);
+        int payloadCount = 0;
+        for (const QJsonValue &value : files) {
+            const QString relative = value.toString();
+            T9_CHECK(ctx, !relative.isEmpty());
+            if (relative == QLatin1String("default.custom.yaml")) {
+                continue;
+            }
+            const QFileInfo file(installedScheme + QLatin1Char('/') + relative);
+            T9_CHECK(ctx, file.isFile() && !file.isSymLink());
+            if (file.isFile()) {
+                ++payloadCount;
+            }
+        }
+        T9_CHECK_EQ(ctx, payloadCount, 19);
+        T9_CHECK_EQ(ctx, manifest.value(QStringLiteral("schema")).toString(),
+                    QStringLiteral("xiaobai_simp"));
+    }
+
+    // 4) 在源码树之外启动“安装后的” t9-installer --check --json：
+    //    不传 --scheme-dir/--resources-dir，不设置 T9_INSTALLER_* 覆盖变量。
+    {
+        QProcessEnvironment env = f.env;
+        env.remove(QStringLiteral("T9_INSTALLER_SCHEME_DIR"));
+        env.remove(QStringLiteral("T9_INSTALLER_RESOURCES_DIR"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), f.root + QStringLiteral("/runtime"));
+        const RunResult result =
+            runInstalled(installedInstaller,
+                         {QStringLiteral("--check"), QStringLiteral("--json")}, env, workDir, 120000);
+        T9_CHECK(ctx, result.started && result.exitCode == 0);
+        if (result.exitCode != 0) {
+            reportFailure("installed t9-installer --check", result);
+        }
+        const QJsonObject root = parseJsonObject(result.standardOutput);
+        T9_CHECK_EQ(ctx, root.value(QStringLiteral("ready")).toBool(), true);
+        const QJsonObject resources = root.value(QStringLiteral("resources")).toObject();
+        T9_CHECK_EQ(ctx, resources.value(QStringLiteral("schemeDir")).toString(), installedScheme);
+        T9_CHECK_EQ(ctx, resources.value(QStringLiteral("resourcesDir")).toString(), installedOnboard);
+        const QJsonArray schemeCandidates = resources.value(QStringLiteral("schemeCandidates")).toArray();
+        const QJsonArray resourceCandidates = resources.value(QStringLiteral("resourceCandidates")).toArray();
+        T9_CHECK(ctx, schemeCandidates.size() > 0);
+        T9_CHECK(ctx, resourceCandidates.size() > 0);
+        if (schemeCandidates.size() > 0) {
+            T9_CHECK_EQ(ctx, schemeCandidates.at(0).toString(), installedScheme);
+        }
+        if (resourceCandidates.size() > 0) {
+            T9_CHECK_EQ(ctx, resourceCandidates.at(0).toString(), installedOnboard);
+        }
+        T9_CHECK_EQ(ctx, root.value(QStringLiteral("scheme")).toObject().value(QStringLiteral("fileCount")).toInt(), 19);
+        T9_CHECK_EQ(ctx, root.value(QStringLiteral("framework")).toObject()
+                            .value(QStringLiteral("selected")).toString(), QStringLiteral("fcitx5"));
+        // --check 只读：不得创建事务目录。
+        T9_CHECK(ctx, !QFileInfo::exists(f.stateHome + QStringLiteral("/t9linux/transactions")));
+    }
+
+    // 5) 安装后的 t9-settings 以离线模式渲染截图，验证安装树中的程序可独立运行。
+    {
+        QProcessEnvironment env = f.env;
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), f.root + QStringLiteral("/runtime"));
+        const QString runner = qEnvironmentVariable("T9_INSTALLER_RUNNER");
+        if (!runner.isEmpty()) {
+            const QString rootfs = qEnvironmentVariable("T9_HOST_ROOTFS", QStringLiteral("/run/host/rootfs"));
+            const QString platforms = rootfs + QStringLiteral("/usr/lib/") + hostMultiarchTriple()
+                + QStringLiteral("/qt6/plugins/platforms");
+            if (QFileInfo(platforms).isDir()) {
+                env.insert(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"), platforms);
+            }
+        }
+        const QString png = f.root + QStringLiteral("/installed-settings.png");
+        const RunResult result =
+            runInstalled(installedSettings,
+                         {QStringLiteral("--screenshot"), png, QStringLiteral("--page"),
+                          QStringLiteral("status")},
+                         env, workDir, 120000);
+        T9_CHECK(ctx, result.started && result.exitCode == 0);
+        if (result.exitCode != 0) {
+            reportFailure("installed t9-settings --screenshot", result);
+        }
+        T9_CHECK(ctx, isPngFile(png));
+    }
+
+    return finish(ctx, "tst_install_tree");
+}

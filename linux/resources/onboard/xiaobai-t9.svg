@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="360" viewBox="0 0 380 360">
+  <!-- 小白 T9 屏幕键盘按键几何；键名与 xiaobai-t9.onboard 中 <key id="..."> 一一对应。 -->
+  <rect id="key-1" x="8.00" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-2" x="100.50" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-3" x="193.00" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-backspace" x="285.50" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-4" x="8.00" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-5" x="100.50" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-6" x="193.00" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-comma" x="285.50" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-7" x="8.00" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-8" x="100.50" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-9" x="193.00" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-period" x="285.50" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-excl" x="8.00" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-0" x="100.50" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e8eef7" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-quest" x="193.00" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-enter" x="285.50" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#dcecff" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-divide" x="8.00" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-multiply" x="100.50" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-subtract" x="193.00" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-add" x="285.50" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+</svg>

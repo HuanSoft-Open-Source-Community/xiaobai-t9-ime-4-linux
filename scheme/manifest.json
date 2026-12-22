@@ -1,0 +1,27 @@
+{
+  "name": "xiaobai_simp",
+  "version": "2025.11.24-linux1",
+  "schema": "xiaobai_simp",
+  "files": [
+    "default.custom.yaml",
+    "xiaobai_simp.custom.yaml",
+    "xiaobai_simp.dict.yaml",
+    "xiaobai_simp.schema.yaml",
+    "lua/t9_code_comment.lua",
+    "lua/xiaobai_emoji.lua",
+    "lua/xiaobai_learning.lua",
+    "dicts/abc.dict.yaml",
+    "dicts/d_av.dict.yaml",
+    "dicts/d_pokemon.dict.yaml",
+    "dicts/d_wow.dict.yaml",
+    "dicts/luna_pinyin.dict.yaml",
+    "dicts/punctuation.dict.yaml",
+    "dicts/sogou_chengyusuyu.dict.yaml",
+    "dicts/sogou_one_piece.dict.yaml",
+    "dicts/sogou_shici.dict.yaml",
+    "dicts/sogou_wow.dict.yaml",
+    "dicts/sogou_yaoming.dict.yaml",
+    "dicts/sys.dict.yaml",
+    "dicts/word.dict.yaml"
+  ]
+}
