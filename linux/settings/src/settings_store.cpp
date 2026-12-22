@@ -22,7 +22,51 @@ const QString kKeyLearning = QStringLiteral("xiaobai/learning");
 const QString kKeyCombine = QStringLiteral("xiaobai/combine");
 const QString kKeyHints = QStringLiteral("translator/spelling_hints");
 const QString kKeyCompletion = QStringLiteral("custom_phrase/enable_completion");
+const QString kKeyEmoji = QStringLiteral("xiaobai/emoji");
+const QString kKeyKaomoji = QStringLiteral("xiaobai/kaomoji");
+const QString kKeyDelimiter = QStringLiteral("speller/delimiter");
+const QString kKeyAlgebra = QStringLiteral("speller/algebra");
+const QString kKeyBindings = QStringLiteral("key_binder/bindings");
 const QString kKeyPageSize = QStringLiteral("menu/page_size");
+
+/// 多一码规则与 7 键筛选规则（docs/rime-audit.md §5.7.2）。
+const QString kDuoyimaRule = QStringLiteral("derive/^([a-z]{1})([a-z])$/$1/");
+const QString kFilterLeadingXform = QStringLiteral("xform/^;/7/");
+const QString kFilterTrailingXform = QStringLiteral("xform/;/7/");
+
+/// 16 条固定基础规则（顺序不可变，见 §5.7.2）。
+QStringList baseAlgebraRules()
+{
+    return {
+        QStringLiteral("erase/^xx$/"),
+        QStringLiteral("abbrev/^([a-z]).+$/$1/"),
+        QStringLiteral("abbrev/^([zcs]h).+$/$1/"),
+        QStringLiteral("derive/^([nl])ve$/$1ue/"),
+        QStringLiteral("derive/^([jqxy])u/$1v/"),
+        QStringLiteral("derive/un$/uen/"),
+        QStringLiteral("derive/ui$/uei/"),
+        QStringLiteral("derive/iu$/iou/"),
+        QStringLiteral("derive/([aeiou])ng$/$1gn/"),
+        QStringLiteral("derive/([dtngkhrzcs])o(u|ng)$/$1o/"),
+        QStringLiteral("derive/ong$/on/"),
+        QStringLiteral("derive/ao$/oa/"),
+        QStringLiteral("derive/([iu])a(o|ng?)$/a$1$2/"),
+        QStringLiteral("derive/^(\\w+);(\\w+)$/$1$2/"),
+        QStringLiteral("derive/^(\\w+);\\w+$/$1/"),
+        QStringLiteral("erase/^;.*$/"),
+    };
+}
+
+/// 字母到数字编码的映射：a,b,c→8；d,e,f→9；g,h,i→4；j,k,l→5；m,n,o→6；
+/// p,q,r,s→1；t,u,v→2；w,x,y,z→3（§5.7.2）。
+QChar digitForLetter(char letter)
+{
+    static const char kMapping[] = "8889994445556661111222333";
+    if (letter < 'a' || letter > 'z') {
+        return QLatin1Char('?');
+    }
+    return QLatin1Char(kMapping[letter - 'a']);
+}
 
 bool readTextFile(const QString &path, bool *exists, QByteArray *content, QString *error)
 {
@@ -35,30 +79,39 @@ bool readTextFile(const QString &path, bool *exists, QByteArray *content, QStrin
     *exists = true;
     if (!info.isFile()) {
         if (error) {
-            *error = QStringLiteral("路径不是普通文件：%1").arg(path);
+            *error = SettingsStore::tr("路径不是普通文件：%1").arg(path);
         }
         return false;
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         if (error) {
-            *error = QStringLiteral("无法读取 %1：%2").arg(path, file.errorString());
+            *error = SettingsStore::tr("无法读取 %1：%2").arg(path, file.errorString());
         }
         return false;
     }
     *content = file.readAll();
     if (file.error() != QFileDevice::NoError) {
         if (error) {
-            *error = QStringLiteral("读取 %1 失败：%2").arg(path, file.errorString());
+            *error = SettingsStore::tr("读取 %1 失败：%2").arg(path, file.errorString());
         }
         return false;
     }
     return true;
 }
 
-/// 补丁块中顶层子键的标量文本（去引号、去行尾注释）；未找到或为 null/空返回 false。
-bool findPatchScalar(const QByteArray &content, const QString &key, QString *value)
+/// patch 块中某个直接子键的节点信息：内联标量或后续缩进块。
+struct PatchNode {
+    bool found = false;
+    bool hasInlineValue = false;
+    QString inlineValue; ///< 键行冒号后的原始文本（未去注释）
+    QStringList lines;   ///< 后续缩进块的行（已去首尾空白，空行保留）
+    int keyIndent = -1;
+};
+
+bool findPatchNode(const QByteArray &content, const QString &key, PatchNode *node)
 {
+    *node = PatchNode();
     const QString text = QString::fromUtf8(content);
     const QStringList lines = text.split(QLatin1Char('\n'));
     static const QRegularExpression topKeyRe(QStringLiteral("^([A-Za-z0-9_./-]+):(.*)$"));
@@ -95,33 +148,135 @@ bool findPatchScalar(const QByteArray &content, const QString &key, QString *val
         if (!child.hasMatch() || child.captured(1) != key) {
             continue;
         }
-        QString rest = child.captured(2).trimmed();
-        if (rest.startsWith(QLatin1Char('#')) || rest.isEmpty()) {
-            return false; // 显式空值 / 仅注释，视为未设置
+        node->found = true;
+        int indent = 0;
+        while (indent < line.size()
+               && (line.at(indent) == QLatin1Char(' ') || line.at(indent) == QLatin1Char('\t'))) {
+            ++indent;
         }
-        if (rest.startsWith(QLatin1Char('\'')) || rest.startsWith(QLatin1Char('"'))) {
-            const QChar quote = rest.at(0);
-            const int end = rest.indexOf(quote, 1);
-            if (end > 0) {
-                *value = rest.mid(1, end - 1);
-                return true;
-            }
-            *value = rest.mid(1);
+        node->keyIndent = indent;
+        QString rest = child.captured(2).trimmed();
+        if (!rest.isEmpty() && !rest.startsWith(QLatin1Char('#'))) {
+            node->hasInlineValue = true;
+            node->inlineValue = rest;
             return true;
         }
-        // 去掉未加引号值的行尾注释（" #..."）
-        const int comment = rest.indexOf(QStringLiteral(" #"));
-        if (comment >= 0) {
-            rest = rest.left(comment).trimmed();
+        for (int j = i + 1; j < lines.size(); ++j) {
+            QString next = lines.at(j);
+            if (next.endsWith(QLatin1Char('\r'))) {
+                next.chop(1);
+            }
+            const QString nextTrimmed = next.trimmed();
+            if (nextTrimmed.isEmpty()) {
+                node->lines << QString();
+                continue;
+            }
+            int nextIndent = 0;
+            while (nextIndent < next.size()
+                   && (next.at(nextIndent) == QLatin1Char(' ') || next.at(nextIndent) == QLatin1Char('\t'))) {
+                ++nextIndent;
+            }
+            if (nextIndent <= node->keyIndent) {
+                break;
+            }
+            node->lines << nextTrimmed;
         }
-        if (rest.compare(QLatin1String("null"), Qt::CaseInsensitive) == 0
-            || rest == QLatin1String("~") || rest == QLatin1String("{}")) {
-            return false;
-        }
-        *value = rest;
         return true;
     }
     return false;
+}
+
+/// 补丁块中顶层子键的标量文本（去引号、去行尾注释）；未找到或为 null/空返回 false。
+bool findPatchScalar(const QByteArray &content, const QString &key, QString *value)
+{
+    PatchNode node;
+    if (!findPatchNode(content, key, &node) || !node.hasInlineValue) {
+        return false;
+    }
+    QString rest = node.inlineValue;
+    if (rest.startsWith(QLatin1Char('#')) || rest.isEmpty()) {
+        return false;
+    }
+    if (rest.startsWith(QLatin1Char('\'')) || rest.startsWith(QLatin1Char('"'))) {
+        const QChar quote = rest.at(0);
+        const int end = rest.indexOf(quote, 1);
+        if (end > 0) {
+            *value = rest.mid(1, end - 1);
+            return true;
+        }
+        *value = rest.mid(1);
+        return true;
+    }
+    // 去掉未加引号值的行尾注释（" #..."）
+    const int comment = rest.indexOf(QStringLiteral(" #"));
+    if (comment >= 0) {
+        rest = rest.left(comment).trimmed();
+    }
+    if (rest.compare(QLatin1String("null"), Qt::CaseInsensitive) == 0
+        || rest == QLatin1String("~") || rest == QLatin1String("{}")) {
+        return false;
+    }
+    *value = rest;
+    return true;
+}
+
+/// 解析 patch 块中某个键的 YAML 列表（块列表或内联 flow 列表）；返回 false 表示不是列表。
+bool parsePatchList(const PatchNode &node, QStringList *items)
+{
+    items->clear();
+    if (node.hasInlineValue) {
+        QString value = node.inlineValue;
+        const int comment = value.indexOf(QStringLiteral(" #"));
+        if (comment >= 0) {
+            value = value.left(comment).trimmed();
+        }
+        if (!value.startsWith(QLatin1Char('[')) || !value.endsWith(QLatin1Char(']'))) {
+            return false;
+        }
+        const QString inner = value.mid(1, value.size() - 2).trimmed();
+        if (inner.isEmpty()) {
+            return true;
+        }
+        const QStringList parts = inner.split(QLatin1Char(','));
+        for (QString part : parts) {
+            part = part.trimmed();
+            if (part.size() >= 2
+                && ((part.startsWith(QLatin1Char('"')) && part.endsWith(QLatin1Char('"')))
+                    || (part.startsWith(QLatin1Char('\'')) && part.endsWith(QLatin1Char('\''))))) {
+                part = part.mid(1, part.size() - 2);
+            }
+            items->append(part);
+        }
+        return true;
+    }
+    for (const QString &raw : node.lines) {
+        const QString line = raw.trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+        if (line == QLatin1String("-")) {
+            items->append(QString());
+            continue;
+        }
+        if (!line.startsWith(QStringLiteral("- "))) {
+            return false;
+        }
+        QString item = line.mid(2).trimmed();
+        if (item.startsWith(QLatin1Char('#'))) {
+            continue; // 被注释掉的列表项
+        }
+        const int comment = item.indexOf(QStringLiteral(" #"));
+        if (comment >= 0) {
+            item = item.left(comment).trimmed();
+        }
+        if (item.size() >= 2
+            && ((item.startsWith(QLatin1Char('"')) && item.endsWith(QLatin1Char('"')))
+                || (item.startsWith(QLatin1Char('\'')) && item.endsWith(QLatin1Char('\''))))) {
+            item = item.mid(1, item.size() - 2);
+        }
+        items->append(item);
+    }
+    return true;
 }
 
 bool parseYamlBool(const QString &text, bool *out)
@@ -145,12 +300,156 @@ QString yamlBool(bool value)
     return value ? QStringLiteral("true") : QStringLiteral("false");
 }
 
+/// 列表项渲染为补丁值：每行 `- <item>`。
+QString renderListYaml(const QStringList &items)
+{
+    QStringList lines;
+    lines.reserve(items.size());
+    for (const QString &item : items) {
+        lines << (QStringLiteral("- ") + item);
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString fuzzyRuleAt(int index)
+{
+    return QString::fromLatin1(t9FuzzyRules().at(index).rule);
+}
+
+/// 从 key_binder/bindings 的列表项中读取 accept/send（仅支持 `{accept: X, send: Y, ...}` 映射）。
+bool parseBindingMap(const QString &item, QString *accept, QString *send)
+{
+    static const QRegularExpression acceptRe(QStringLiteral("\\baccept:\\s*([A-Za-z0-9_+]+)"));
+    static const QRegularExpression sendRe(QStringLiteral("\\bsend:\\s*([A-Za-z0-9_+]+)"));
+    if (!item.startsWith(QLatin1Char('{')) || !item.endsWith(QLatin1Char('}'))) {
+        return false;
+    }
+    const auto a = acceptRe.match(item);
+    const auto s = sendRe.match(item);
+    if (!a.hasMatch() || !s.hasMatch()) {
+        return false;
+    }
+    *accept = a.captured(1);
+    *send = s.captured(1);
+    return true;
+}
+
 } // namespace
+
+const QList<T9FuzzyRule> &t9FuzzyRules()
+{
+    static const QList<T9FuzzyRule> rules = {
+        {"zh, ch, sh => z, c, s", "derive/^([zcs])h/$1/"},
+        {"z, c, s => zh, ch, sh", "derive/^([zcs])([^h])/$1h$2/"},
+        {"n => l", "derive/^n/l/"},
+        {"l => n", "derive/^l/n/"},
+        {"r => l", "derive/^r/l/"},
+        {"ren => yin, reng => ying", "derive/^ren/yin/"},
+        {"r => y", "derive/^r/y/"},
+        {"hu => fu", "derive/^hu$/fu/"},
+        {"hong => feng", "derive/^hong$/feng/"},
+        {"hui => fei, hun => fen", "derive/^hu([in])$/fe$1/"},
+        {"fa => hua", "derive/^f([ao])/hu$1/"},
+        {"meng = mong", "derive/^([bpmf])eng$/$1ong/"},
+        {"en => eng, in => ing", "derive/([ei])n$/$1ng/"},
+        {"eng => en, ing => in", "derive/([ei])ng$/$1n/"},
+        {"un => iong", "derive/^un/iong/"},
+        {"iong => un", "derive/^iong/un/"},
+        {"an => ang", "derive/^an/ang/"},
+        {"ian => iang", "derive/^ian/iang/"},
+        {"uan => uang", "derive/^uan/uang/"},
+    };
+    return rules;
+}
 
 bool T9Settings::operator==(const T9Settings &other) const
 {
     return learning == other.learning && combine == other.combine && spellingHints == other.spellingHints
-        && completion == other.completion && digitCode == other.digitCode && pageSize == other.pageSize;
+        && completion == other.completion && emoji == other.emoji && kaomoji == other.kaomoji
+        && duoyima == other.duoyima && delimiter == other.delimiter && arrow == other.arrow
+        && fuzzy == other.fuzzy && pageSize == other.pageSize && digitCode == other.digitCode;
+}
+
+QStringList SettingsStore::managedSchemaKeys()
+{
+    return {
+        kKeyLearning,
+        kKeyCombine,
+        kKeyHints,
+        kKeyCompletion,
+        kKeyEmoji,
+        kKeyKaomoji,
+        kKeyDelimiter,
+        kKeyAlgebra,
+        kKeyBindings,
+    };
+}
+
+QStringList SettingsStore::managedDefaultKeys()
+{
+    return {kKeyPageSize};
+}
+
+QStringList SettingsStore::algebraLines(const T9Settings &settings)
+{
+    QStringList lines = baseAlgebraRules();
+    if (settings.duoyima) {
+        lines << kDuoyimaRule;
+    }
+    for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
+        if (settings.fuzzy.at(static_cast<size_t>(i))) {
+            lines << fuzzyRuleAt(i);
+        }
+    }
+    for (char letter = 'a'; letter <= 'z'; ++letter) {
+        lines << QStringLiteral("xform/^%1/%2/").arg(QLatin1Char(letter)).arg(digitForLetter(letter));
+    }
+    if (settings.delimiter == T9DelimiterMode::Filter) {
+        lines << kFilterLeadingXform;
+    }
+    for (char letter = 'a'; letter <= 'z'; ++letter) {
+        lines << QStringLiteral("xform/%1/%2/").arg(QLatin1Char(letter)).arg(digitForLetter(letter));
+    }
+    if (settings.delimiter == T9DelimiterMode::Filter) {
+        lines << kFilterTrailingXform;
+    }
+    return lines;
+}
+
+QStringList SettingsStore::bindingsLines(const T9Settings &settings)
+{
+    QStringList lines;
+    lines << QStringLiteral("{accept: KP_0, send: space, when: has_menu}");
+    for (int n = 1; n <= 9; ++n) {
+        lines << QStringLiteral("{accept: KP_%1, send: %1, when: always}").arg(n);
+    }
+    for (int n = 1; n <= 9; ++n) {
+        lines << QStringLiteral("{accept: %1, send: KP_%1, when: has_menu}").arg(n);
+    }
+    for (int n = 1; n <= 9; ++n) {
+        lines << QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n);
+    }
+    lines << QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}");
+    lines << QStringLiteral("{accept: KP_Divide, send: Page_Up, when: has_menu}");
+    lines << QStringLiteral("{accept: KP_Multiply, send: Page_Down, when: has_menu}");
+    lines << QStringLiteral("{accept: KP_Subtract, send: Up, when: has_menu}");
+    lines << QStringLiteral("{accept: KP_Add, send: Down, when: has_menu}");
+    if (settings.arrow == T9ArrowMode::Paging) {
+        lines << QStringLiteral("{accept: Left, send: Page_Up, when: has_menu}");
+        lines << QStringLiteral("{accept: Right, send: Page_Down, when: has_menu}");
+    } else {
+        lines << QStringLiteral("{accept: Left, send: Left, when: has_menu}");
+        lines << QStringLiteral("{accept: Right, send: Right, when: has_menu}");
+    }
+    lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: composing}");
+    lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: has_menu}");
+    lines << QStringLiteral("{accept: KP_Enter, send: Return, when: has_menu}");
+    return lines;
+}
+
+QString SettingsStore::delimiterYaml(const T9Settings &settings)
+{
+    return settings.delimiter == T9DelimiterMode::Filter ? QStringLiteral("\"\"") : QStringLiteral("\"7\"");
 }
 
 SettingsStore::SettingsStore(const XdgPaths &paths, FcitxFramework framework)
@@ -201,13 +500,13 @@ SettingsLoadResult SettingsStore::load() const
 
     if (!isAvailable()) {
         result.ok = false;
-        result.error = QStringLiteral("未检测到 fcitx 框架（fcitx5 / fcitx4），无法定位 Rime 用户目录");
+        result.error = tr("未检测到 fcitx 框架（fcitx5 / fcitx4），无法定位 Rime 用户目录");
         return result;
     }
     const QString dir = rimeUserDir();
     if (dir.isEmpty()) {
         result.ok = false;
-        result.error = QStringLiteral("无法确定 Rime 用户目录");
+        result.error = tr("无法确定 Rime 用户目录");
         return result;
     }
 
@@ -222,24 +521,38 @@ SettingsLoadResult SettingsStore::load() const
         return result;
     }
     if (exists) {
+        // 1.1 布尔开关
         struct BoolBinding {
-            const char *key;
+            const QString &key;
             bool *field;
-            const char *label;
+            bool defaultValue;
         };
-        BoolBinding bools[] = {
-            {"xiaobai/learning", &result.settings.learning, "xiaobai/learning"},
-            {"xiaobai/combine", &result.settings.combine, "xiaobai/combine"},
-            {"translator/spelling_hints", nullptr, "translator/spelling_hints"},
-            {"custom_phrase/enable_completion", &result.settings.completion,
-             "custom_phrase/enable_completion"},
+        const BoolBinding bools[] = {
+            {kKeyLearning, &result.settings.learning, true},
+            {kKeyCombine, &result.settings.combine, true},
+            {kKeyCompletion, &result.settings.completion, false},
+            {kKeyEmoji, &result.settings.emoji, true},
+            {kKeyKaomoji, &result.settings.kaomoji, false},
         };
         for (const BoolBinding &binding : bools) {
             QString raw;
-            if (!findPatchScalar(content, QString::fromLatin1(binding.key), &raw)) {
+            if (!findPatchScalar(content, binding.key, &raw)) {
                 continue;
             }
-            if (qstrcmp(binding.key, "translator/spelling_hints") == 0) {
+            bool parsed = false;
+            if (!parseYamlBool(raw, &parsed)) {
+                result.warnings << tr("%1 的值“%2”无法识别，按默认（%3）处理")
+                                       .arg(binding.key, raw,
+                                            binding.defaultValue ? tr("开启") : tr("关闭"));
+                continue;
+            }
+            *binding.field = parsed;
+        }
+
+        // 1.2 编码提示：99 开 / 0 关（兼容 bool 写法）
+        {
+            QString raw;
+            if (findPatchScalar(content, kKeyHints, &raw)) {
                 bool ok = false;
                 const int n = raw.trimmed().toInt(&ok);
                 if (ok) {
@@ -249,19 +562,138 @@ SettingsLoadResult SettingsStore::load() const
                     if (parseYamlBool(raw, &b)) {
                         result.settings.spellingHints = b;
                     } else {
-                        result.warnings << QStringLiteral("%1 的值“%2”无法识别，按默认（开启）处理")
-                                               .arg(QString::fromLatin1(binding.label), raw);
+                        result.warnings << tr("%1 的值“%2”无法识别，按默认（开启）处理")
+                                               .arg(kKeyHints, raw);
                     }
                 }
-                continue;
             }
-            bool parsed = false;
-            if (!parseYamlBool(raw, &parsed)) {
-                result.warnings << QStringLiteral("%1 的值“%2”无法识别，按默认处理")
-                                       .arg(QString::fromLatin1(binding.label), raw);
-                continue;
+        }
+
+        // 1.3 7 键分隔符
+        bool delimiterFound = false;
+        bool delimiterEmpty = false;
+        {
+            QString raw;
+            delimiterFound = findPatchScalar(content, kKeyDelimiter, &raw);
+            if (delimiterFound) {
+                if (raw.isEmpty()) {
+                    delimiterEmpty = true;
+                } else if (raw != QLatin1String("7")) {
+                    result.warnings << tr("%1 的值“%2”不是 T9 模板值（7），按 7 键分隔展示；"
+                                          "下次应用会整表重写")
+                                           .arg(kKeyDelimiter, raw);
+                }
             }
-            *binding.field = parsed;
+        }
+
+        // 1.4 speller/algebra：按模板比对，非模板内容保守展示且不静默清空
+        bool algebraTemplateOk = false;
+        T9Settings algebraSettings;
+        bool algebraHasFilterXforms = false;
+        PatchNode algebraNode;
+        const bool algebraFound = findPatchNode(content, kKeyAlgebra, &algebraNode);
+        if (algebraFound) {
+            QStringList items;
+            if (!parsePatchList(algebraNode, &items)) {
+                result.warnings << tr("%1 不是可识别的 T9 规则列表，按保守值展示（模糊音全关、"
+                                      "多一码关、7 键分隔）；下次应用会整表重写")
+                                       .arg(kKeyAlgebra);
+            } else {
+                algebraSettings = T9Settings::defaults();
+                algebraSettings.duoyima = items.contains(kDuoyimaRule);
+                for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
+                    algebraSettings.fuzzy.at(static_cast<size_t>(i)) =
+                        items.contains(fuzzyRuleAt(i));
+                }
+                const bool leading = items.contains(kFilterLeadingXform);
+                const bool trailing = items.contains(kFilterTrailingXform);
+                algebraHasFilterXforms = leading && trailing;
+                algebraSettings.delimiter = (delimiterEmpty && algebraHasFilterXforms)
+                    ? T9DelimiterMode::Filter
+                    : T9DelimiterMode::Separator;
+                if (items != algebraLines(algebraSettings)) {
+                    result.warnings << tr("%1 与 T9 模板不一致，按保守值展示（模糊音全关、"
+                                          "多一码关、7 键分隔）；下次应用会整表重写")
+                                           .arg(kKeyAlgebra);
+                } else {
+                    algebraTemplateOk = true;
+                }
+            }
+        }
+        if (delimiterEmpty && !algebraHasFilterXforms) {
+            result.warnings << tr("%1 为空，但 %2 缺少 7 键筛选规则（xform/^;/7/ 与 xform/;/7/），"
+                                  "按 7 键分隔展示")
+                                   .arg(kKeyDelimiter, kKeyAlgebra);
+        }
+        if (!delimiterEmpty && algebraHasFilterXforms) {
+            result.warnings << tr("%1 包含 7 键筛选规则，但 %2 不是空字符串，按 7 键分隔展示")
+                                   .arg(kKeyAlgebra, kKeyDelimiter);
+        }
+        if (algebraTemplateOk) {
+            result.settings.fuzzy = algebraSettings.fuzzy;
+            result.settings.duoyima = algebraSettings.duoyima;
+            result.settings.delimiter = algebraSettings.delimiter;
+        } else {
+            result.settings.fuzzy.fill(false);
+            result.settings.duoyima = false;
+            result.settings.delimiter = T9DelimiterMode::Separator;
+        }
+
+        // 1.5 key_binder/bindings：仅读取 Left/Right 的 send，其余按模板比对
+        PatchNode bindingsNode;
+        if (findPatchNode(content, kKeyBindings, &bindingsNode)) {
+            QStringList items;
+            T9ArrowMode arrow = T9ArrowMode::Cursor;
+            bool usable = false;
+            if (parsePatchList(bindingsNode, &items)) {
+                bool foundLeft = false;
+                bool foundRight = false;
+                bool allMaps = true;
+                QString leftSend;
+                QString rightSend;
+                for (const QString &item : items) {
+                    QString accept;
+                    QString send;
+                    if (!parseBindingMap(item, &accept, &send)) {
+                        allMaps = false;
+                        break;
+                    }
+                    if (accept == QLatin1String("Left")) {
+                        foundLeft = true;
+                        leftSend = send;
+                    } else if (accept == QLatin1String("Right")) {
+                        foundRight = true;
+                        rightSend = send;
+                    }
+                }
+                if (allMaps && foundLeft && foundRight) {
+                    const bool leftPaging = leftSend == QLatin1String("Page_Up");
+                    const bool rightPaging = rightSend == QLatin1String("Page_Down");
+                    const bool leftCursor = leftSend == QLatin1String("Left");
+                    const bool rightCursor = rightSend == QLatin1String("Right");
+                    if (leftPaging && rightPaging) {
+                        arrow = T9ArrowMode::Paging;
+                    } else if (leftCursor && rightCursor) {
+                        arrow = T9ArrowMode::Cursor;
+                    } else {
+                        allMaps = false;
+                    }
+                    if (allMaps) {
+                        T9Settings candidate = T9Settings::defaults();
+                        candidate.arrow = arrow;
+                        usable = items == bindingsLines(candidate);
+                    }
+                } else {
+                    allMaps = false;
+                }
+            }
+            if (!usable) {
+                result.warnings << tr("%1 与 T9 模板不一致，按方向键控制光标展示；下次应用会整表重写")
+                                       .arg(kKeyBindings);
+                result.settings.arrow = T9ArrowMode::Cursor;
+            } else {
+                result.settings.arrow = arrow;
+            }
         }
     }
 
@@ -279,7 +711,8 @@ SettingsLoadResult SettingsStore::load() const
             if (ok && n >= 1 && n <= 9) {
                 result.settings.pageSize = n;
             } else {
-                result.warnings << QStringLiteral("menu/page_size 的值“%1”超出 1..9 或无法解析，按默认 9 处理").arg(raw);
+                result.warnings << tr("menu/page_size 的值“%1”超出 1..9 或无法解析，按默认 9 处理")
+                                       .arg(raw);
             }
         }
     }
@@ -292,9 +725,8 @@ SettingsLoadResult SettingsStore::load() const
     }
     if (exists) {
         const QString raw = QString::fromUtf8(content);
-        const QString compact = raw;
         QString stripped;
-        for (const QChar ch : compact) {
+        for (const QChar ch : raw) {
             if (!ch.isSpace()) {
                 stripped.append(ch);
             }
@@ -304,7 +736,7 @@ SettingsLoadResult SettingsStore::load() const
         } else if (stripped.isEmpty() || stripped == QLatin1String("0")) {
             result.settings.digitCode = false;
         } else {
-            result.warnings << QStringLiteral("bmzs.txt 内容不是 1 或 0（实际“%1”），按拼音编码处理")
+            result.warnings << tr("bmzs.txt 内容不是 1 或 0（实际“%1”），按拼音编码处理")
                                    .arg(stripped.left(16));
             result.settings.digitCode = false;
         }
@@ -318,7 +750,7 @@ bool SettingsStore::normalize(const T9Settings &input, T9Settings *normalized, Q
     T9Settings out = input;
     if (out.pageSize < 1 || out.pageSize > 9) {
         if (error) {
-            *error = QStringLiteral("候选数量必须在 1 到 9 之间（当前 %1）").arg(input.pageSize);
+            *error = tr("候选数量必须在 1 到 9 之间（当前 %1）").arg(input.pageSize);
         }
         return false;
     }
@@ -335,7 +767,7 @@ SettingsApplyResult SettingsStore::apply(const T9Settings &settings, const QStri
 {
     SettingsApplyResult result;
     if (!isAvailable()) {
-        result.error = QStringLiteral("未检测到 fcitx 框架（fcitx5 / fcitx4），无法写入 Rime 用户配置");
+        result.error = tr("未检测到 fcitx 框架（fcitx5 / fcitx4），无法写入 Rime 用户配置");
         return result;
     }
     T9Settings normalized;
@@ -347,11 +779,11 @@ SettingsApplyResult SettingsStore::apply(const T9Settings &settings, const QStri
 
     const QString dir = rimeUserDir();
     if (dir.isEmpty()) {
-        result.error = QStringLiteral("无法确定 Rime 用户目录");
+        result.error = tr("无法确定 Rime 用户目录");
         return result;
     }
     if (!QDir().mkpath(dir)) {
-        result.error = QStringLiteral("无法创建 Rime 用户目录：%1").arg(dir);
+        result.error = tr("无法创建 Rime 用户目录：%1").arg(dir);
         return result;
     }
 
@@ -375,17 +807,22 @@ SettingsApplyResult SettingsStore::apply(const T9Settings &settings, const QStri
         {kKeyCombine, yamlBool(normalized.combine)},
         {kKeyHints, normalized.spellingHints ? QStringLiteral("99") : QStringLiteral("0")},
         {kKeyCompletion, yamlBool(normalized.completion)},
+        {kKeyEmoji, yamlBool(normalized.emoji)},
+        {kKeyKaomoji, yamlBool(normalized.kaomoji)},
+        {kKeyDelimiter, delimiterYaml(normalized)},
+        {kKeyAlgebra, renderListYaml(algebraLines(normalized))},
+        {kKeyBindings, renderListYaml(bindingsLines(normalized))},
     };
     QByteArray schemaMerged;
     if (!RimeCustomPatch::merge(schemaExisting, schemaEntries, &schemaMerged, &result.error)) {
-        result.error = QStringLiteral("生成 %1 失败：%2").arg(kSchemaCustomFile, result.error);
+        result.error = tr("生成 %1 失败：%2").arg(kSchemaCustomFile, result.error);
         return result;
     }
 
     const QList<RimePatchEntry> defaultEntries = {{kKeyPageSize, QString::number(normalized.pageSize)}};
     QByteArray defaultMerged;
     if (!RimeCustomPatch::merge(defaultExisting, defaultEntries, &defaultMerged, &result.error)) {
-        result.error = QStringLiteral("生成 %1 失败：%2").arg(kDefaultCustomFile, result.error);
+        result.error = tr("生成 %1 失败：%2").arg(kDefaultCustomFile, result.error);
         return result;
     }
 

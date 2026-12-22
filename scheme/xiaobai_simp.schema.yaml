@@ -42,7 +42,9 @@ engine:
     - punct_segmentor
     - fallback_segmentor
   translators:
+    # 表情候选与颜文字候选（Lua）：由用户补丁的 xiaobai/emoji（默认开）、xiaobai/kaomoji（默认关）控制
     - lua_translator@*xiaobai_emoji
+    - lua_translator@*xiaobai_kaomoji
     # 选词记忆 / 短语组合（Lua）。引擎无 Lua 时该组件自动跳过，不影响其它候选
     - lua_translator@*xiaobai_learning
     - punct_translator

@@ -6,7 +6,7 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| `linux/settings/src/main.cpp` | 入口：`--page`、`--offline`、`--screenshot <PNG>` |
+| `linux/settings/src/main.cpp` | 入口：`--page`、`--lang`、`--offline`、`--screenshot <PNG>` |
 | `linux/settings/src/mainwindow.*` | 主窗口、侧边导航、状态栏、页面切换 |
 | `linux/settings/src/pages.*` | 状态概览、T9 设置、诊断与修复、关于四个页面 |
 | `linux/settings/src/settings_store.*` | 读取/合并/写入受管 Rime patch 与 `bmzs.txt`，恢复默认 |
@@ -14,6 +14,7 @@
 | `linux/settings/src/diagnostics.*` | 离线 21 项 / 在线 23 项只读诊断与 6 个修复动作（在线追加当前输入法、当前 Rime 方案两项运行态检查） |
 | `linux/settings/tests/` | 核心（`tst_settings_core`）与离屏界面（`tst_settings_ui`）测试 |
 | `linux/resources/onboard/xiaobai-t9.onboard`、`xiaobai-t9.svg` | T9 九宫格 Onboard 用户布局唯一资产（由安装器事务安装到用户目录） |
+| `linux/resources/icons/hicolor/scalable/apps/`、`linux/resources/desktop/` | 两套应用图标与桌面入口（`<appid>.installer`、`<appid>.settings`，`<appid>`=`cn.org.huansoft.xiaobai-t9-ime`），经 `cmake --install` 安装到 `share/icons/hicolor/scalable/apps/` 与 `share/applications/` |
 
 ## 页面与功能
 
@@ -104,6 +105,8 @@ env -i HOME=$B/home XDG_CONFIG_HOME=$B/config XDG_DATA_HOME=$B/data \
 
 `--screenshot` 隐式启用离线模式，渲染窗口后保存 1000x780 PNG 并退出（需要 `QT_QPA_PLATFORM=offscreen` 或可用显示服务）。页面可选 `status`、`t9`、`diagnose`、`about`；非法参数返回 2。
 
+`--lang <auto|zh_CN|en_US>`（默认 `auto`）选择界面语言：优先级为显式非 auto 值 > `T9_LANG` > `LC_ALL`/`LC_MESSAGES`/`LANG` > `zh_CN`（规范化接受 zh/en 常见变体）。翻译文件按 `<catalog>_{zh_CN,en_US}.qm` 仅从 `$T9_I18N_DIR`（必须绝对路径）或 `<appDir>/../share/t9linux/i18n`（安装规则 `share/t9linux/i18n`）加载，经 `XdgPaths::resolveSystemPath` 支持 `T9_SYSROOT`，不搜索当前工作目录或源码树；缺失翻译时回退源语言中文。当前已提取的翻译目录覆盖应用显示名与 `status`/`--lang`/截图等命令行帮助与错误文本（`t9-settings` 12 条消息、`t9-installer` 4 条消息，每语言均无 unfinished/obsolete）；完整 GUI 文案的翻译随界面打磨任务补充。`t9-settings --lang en_US --help` / `t9-installer --lang en_US --help`（隔离设置 `T9_I18N_DIR=<build>/translations`）已实测输出英文标题与帮助。
+
 ## 测试
 
 ```bash
@@ -126,6 +129,7 @@ T9_TEST_TMP=$PWD/.tmp/test-settings-ui QT_QPA_PLATFORM=offscreen \
 - 界面测试覆盖：四页渲染、导航切换、可用/离线/未知框架三种场景下按钮启用状态、点击路径（经夹具日志文件断言实际命令）、写保护（离线点击不产生任何文件或命令）、错误提示；T9 复选框在启用/禁用与已选/未选下的自绘指示框、状态徽标、键盘焦点框和 Space 切换（离屏像素差异断言）以及可访问状态文本；截图写入 `$T9_TEST_TMP/tst_settings_ui/screenshots/{status,t9,diagnose,about,offline-status}.png`。
 - 界面测试在未提供 `QT_PLUGIN_PATH`/`QT_QPA_PLATFORM_PLUGIN_PATH` 时，会从已加载的 `libQt6Gui`/`libQt5Gui` 路径推导并设置 Qt 插件目录，因此在 sysroot 包装器下直接运行 `ctest` 也能找到 `offscreen` 平台插件。
 - 已执行结果（t17 复验承接 t16；t18 二次独立复审于干净构建 `.tmp/t18-build` 再次确认；2026-12-22，Deepin 25 宿主工具链，Qt 6.8.0 / DTK 6.7.52，干净统一构建 `.tmp/repair2-build`）：CTest **16/16** 通过（49.43 s，2038 checks，`.tmp/repair2-build.log`），其中 `tst_settings_core` 182 项检查、`tst_settings_ui` 181 项检查全部 PASS；统一构建生成的 `test-tmp/tst_settings_ui/screenshots/t9.png`（`.tmp/repair2-build/`，199974 字节）复现了可见勾选/未勾选与禁用态差异。交付图 `docs/images/settings-t9.png`（1000×780，sha256 `51c45cb1c44ad856fefc44a4b262581487055b33fcb129ced13b6fb5e973a767`）由 gui-settings 在 R4 整改后经 `.tmp/gui-smoke` 重新生成，t14 逐张目检确认已选为蓝底白勾 + `已开启`、未选为空心框 + `已关闭`、离线禁用态可辨（代理目检，非人工验收），t16 复核该图 SHA-256 未变；t18 独立复审复测 CTest 16/16 通过（46.55 s、2038 checks，`.tmp/t18-logs/ctest.log`），`tst_settings_core`/`tst_settings_ui` 继续 PASS，交付图与 8 张截图哈希未变。
+- t2 公共基础回归（2026-12-22，`.tmp/t2-build`）：全量 CTest **18/18** 通过（最终复跑 36.65 s，首跑 65.89 s，2804 checks），`tst_settings_core` 182 checks、`tst_settings_ui` 181 checks 保持 PASS，新增 `tst_i18n` 103 checks PASS；`tst_install_tree`（110 checks）校验安装前缀包含 4 个 `.qm`、2 个应用 SVG 与 2 个 `.desktop`。`t9-settings --lang en_US --help` 与 `--lang zh_CN --help` 在隔离 `T9_I18N_DIR` 下分别输出英文与中文帮助，安装后的默认翻译目录为 `<appDir>/../share/t9linux/i18n`。旧 16/16 与 2038 checks 记录为 t17/t18 历史快照。
 
 ## 已知限制与未验证项
 

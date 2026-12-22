@@ -142,6 +142,12 @@ env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
 - 自检：`.tmp/t18-run/logs/selftest2.out` 窗口 940×760、诊断 17 项、选定 fcitx5、阻塞 0、末尾“自检通过”。
 - 审核边界：t18 未在真实运行 fcitx5 桌面上重载/切换，未实际构建 Qt5/DTK5，未运行 Onboard 实机弹窗或在线真实诊断；未验证项完整保留于 §8。
 
+### 3.6 Onboard T9 布局结构测试与隔离加载（t5）
+
+- 结构测试 `tst_onboard_layout`（620 checks，PASS）：`linux/tests/tst_onboard_layout.cpp` 解析 `linux/resources/onboard/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`，核对 XML 可解析、22 个键与 SVG 几何一一对应且不越界/不重叠、数字顺序 `7 8 9 / 4 5 6 / 1 2 3`、`0` 横跨三列、左列标点顺序 `， 。 ？ ！`、方向键十字布局（`←`/`→` 同排、`↑` 在 `↓` 正上方，并以 `rSub.y < rAdd.y`、`rDiv.x < rMul.x` 断言防反转）、`settings`/`hide` 复用 `key_defs.xml` 模板且不带 `char`/`keysym`/`label` 属性、导航键 keysym 与 label/tooltip 映射；构建与运行记录见 `.tmp/t5-build.log`、`.tmp/t5-test-tmp`，运行输出 `PASS tst_onboard_layout (620 checks)`。
+- 隔离 XDG 加载（Onboard 自身 `LayoutLoaderSVG`）：`.tmp/t5-isolated/verify_loader.py` 在 `env -i` 隔离的 HOME/`XDG_*`（全部位于 `.tmp/t5-isolated/`）下，以只读 `INSTALL_DIR=/run/host/rootfs/usr/share/onboard` 加载 `$XDG_DATA_HOME/onboard/layouts/` 中的布局，输出 `.tmp/t5-isolated/loader.log`：`Onboard-Loader: OK (xiaobai-t9, 22 keys, 22 SVG geometries matched)`。22 键均获得 SVG 几何（Onboard 会忽略无几何的键，数量相等即全部匹配）；`settings`/`hide` 为 `BUTTON_TYPE(7)`、`code=settings/hide`、`image=preferences.svg/close.svg`，`config.get_image_filename` 解析到存在的系统图标；数字 `KP_7..9`/`KP_4..6`/`KP_1..3`/`KP_0`、方向键 `KP_Divide`/`KP_Multiply`/`KP_Subtract`/`KP_Add`、`KP_Decimal`、`KP_Enter` 与标点 `char` 均按预期加载。加载只读取只读根文件系统资源，未创建窗口、未触碰宿主配置；`DISPLAY=:0` 仅用于 `Gdk.init_check` 初始化。
+- 边界：未在真实 X11/Wayland 会话渲染 Onboard 弹窗、未人工点击验证按钮与输入效果；待用户真实桌面验收（§8 保留说明）。
+
 ## 4. 隔离端到端验证（t14 记录；t16 复跑 §4.6；t18 独立复审见 §3.5）
 
 §4.1–§4.5 为 t14 在 `.tmp/repair-e2e` 的实测记录，t16 未重复完整 E2E；R7/R8 未改动安装/卸载/回滚流程（R8 仅调整会话总线地址字符串的空段过滤并补充单测）。t16 在无会话总线夹具中复跑了 `--check` 与 `--install`（§4.6）；t18 独立复审在 `.tmp/t18-run` 重新执行无总线路径的安装/探针/卸载，并在 `.tmp/t18-rollback` 验证失败回滚（汇总见 §3.5），未重复 t14 的 dbus 完整流程。统一调用方式（在项目根执行 `source .tmp/repair-e2e/env.sh` 后，使用 t14 安装前缀二进制）：
@@ -301,7 +307,7 @@ ccb78f5c5d82e3dff69760028e9461299ea180982bda0b775084b640414271d5  docs/images/se
 - **fcitx5 真实运行态重载/切换未实测**：验证环境无运行中的 fcitx5/onboard 进程（t16 复核 `pgrep -x fcitx5` 为空），安装/卸载均报告“已跳过重载”（`reloaded=false`）；`fcitx5-remote -r` 的实际生效延迟、桌面输入框选词与 `fcitx5-remote -s rime` 切换未实测。
 - **fcitx5 状态判定边界**：已在无总线/无进程与假 `fcitx5-remote` 输出分支下验证不误报（t14 R5 实测 skipped reload；t16 复跑同场景见 §4.6；单测 `tst_fcitx_controller` 140 checks）；有可用会话总线且 fcitx5 真实运行时的 `isRunning`/`reload` 行为仍待真实桌面验证，不宣称已实机通过。
 - **旧工具链未验证**：Qt5/DTK5 构建、fcitx4 路径与重载、glibc 2.28 构建/运行均未验证；仅保留代码级兼容设计。R8 已将 `Qt::SkipEmptyParts`（Qt 5.14+）从 API 调用中移除（:122 仅保留说明性兼容注释；t17 去掉注释中的 `Qt::` 前缀后已无该枚举字面量命中）并改用 Qt 5.12 起可用的默认单参数 `split` 后手动跳过空项，但当前环境没有 Qt5/Qt 5.12/DTK5 工具链，未实际用 Qt5 编译或运行；`tst_fcitx_controller` 140 checks 是在 Qt 6.8.0 下通过的；t18 复审未实际用 Qt5 构建，未改变该边界。
-- **Onboard 真实弹窗与持久化未验证**：未在真实图形会话打开 Onboard，未验证 `xiaobai-t9.onboard` 的实际渲染/尺寸/位置与用户 `gsettings` 默认布局持久化；仅验证布局文件安装/移除、发现与命令构造，启动由用户主动点击触发。
+- **Onboard 真实弹窗与持久化未验证**：已增加 `tst_onboard_layout`（620 checks）与 Onboard `LayoutLoaderSVG` 隔离加载（22 键/22 SVG 几何、`settings`/`hide` 按钮模板解析，见 §3.6）；真实图形会话打开 Onboard 后的渲染/尺寸/位置、按钮点击效果与用户 `gsettings` 默认布局持久化仍未经实机验证；布局文件安装/移除、发现与命令构造已由既有测试覆盖，启动仍由用户主动点击触发。
 - **在线诊断真实场景**：离线 21 项与在线 23 项计数及界面渲染已通过单元测试/隔离假命令验证；真实桌面在线运行态（fcitx5 运行时）下的诊断查询与修复动作未实测。
 - **部署编码警告**：真实 `rime_deployer` 报告 `Encode failure × 11 条`（错误日志含 `3D龙`、`3D龙II`、`3D龙Z`、`多边兽Ⅱ`、`谜拟Ｑ`、`卡璞・鸣鸣` 等词条），部署返回 0、探针出词正常；11 条编码失败词条未逐条审计，未擅自修改上游数据。
 - **系统依赖安装未执行**：未运行 `--install-deps`/`pkexec`，未修改宿主包状态；“可选提权依赖安装”仅由命令构造与单元测试覆盖。
@@ -317,4 +323,5 @@ ccb78f5c5d82e3dff69760028e9461299ea180982bda0b775084b640414271d5  docs/images/se
 - 隔离 E2E（t14 历史记录）：`.tmp/repair-e2e/logs/{check,install,check-after-install,uninstall,check-after-uninstall,probe-t9.out,host-before,host-after,host-diff,safety-scan}.{json,txt,out}`、`env.sh`、`snapshot.sh`、`original/`、`after-install-*`。
 - 无总线/未运行路径：t16 `.tmp/repair2-run/logs/{nobus-check,nobus-install}.json`；t14 历史 `.tmp/repair-r5/logs/{check-nobus,install-nobus}.json`。
 - 失败回滚：`.tmp/repair-rollback/logs/{install.json,before-sha.txt}`、`$ROOT/state/t9linux/transactions/20261221-143351-272cabb2/`、`original/`。
+- Onboard T9 布局（t5）：结构测试构建 `.tmp/t5-build.log`、隔离 XDG 加载脚本与输出 `.tmp/t5-isolated/verify_loader.py`、`.tmp/t5-isolated/loader.log`；布局安装副本位于 `.tmp/t5-isolated/data/onboard/layouts/`。
 - 截图：交付副本 `docs/images/*.png`（上表 8 张）；t16/t17 测试生成图 `.tmp/repair2-build/test-tmp/tst_settings_ui/screenshots/{status,t9,diagnose,about,offline-status}.png`（t17 重建后 `t9.png` 仍为 199974 字节）。

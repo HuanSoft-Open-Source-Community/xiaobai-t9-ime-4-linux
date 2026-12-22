@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
-// 控制中心业务层：读取/写入 T9 设置、启用方案、Rime 部署、fcitx 重载与 Onboard 启动。
+// 控制中心业务层：读取/写入 T9 设置、Rime 部署、fcitx 重载、Onboard 启动与运行期修复。
+//
+// 边界（见 docs/tool-mapping.md §5.3）：控制中心只负责日常使用与个性化；
+// 依赖安装、方案/Onboard 文件安装升级、方案启用、事务回滚/卸载属于部署安装器
+// （t9-installer）职责，这里只提供“打开部署安装器”跳转入口。
 #pragma once
 
+#include <QCoreApplication>
 #include <QString>
 #include <QStringList>
 
@@ -35,6 +40,8 @@ struct ApplySettingsResult {
 /// 统一封装控制中心需要的写操作。所有写入仅发生在用户 XDG 目录；
 /// 部署/重载/启动命令通过公共核心库执行，失败时如实返回，不吞错。
 class SettingsService {
+    Q_DECLARE_TR_FUNCTIONS(SettingsService)
+
 public:
     SettingsService(const XdgPaths &paths, const Environment &environment);
 
@@ -51,7 +58,6 @@ public:
     /// 仅移除本项目写入的受管 patch 键与 bmzs.txt，保留用户其他补丁内容。
     ApplySettingsResult resetDefaults(bool deploy = true, bool reload = true);
 
-    OperationResult enableSchema(bool deploy = true, bool reload = true);
     OperationResult deployRime();
     OperationResult reloadFcitx();
     OperationResult startFcitx();
@@ -60,6 +66,9 @@ public:
     /// 通过用户级 gsettings（org.onboard layout）把 xiaobai-t9 设为 Onboard 默认布局；
     /// 不直接修改系统配置，也不向运行中的 Onboard 注入按键或事件。
     OperationResult setOnboardDefaultLayout();
+
+    /// 启动部署安装器（t9-installer）：安装级缺失/损坏统一由安装器处理。
+    OperationResult openInstaller();
 
     /// 执行 Diagnostics 报告中的修复动作。
     OperationResult repair(const QString &action);

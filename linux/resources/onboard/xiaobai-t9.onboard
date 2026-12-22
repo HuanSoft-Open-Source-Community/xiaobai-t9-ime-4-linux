@@ -2,33 +2,52 @@
 <!--
   小白 T9 Onboard 用户布局（Linux 首版）。
   设计依据：上游 t9keyboard 的九宫格/功能键语义，经 Rime xiaobai_simp.schema.yaml 的
-  key_binder（KP_*）实现；不模拟物理小键盘、不拦截系统按键。
+  key_binder（KP_*）实现；不模拟物理小键盘、不拦截系统按键，所有按键均由用户主动点击。
+  布局规则：
+    - 第一行数字为 7 8 9，第二行 4 5 6，第三行 1 2 3，第四行 0 横跨三列（与上游九宫格一致）；
+    - 左列为中文标点 ， 。 ？ ！；右列依次为退格、方向键十字区（← ↑ → / ↓）、确认；
+    - 方向键按上游与 Rime 语义排列：←=上页（KP_Divide）、→=下页（KP_Multiply）、
+      ↑=上选（KP_Subtract）、↓=下选（KP_Add）；
+    - 顶部“设置/隐藏”按钮复用 Onboard 自带 key_defs.xml 模板（id=settings / id=hide，
+      由 Keyboard.py 的 BCPreferences / BCHide 控制器绑定），不新造 action/command 语义。
   安装位置：$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard 与同目录 xiaobai-t9.svg。
   启动方式：onboard -l xiaobai-t9 -s 380x360
 -->
 <keyboard id="xiaobai-t9" format="3.2" section="user" summary="小白 T9 九宫格屏幕键盘（用户布局）">
+  <include file="key_defs.xml"/>
   <box border="0" spacing="0" orientation="vertical">
     <panel filename="xiaobai-t9.svg">
-      <key id="key-1" group="t9" keysym="0xffb1" label="1 PQRS"/>
-      <key id="key-2" group="t9" keysym="0xffb2" label="2 TUV"/>
-      <key id="key-3" group="t9" keysym="0xffb3" label="3 WXYZ"/>
-      <key id="key-backspace" group="t9" keysym="0xffae" label="⌫ 退格"/>
-      <key id="key-4" group="t9" keysym="0xffb4" label="4 GHI"/>
-      <key id="key-5" group="t9" keysym="0xffb5" label="5 JKL"/>
-      <key id="key-6" group="t9" keysym="0xffb6" label="6 MNO"/>
-      <key id="key-comma" group="t9" char="，" label="，"/>
-      <key id="key-7" group="t9" keysym="0xffb7" label="7 ，。？！"/>
-      <key id="key-8" group="t9" keysym="0xffb8" label="8 ABC"/>
-      <key id="key-9" group="t9" keysym="0xffb9" label="9 DEF"/>
-      <key id="key-period" group="t9" char="。" label="。"/>
-      <key id="key-excl" group="t9" char="！" label="！"/>
-      <key id="key-0" group="t9" keysym="0xffb0" label="0 空格"/>
-      <key id="key-quest" group="t9" char="？" label="？"/>
-      <key id="key-enter" group="t9" keysym="0xff8d" label="↵ 确认"/>
-      <key id="key-divide" group="t9" keysym="0xffaf" label="/ 上页"/>
-      <key id="key-multiply" group="t9" keysym="0xffaa" label="* 下页"/>
-      <key id="key-subtract" group="t9" keysym="0xffad" label="- 上选"/>
-      <key id="key-add" group="t9" keysym="0xffab" label="+ 下选"/>
+      <!-- 顶部工具栏：Onboard 内置按钮（settings=打开 Onboard 首选项，hide=隐藏屏幕键盘） -->
+      <key id="settings" group="t9-toolbar" svg_id="key-settings" tooltip="打开 Onboard 选项与设置"/>
+      <key id="hide" group="t9-toolbar" svg_id="key-hide" tooltip="隐藏屏幕键盘"/>
+
+      <!-- 第一行：， 7 8 9 退格 -->
+      <key id="key-comma" group="t9-punct" char="，" label="，" tooltip="中文逗号"/>
+      <key id="key-7" group="t9" keysym="0xffb7" label="7&#10;，。？！"/>
+      <key id="key-8" group="t9" keysym="0xffb8" label="8&#10;ABC"/>
+      <key id="key-9" group="t9" keysym="0xffb9" label="9&#10;DEF"/>
+      <key id="key-backspace" group="t9-fn" keysym="0xffae" label="⌫&#10;退格" tooltip="退格"/>
+
+      <!-- 第二行：。 4 5 6 方向键 ← ↑ → -->
+      <key id="key-period" group="t9-punct" char="。" label="。" tooltip="中文句号"/>
+      <key id="key-4" group="t9" keysym="0xffb4" label="4&#10;GHI"/>
+      <key id="key-5" group="t9" keysym="0xffb5" label="5&#10;JKL"/>
+      <key id="key-6" group="t9" keysym="0xffb6" label="6&#10;MNO"/>
+      <key id="key-divide" group="t9-nav" keysym="0xffaf" label="←" tooltip="上页（KP_Divide）"/>
+      <key id="key-subtract" group="t9-nav" keysym="0xffad" label="↑" tooltip="上选（KP_Subtract）"/>
+      <key id="key-multiply" group="t9-nav" keysym="0xffaa" label="→" tooltip="下页（KP_Multiply）"/>
+
+      <!-- 第三行：？ 1 2 3 ↓ -->
+      <key id="key-quest" group="t9-punct" char="？" label="？" tooltip="中文问号"/>
+      <key id="key-1" group="t9" keysym="0xffb1" label="1&#10;PQRS"/>
+      <key id="key-2" group="t9" keysym="0xffb2" label="2&#10;TUV"/>
+      <key id="key-3" group="t9" keysym="0xffb3" label="3&#10;WXYZ"/>
+      <key id="key-add" group="t9-nav" keysym="0xffab" label="↓" tooltip="下选（KP_Add）"/>
+
+      <!-- 第四行：！ 0 确认 -->
+      <key id="key-excl" group="t9-punct" char="！" label="！" tooltip="中文叹号"/>
+      <key id="key-0" group="t9" keysym="0xffb0" label="0&#10;空格" tooltip="空格"/>
+      <key id="key-enter" group="t9-fn" keysym="0xff8d" label="↵&#10;确认" tooltip="确认"/>
     </panel>
   </box>
 </keyboard>

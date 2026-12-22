@@ -2,12 +2,20 @@
 // 小白 T9 一键部署安装工具 - 命令行选项解析实现
 #include "installer_options.h"
 
+#include "t9linux/app_identity.h"
+#include "t9linux/i18n.h"
 #include "t9linux/version.h"
+
+#include <QCoreApplication>
 
 namespace t9 {
 namespace installer {
 
 namespace {
+
+    struct CliStrings {
+        Q_DECLARE_TR_FUNCTIONS(InstallerCli)
+    };
 
 bool fail(QString *error, const QString &message)
 {
@@ -37,7 +45,7 @@ QString modeOptionName(RunMode mode)
     case RunMode::Gui:
         break;
     }
-    return QStringLiteral("（GUI）");
+    return CliStrings::tr("（GUI）");
 }
 
 } // namespace
@@ -45,7 +53,7 @@ QString modeOptionName(RunMode mode)
 bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString *error)
 {
     if (!options) {
-        return fail(error, QStringLiteral("内部错误：options 为空"));
+        return fail(error, CliStrings::tr("内部错误：options 为空"));
     }
     CliOptions result;
     bool explicitYes = false;
@@ -54,7 +62,7 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
 
     auto setMode = [&](RunMode mode, const QString &option) -> bool {
         if (result.mode != RunMode::Gui) {
-            return fail(error, QStringLiteral("只能指定一个操作模式（冲突选项：%1，已指定：%2）")
+            return fail(error, CliStrings::tr("只能指定一个操作模式（冲突选项：%1，已指定：%2）")
                                    .arg(option, modeOptionName(result.mode)));
         }
         result.mode = mode;
@@ -65,12 +73,12 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
     auto valueFor = [&](int *index, const QString &arg, const QString &name, QString *value) -> int {
         if (arg == name) {
             if (*index + 1 >= arguments.size()) {
-                fail(error, QStringLiteral("选项 %1 缺少参数").arg(name));
+                fail(error, CliStrings::tr("选项 %1 缺少参数").arg(name));
                 return -1;
             }
             *value = arguments.at(++(*index));
             if (value->isEmpty()) {
-                fail(error, QStringLiteral("选项 %1 的参数不能为空").arg(name));
+                fail(error, CliStrings::tr("选项 %1 的参数不能为空").arg(name));
                 return -1;
             }
             return 1;
@@ -78,7 +86,7 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
         if (arg.startsWith(name + QLatin1Char('='))) {
             *value = arg.mid(name.size() + 1);
             if (value->isEmpty()) {
-                fail(error, QStringLiteral("选项 %1 的参数不能为空").arg(name));
+                fail(error, CliStrings::tr("选项 %1 的参数不能为空").arg(name));
                 return -1;
             }
             return 1;
@@ -194,6 +202,19 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
             result.resourcesDir = value;
             continue;
         }
+        rc = valueFor(&i, arg, QStringLiteral("--lang"), &value);
+        if (rc < 0) {
+            return false;
+        }
+        if (rc == 1) {
+            bool ok = false;
+            const QString tag = t9::i18n::canonicalLanguageTag(value, &ok);
+            if (!ok) {
+                return fail(error, CliStrings::tr("--lang 仅支持 auto、zh_CN 或 en_US：%1").arg(value));
+            }
+            result.language = tag;
+            continue;
+        }
         rc = valueFor(&i, arg, QStringLiteral("--screenshot"), &value);
         if (rc < 0) {
             return false;
@@ -204,7 +225,7 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
                     return false;
                 }
             } else if (result.mode != RunMode::SelfTest && result.mode != RunMode::Screenshot) {
-                return fail(error, QStringLiteral("只能指定一个操作模式（冲突选项：--screenshot，已指定：%1）")
+                return fail(error, CliStrings::tr("只能指定一个操作模式（冲突选项：--screenshot，已指定：%1）")
                                        .arg(modeOptionName(result.mode)));
             }
             result.outputPath = value;
@@ -227,14 +248,14 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
             bool ok = false;
             const int page = value.toInt(&ok);
             if (!ok || page < 0 || page > 3) {
-                return fail(error, QStringLiteral("--page 必须是 0 到 3 之间的整数：%1").arg(value));
+                return fail(error, CliStrings::tr("--page 必须是 0 到 3 之间的整数：%1").arg(value));
             }
             result.page = page;
             explicitPage = true;
             continue;
         }
 
-        return fail(error, QStringLiteral("未知选项：%1（使用 --help 查看用法）").arg(arg));
+        return fail(error, CliStrings::tr("未知选项：%1（使用 --help 查看用法）").arg(arg));
     }
 
     // --help / --version 优先于其他校验，便于用户随时查看帮助。
@@ -246,26 +267,26 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
     if (result.framework != QLatin1String("auto") && result.framework != QLatin1String("fcitx5")
         && result.framework != QLatin1String("fcitx4") && result.framework != QLatin1String("5")
         && result.framework != QLatin1String("4")) {
-        return fail(error, QStringLiteral("--framework 仅支持 auto、fcitx5 或 fcitx4：%1").arg(result.framework));
+        return fail(error, CliStrings::tr("--framework 仅支持 auto、fcitx5 或 fcitx4：%1").arg(result.framework));
     }
     if (result.json && result.mode == RunMode::Gui) {
-        return fail(error, QStringLiteral("--json 只能与 --check、--install、--uninstall、--deps-plan 或 --install-deps 一起使用"));
+        return fail(error, CliStrings::tr("--json 只能与 --check、--install、--uninstall、--deps-plan 或 --install-deps 一起使用"));
     }
     if (explicitYes && result.mode != RunMode::Install && result.mode != RunMode::Uninstall
         && result.mode != RunMode::InstallDeps) {
-        return fail(error, QStringLiteral("--yes 只能与 --install、--uninstall 或 --install-deps 一起使用"));
+        return fail(error, CliStrings::tr("--yes 只能与 --install、--uninstall 或 --install-deps 一起使用"));
     }
     if ((result.mode == RunMode::Install || result.mode == RunMode::Uninstall
          || result.mode == RunMode::InstallDeps)
         && !result.yes) {
-        return fail(error, QStringLiteral("非交互模式 %1 必须显式追加 --yes，以确认会写入用户目录")
+        return fail(error, CliStrings::tr("非交互模式 %1 必须显式追加 --yes，以确认会写入用户目录")
                                .arg(modeOptionName(result.mode)));
     }
     if (explicitTransaction && result.mode != RunMode::Uninstall) {
-        return fail(error, QStringLiteral("--transaction 只能与 --uninstall 一起使用"));
+        return fail(error, CliStrings::tr("--transaction 只能与 --uninstall 一起使用"));
     }
     if (explicitPage && result.mode != RunMode::Screenshot) {
-        return fail(error, QStringLiteral("--page 只能与 --screenshot 一起使用"));
+        return fail(error, CliStrings::tr("--page 只能与 --screenshot 一起使用"));
     }
 
     *options = result;
@@ -275,28 +296,29 @@ bool parseCliOptions(const QStringList &arguments, CliOptions *options, QString 
 QString cliUsage(const QString &programName)
 {
     const QString program = programName.isEmpty() ? QStringLiteral("t9-installer") : programName;
-    return QStringLiteral(
-               "小白 T9 一键部署安装工具 %1\n"
+    const QString body = QCoreApplication::translate(
+               "InstallerCli",
                "\n"
                "用法：\n"
-               "  %2                         启动原生 DTK/Qt 图形安装向导（默认）\n"
-               "  %2 --check [--json] [选项]   环境检查（只读，不写任何文件）\n"
-               "  %2 --install --yes [--json] [选项]\n"
+               "  %1                         启动原生 DTK/Qt 图形安装向导（默认）\n"
+               "  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）\n"
+               "  %1 --install --yes [--json] [选项]\n"
                "                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）\n"
-               "  %2 --uninstall [--transaction ID] --yes [--json]\n"
+               "  %1 --uninstall [--transaction ID] --yes [--json]\n"
                "                             卸载并恢复最近一次（或指定）安装事务\n"
-               "  %2 --deps-plan [--json] [选项]\n"
+               "  %1 --deps-plan [--json] [选项]\n"
                "                             只读列出缺失依赖与建议的 pkexec 安装命令\n"
-               "  %2 --install-deps --yes [--json] [选项]\n"
+               "  %1 --install-deps --yes [--json] [选项]\n"
                "                             通过 pkexec 请求管理员授权安装缺失依赖\n"
-               "  %2 --screenshot <文件.png> [--page 0..3] [选项]\n"
+               "  %1 --screenshot <文件.png> [--page 0..3] [选项]\n"
                "                             离屏渲染安装向导页面并保存截图\n"
-               "  %2 --self-test [--screenshot <文件.png>] [选项]\n"
+               "  %1 --self-test [--screenshot <文件.png>] [选项]\n"
                "                             离屏启动并自检（窗口、页面、诊断数据）\n"
-               "  %2 --help | --version\n"
+               "  %1 --help | --version\n"
                "\n"
                "通用选项：\n"
                "  --framework <auto|fcitx5|fcitx4>  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）\n"
+               "  --lang <auto|zh_CN|en_US>         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）\n"
                "  --scheme-dir <目录>               指定 Rime 方案源目录（含 manifest.json）\n"
                "  --resources-dir <目录>            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）\n"
                "  --no-enable-schema                不合并 default.custom.yaml 启用方案\n"
@@ -307,7 +329,7 @@ QString cliUsage(const QString &programName)
                "  --force                           覆盖安装（冲突文件先备份）\n"
                "  --json                            以 JSON 输出结果（非交互模式）\n"
                "  --yes                             确认写入用户目录（非交互写入模式必填）\n"
-               "  --page <0..3>                     截图页面：0 环境检查、1 安装选项、2 卸载/回滚、3 诊断\n"
+               "  --page <0..3>                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志\n"
                "  --transaction <ID>                指定要回滚的安装事务 ID\n"
                "\n"
                "说明：\n"
@@ -315,12 +337,15 @@ QString cliUsage(const QString &programName)
                "  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。\n"
                "  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。\n"
                "  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。")
-        .arg(T9_LINUX_VERSION, program);
+        .arg(program);
+    return QStringLiteral("%1 %2\n%3")
+        .arg(t9::app_identity::installerDisplayName(), QStringLiteral(T9_LINUX_VERSION), body);
 }
 
 QString cliVersion()
 {
-    return QStringLiteral("t9-installer %1（%2）").arg(QStringLiteral(T9_LINUX_VERSION), t9::buildSummary());
+    return QCoreApplication::translate("InstallerCli", "t9-installer %1（%2）")
+        .arg(QStringLiteral(T9_LINUX_VERSION), t9::buildSummary());
 }
 
 } // namespace installer

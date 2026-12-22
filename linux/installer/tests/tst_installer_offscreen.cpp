@@ -34,6 +34,10 @@ RunResult runInstaller(const InstallerFixture &fixture, const QStringList &argum
     QProcessEnvironment env = fixture.env;
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
     env.insert(QStringLiteral("XDG_RUNTIME_DIR"), fixture.root + QStringLiteral("/runtime"));
+    if (qEnvironmentVariableIsSet("T9_TEST_TRANSLATIONS_DIR")) {
+        // 构建目录中的 .qm：与安装后的 share/t9linux/i18n 等价的显式翻译目录。
+        env.insert(QStringLiteral("T9_I18N_DIR"), qEnvironmentVariable("T9_TEST_TRANSLATIONS_DIR"));
+    }
     process.setProcessEnvironment(env);
     const QString installer = qEnvironmentVariable("T9_INSTALLER_BIN");
     const QString runner = qEnvironmentVariable("T9_INSTALLER_RUNNER");
@@ -154,6 +158,47 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("小白 T9 安装器 · 环境检查"));
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("结论：环境满足安装条件"));
     }
+
+#ifdef T9_TEST_TRANSLATIONS_EXPECTED
+    // --lang en_US：帮助、环境检查、自检与参数错误均使用英文翻译
+    {
+        const RunResult result = runInstaller(f, {QStringLiteral("--help"), QStringLiteral("--lang"),
+                                                  QStringLiteral("en_US")});
+        T9_CHECK(ctx, result.started && result.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Usage:"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput,
+                          QStringLiteral("/usr/share/rime-data is never modified"));
+        T9_CHECK(ctx, !result.standardOutput.contains(QStringLiteral("用法：")));
+    }
+    {
+        const RunResult result = runInstaller(f, QStringList{QStringLiteral("--check"), QStringLiteral("--lang"),
+                                                             QStringLiteral("en_US")} + common);
+        T9_CHECK(ctx, result.started && result.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Xiaobai T9 Installer · Environment Check"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Selected framework: Fcitx 5"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput,
+                          QStringLiteral("Conclusion: environment meets installation requirements"));
+    }
+    {
+        const QString shot = f.root + QStringLiteral("/screenshots/selftest-en.png");
+        const RunResult result = runInstaller(f, QStringList{QStringLiteral("--self-test"), QStringLiteral("--screenshot"),
+                                                             shot, QStringLiteral("--lang"), QStringLiteral("en_US")}
+                                                     + common);
+        T9_CHECK(ctx, result.started && result.exitCode == 0);
+        if (result.exitCode != 0) {
+            reportFailure("self-test-en", result);
+        }
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Self-test passed"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("Status bar: Environment check complete:"));
+        T9_CHECK(ctx, isPngFile(shot));
+    }
+    {
+        const RunResult result = runInstaller(f, {QStringLiteral("--bogus"), QStringLiteral("--lang"),
+                                                  QStringLiteral("en_US")});
+        T9_CHECK(ctx, result.started && result.exitCode == 2);
+        T9_CHECK_CONTAINS(ctx, result.standardError, QStringLiteral("Unknown option"));
+    }
+#endif
 
     // --install 未带 --yes：参数错误退出 2
     {

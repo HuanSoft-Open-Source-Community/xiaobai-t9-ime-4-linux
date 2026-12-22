@@ -27,6 +27,9 @@ option(T9_BUILD_TESTS "构建 libt9linux 单元/集成测试" ON)
 option(T9_INSTALL "安装 libt9linux 库、公共头文件与 CMake 包配置" ON)
 option(T9_BUILD_SETTINGS "构建控制中心 GUI（t9-settings）" ON)
 option(T9_BUILD_INSTALLER "构建一键部署安装工具 GUI（t9-installer）" ON)
+option(T9_BUILD_TRANSLATIONS "用 lrelease 编译 Qt 翻译（.ts → .qm）" ON)
+set(T9_LRELEASE_EXECUTABLE "" CACHE FILEPATH "可选：lrelease 可执行文件（留空则从 PATH 查找）")
+set(T9_LUPDATE_EXECUTABLE "" CACHE FILEPATH "可选：lupdate 可执行文件（用于 t9-update-translations 目标，留空则从 PATH 查找）")
 
 set(_t9_need_widgets OFF)
 if(T9_BUILD_SETTINGS OR T9_BUILD_INSTALLER)
@@ -177,11 +180,13 @@ include(GNUInstallDirs)
 # libt9linux
 # ---------------------------------------------------------------------------
 set(T9_LIB_SOURCES
+    src/app_identity.cpp
     src/dependency_installer.cpp
     src/environment.cpp
     src/executables.cpp
     src/fcitx_controller.cpp
     src/framework.cpp
+    src/i18n.cpp
     src/install_service.cpp
     src/onboard_adapter.cpp
     src/profile_merge.cpp
@@ -214,6 +219,90 @@ set_target_properties(t9linux PROPERTIES
     AUTOUIC OFF
     AUTORCC OFF
 )
+
+# ---------------------------------------------------------------------------
+# Qt 翻译（.ts → .qm）
+#   翻译源：translations/<catalog>_<languageTag>.ts
+#   产物：  <build>/translations/<catalog>_<languageTag>.qm
+#   运行时由 t9::i18n::installTranslator 从 <appDir>/../share/t9linux/i18n 加载。
+#   lupdate 仅在显式执行 `t9-update-translations` 目标时使用，不参与默认构建。
+# ---------------------------------------------------------------------------
+set(T9_TRANSLATION_CATALOGS t9-installer t9-settings)
+set(T9_TRANSLATION_LANGUAGES zh_CN en_US)
+set(T9_TRANSLATION_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/translations")
+set(T9_TRANSLATION_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/translations")
+set(T9_TRANSLATION_QM_FILES "")
+
+set(T9_INSTALLER_TRANSLATION_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app_identity.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/installer/src/installer_options.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/installer/src/installer_core.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/installer/src/installer_window.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/installer/src/main.cpp"
+)
+set(T9_SETTINGS_TRANSLATION_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app_identity.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/main.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/mainwindow.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/pages.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_store.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/settings_service.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnostics.cpp"
+)
+
+if(T9_BUILD_TRANSLATIONS)
+    if(NOT T9_LRELEASE_EXECUTABLE)
+        find_program(T9_LRELEASE_EXECUTABLE NAMES lrelease lrelease-qt6 lrelease-qt5 lrelease-qt)
+    endif()
+    if(NOT T9_LRELEASE_EXECUTABLE)
+        message(FATAL_ERROR
+            "T9_BUILD_TRANSLATIONS=ON 但未找到 lrelease。请安装 Qt 工具（qttools5-dev-tools/qt6-l10n-tools），"
+            "或通过 -DT9_LRELEASE_EXECUTABLE=<路径> 指定；沙箱中可用 .tmp/toolchain/bin/t9-lrelease。")
+    endif()
+    file(MAKE_DIRECTORY "${T9_TRANSLATION_OUTPUT_DIR}")
+    foreach(_t9_catalog IN LISTS T9_TRANSLATION_CATALOGS)
+        foreach(_t9_language IN LISTS T9_TRANSLATION_LANGUAGES)
+            set(_t9_ts "${T9_TRANSLATION_SOURCE_DIR}/${_t9_catalog}_${_t9_language}.ts")
+            set(_t9_qm "${T9_TRANSLATION_OUTPUT_DIR}/${_t9_catalog}_${_t9_language}.qm")
+            if(NOT EXISTS "${_t9_ts}")
+                message(FATAL_ERROR "缺少翻译源文件：${_t9_ts}")
+            endif()
+            add_custom_command(
+                OUTPUT "${_t9_qm}"
+                COMMAND "${T9_LRELEASE_EXECUTABLE}" -silent "${_t9_ts}" -qm "${_t9_qm}"
+                DEPENDS "${_t9_ts}"
+                COMMENT "lrelease ${_t9_catalog}_${_t9_language}.ts"
+                VERBATIM
+            )
+            list(APPEND T9_TRANSLATION_QM_FILES "${_t9_qm}")
+        endforeach()
+    endforeach()
+    add_custom_target(t9-translations ALL DEPENDS ${T9_TRANSLATION_QM_FILES})
+    message(STATUS "t9linux: 翻译使用 ${T9_LRELEASE_EXECUTABLE}（${T9_TRANSLATION_CATALOGS} × ${T9_TRANSLATION_LANGUAGES}）")
+endif()
+
+if(NOT T9_LUPDATE_EXECUTABLE)
+    find_program(T9_LUPDATE_EXECUTABLE NAMES lupdate lupdate-qt6 lupdate-qt5 lupdate-qt)
+endif()
+if(T9_LUPDATE_EXECUTABLE)
+    function(t9_add_update_translations_target catalog sources)
+        set(_t9_ts_files "")
+        foreach(_t9_language IN LISTS T9_TRANSLATION_LANGUAGES)
+            list(APPEND _t9_ts_files "${T9_TRANSLATION_SOURCE_DIR}/${catalog}_${_t9_language}.ts")
+        endforeach()
+        add_custom_target(t9-update-translations-${catalog}
+            COMMAND "${T9_LUPDATE_EXECUTABLE}" -no-obsolete -locations none ${sources} -ts ${_t9_ts_files}
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            COMMENT "lupdate 提取 ${catalog} 翻译源"
+            VERBATIM
+        )
+    endfunction()
+    t9_add_update_translations_target(t9-installer "${T9_INSTALLER_TRANSLATION_SOURCES}")
+    t9_add_update_translations_target(t9-settings "${T9_SETTINGS_TRANSLATION_SOURCES}")
+    add_custom_target(t9-update-translations
+        DEPENDS t9-update-translations-t9-installer t9-update-translations-t9-settings
+    )
+endif()
 
 # ---------------------------------------------------------------------------
 # 安装与 CMake 包配置
@@ -260,6 +349,21 @@ if(T9_INSTALL)
     install(DIRECTORY resources/onboard/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/t9linux/onboard"
     )
+    if(T9_BUILD_TRANSLATIONS)
+        install(FILES ${T9_TRANSLATION_QM_FILES}
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/t9linux/i18n"
+        )
+    else()
+        message(WARNING "T9_BUILD_TRANSLATIONS=OFF：安装树将不包含 share/t9linux/i18n 翻译文件")
+    endif()
+    # 标准 XDG 资源位置：share/icons/hicolor/scalable/apps/*.svg 与 share/applications/*.desktop；
+    # /opt/apps 打包布局由打包脚本按应用身份（cn.org.huansoft.xiaobai-t9-ime）组织。
+    install(DIRECTORY resources/icons/hicolor
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons"
+    )
+    install(DIRECTORY resources/desktop/
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+    )
 endif()
 
 # ---------------------------------------------------------------------------
@@ -294,9 +398,17 @@ if(T9_BUILD_TESTS)
     t9_add_test(tst_environment tests/tst_environment.cpp tests/test_support.cpp)
     t9_add_test(tst_fcitx_controller tests/tst_fcitx_controller.cpp tests/test_support.cpp)
     t9_add_test(tst_onboard_adapter tests/tst_onboard_adapter.cpp tests/test_support.cpp)
+    t9_add_test(tst_onboard_layout tests/tst_onboard_layout.cpp tests/test_support.cpp)
+    target_compile_definitions(tst_onboard_layout PRIVATE T9_ONBOARD_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/onboard")
     t9_add_test(tst_rime_deployer tests/tst_rime_deployer.cpp tests/test_support.cpp)
     t9_add_test(tst_dependency_installer tests/tst_dependency_installer.cpp tests/test_support.cpp)
     t9_add_test(tst_install_service tests/tst_install_service.cpp tests/test_support.cpp)
+    t9_add_test(tst_i18n tests/tst_i18n.cpp tests/test_support.cpp)
+    if(T9_BUILD_TRANSLATIONS)
+        target_compile_definitions(tst_i18n PRIVATE
+            T9_TEST_TRANSLATIONS_DIR="${T9_TRANSLATION_OUTPUT_DIR}")
+        add_dependencies(tst_i18n t9-translations)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -316,4 +428,9 @@ if(T9_BUILD_INSTALLER)
     else()
         message(STATUS "installer/CMakeLists.txt 尚未就绪，暂时跳过一键部署安装工具（落地后自动纳入）")
     endif()
+endif()
+
+# 安装树测试在启用翻译构建时核验 share/t9linux/i18n 中的 .qm 文件。
+if(T9_BUILD_TESTS AND T9_BUILD_TRANSLATIONS AND TARGET tst_install_tree)
+    target_compile_definitions(tst_install_tree PRIVATE T9_TEST_TRANSLATIONS_EXPECTED)
 endif()

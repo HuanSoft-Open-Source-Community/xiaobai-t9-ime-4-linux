@@ -1,24 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="380" height="360" viewBox="0 0 380 360">
-  <!-- 小白 T9 屏幕键盘按键几何；键名与 xiaobai-t9.onboard 中 <key id="..."> 一一对应。 -->
-  <rect id="key-1" x="8.00" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-2" x="100.50" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-3" x="193.00" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-backspace" x="285.50" y="8.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-4" x="8.00" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-5" x="100.50" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-6" x="193.00" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-comma" x="285.50" y="78.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-7" x="8.00" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-8" x="100.50" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-9" x="193.00" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-period" x="285.50" y="148.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-excl" x="8.00" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-0" x="100.50" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e8eef7" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-quest" x="193.00" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-enter" x="285.50" y="218.00" width="86.50" height="64.00" rx="9" ry="9" fill="#dcecff" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-divide" x="8.00" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-multiply" x="100.50" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-subtract" x="193.00" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
-  <rect id="key-add" x="285.50" y="288.00" width="86.50" height="64.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <!-- 小白 T9 屏幕键盘按键几何；键名与 xiaobai-t9.onboard 中 <key id="..."> 或 svg_id 一一对应。
+       Onboard 仅从 SVG 读取按键几何（rect/path），按键底色与文字由 Onboard 主题绘制。 -->
+  <!-- 顶部工具栏：设置（打开 Onboard 选项）与隐藏（关闭屏幕键盘） -->
+  <rect id="key-settings" x="8.00" y="8.00" width="179.00" height="36.00" rx="9" ry="9" fill="#e6eef9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-hide" x="192.00" y="8.00" width="180.00" height="36.00" rx="9" ry="9" fill="#f7e6e6" stroke="#97a3b5" stroke-width="1.2"/>
+
+  <!-- 第一行：， 7 8 9 退格（9 宫格第一行为 7 8 9） -->
+  <rect id="key-comma" x="8.00" y="49.00" width="50.00" height="72.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-7" x="64.00" y="49.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-8" x="139.00" y="49.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-9" x="214.00" y="49.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-backspace" x="289.00" y="49.00" width="83.00" height="72.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+
+  <!-- 第二行：。 4 5 6 方向键 ← ↑ → -->
+  <rect id="key-period" x="8.00" y="126.00" width="50.00" height="72.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-4" x="64.00" y="126.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-5" x="139.00" y="126.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-6" x="214.00" y="126.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-divide" x="289.00" y="126.00" width="25.00" height="72.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-subtract" x="318.00" y="126.00" width="25.00" height="72.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-multiply" x="347.00" y="126.00" width="25.00" height="72.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+
+  <!-- 第三行：？ 1 2 3 ↓（↓ 位于 ↑ 正下方） -->
+  <rect id="key-quest" x="8.00" y="203.00" width="50.00" height="72.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-1" x="64.00" y="203.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-2" x="139.00" y="203.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-3" x="214.00" y="203.00" width="70.00" height="72.00" rx="9" ry="9" fill="#f2f5f9" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-add" x="318.00" y="203.00" width="25.00" height="72.00" rx="9" ry="9" fill="#e9edf2" stroke="#97a3b5" stroke-width="1.2"/>
+
+  <!-- 第四行：！ 0（横跨三列） 确认 -->
+  <rect id="key-excl" x="8.00" y="280.00" width="50.00" height="72.00" rx="9" ry="9" fill="#eef3fb" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-0" x="64.00" y="280.00" width="220.00" height="72.00" rx="9" ry="9" fill="#e8eef7" stroke="#97a3b5" stroke-width="1.2"/>
+  <rect id="key-enter" x="289.00" y="280.00" width="83.00" height="72.00" rx="9" ry="9" fill="#dcecff" stroke="#97a3b5" stroke-width="1.2"/>
 </svg>

@@ -35,11 +35,13 @@ struct CliOptions {
     bool version = false;
     /// auto、fcitx5 或 fcitx4（同时接受 5/4 简写）。
     QString framework = QStringLiteral("auto");
+    /// 界面语言：auto（默认：T9_LANG > 系统 locale > zh_CN）、zh_CN 或 en_US。
+    QString language = QStringLiteral("auto");
     QString schemeDir;
     QString resourcesDir;
     /// --screenshot 的输出文件路径。
     QString outputPath;
-    /// --screenshot 的页面索引（0 环境检查，1 安装选项，2 卸载/回滚，3 诊断）。
+    /// --screenshot 的页面索引（0 环境检查，1 安装，2 卸载与回滚，3 诊断日志）。
     int page = 0;
     /// --uninstall 指定事务 ID；为空时恢复最近一次安装事务。
     QString transactionId;

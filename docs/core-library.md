@@ -18,7 +18,9 @@ linux/
 ├── cmake/t9linuxConfig.cmake.in
 ├── include/t9linux/            # 公共头文件（对外唯一入口 t9linux/t9linux.h）
 ├── src/                        # 实现
-├── tests/                      # 基于 QProcess 隔离的单元/服务级测试（11 个可执行）
+├── translations/               # Qt 翻译源（t9-installer、t9-settings × zh_CN、en_US）
+├── resources/                  # Onboard 布局、应用 SVG 图标与桌面入口
+├── tests/                      # 基于 QProcess 隔离的单元/服务级测试（13 个可执行）
 ├── scripts/build.sh            # 配置 → 构建 → 测试 → 可选安装
 └── build*/                     # 构建产物（被 .gitignore 忽略）
 ```
@@ -29,6 +31,8 @@ linux/
 | --- | --- | --- |
 | 总入口 | `t9linux/t9linux.h` | 包含全部公共头文件 |
 | 版本 | `t9linux/version.h` | `T9_LINUX_VERSION`、编译期 `T9_QT_MAJOR` / `T9_DTK_MAJOR` |
+| 应用身份 | `t9linux/app_identity.h` | 应用 AppID（`cn.org.huansoft.xiaobai-t9-ime`，与 Debian 包名及 `/opt/apps` 布局对齐）、安装器/控制中心桌面入口与图标名（`<appid>.installer`、`<appid>.settings`）、可执行文件名，以及随已安装翻译切换的界面显示名 |
+| 国际化 | `t9linux/i18n.h` | 语言标签规范化与选择（`--lang` 显式值 > `T9_LANG` > `LC_ALL`/`LC_MESSAGES`/`LANG` > `zh_CN`）；翻译目录解析（`T9_I18N_DIR` 仅接受绝对路径，或 `<appDir>/../share/t9linux/i18n`，经 `XdgPaths::resolveSystemPath` 映射，不搜索 cwd/源码树）；`installTranslator` 替换加载 `<catalog>_<tag>.qm`；`runtimeApplicationDirectory()` 兼容 ELF 加载器启动场景 |
 | 路径 | `t9linux/xdg_paths.h` | 解析 `HOME`、XDG 目录（支持 `T9_SYSROOT` 将系统路径映射到 sysroot 供测试）；`rimeUserDir(framework)`（fcitx5=`$XDG_DATA_HOME/fcitx5/rime`，fcitx4=`$XDG_CONFIG_HOME/fcitx/rime`）、`fcitxProfilePath(framework)`、`onboardConfigDir()`、`transactionsDir()`、`rimeSharedDataDirs()`、`onboardLayoutDirs()` |
 | 框架 | `t9linux/framework.h` | `FcitxFramework` 枚举、ID 与显示名（“Fcitx 5”/“Fcitx 4”） |
 | 环境探测 | `t9linux/environment.h` | `EnvironmentProbe::detect` 探测 OS/架构/glibc、Qt/DTK、librime 及插件（lua、octagram）、`rime_deployer`、fcitx4/fcitx5 安装与运行状态、Rime 插件可用性、onboard、pkexec 与包管理器；`Environment::issues()` 输出中文缺失提示 |
@@ -44,7 +48,7 @@ linux/
 
 ## 4. 构建与测试
 
-前置（当前已验证环境）：CMake ≥ 3.16、C++17 编译器、Qt6 Core/DBus、DTK6 Core（`dtk6core`）。Qt5/DTK5 对应包未安装、未验证。
+前置（当前已验证环境）：CMake ≥ 3.16、C++17 编译器、Qt6 Core/DBus、DTK6 Core（`dtk6core`），以及用于编译翻译的 `lrelease`（Qt 工具包或 `-DT9_LRELEASE_EXECUTABLE=<路径>`；沙箱可用 `.tmp/toolchain/bin/t9-lrelease`）。`lupdate` 仅在显式执行 `t9-update-translations` 目标时使用（`-DT9_LUPDATE_EXECUTABLE=<路径>` 可覆盖），不参与默认构建。Qt5/DTK5 对应包未安装、未验证。
 
 ```bash
 # 默认：自动检测 Qtv（优先 Qt6/DTK6）→ 构建 → 运行全部测试
@@ -62,9 +66,10 @@ linux/scripts/build.sh --install "$HOME/.local"
 - 构建目录只允许位于 `linux/build*` 或项目根 `.tmp/` 下（脚本内置安全校验）。
 - 在受限沙箱中调用宿主 rootfs 工具链时，可通过环境变量指定包装器：`T9_CMAKE`（cmake）、`T9_CTEST`（ctest）、`T9_CMAKE_ARGS_FILE`（逐行 CMake 参数文件，含编译器与 `T9_TEST_RUNNER` 运行前缀）。
 - 测试只写入构建目录下的 `test-tmp/`（`T9_TEST_TMP`），每个测试用独立子目录并自行清理；系统路径一律通过 `T9_SYSROOT` 映射到测试夹具，不触碰宿主 `/usr/share` 与真实用户配置。
-- 安装规则安装静态库 `libt9linux.a`、公共头文件 `t9linux/*.h` 与 CMake 包配置（`t9linuxConfig.cmake`、`t9linuxTargets.cmake`，导出目标 `t9linux::t9linux`）；顶层工程同时安装 `t9-installer`、`t9-settings` 到 `<prefix>/bin` 与方案/Onboard 资源到 `${CMAKE_INSTALL_DATADIR}/t9linux/{scheme,onboard}`（默认 `share/t9linux/`）。
+- 安装规则安装静态库 `libt9linux.a`、公共头文件 `t9linux/*.h` 与 CMake 包配置（`t9linuxConfig.cmake`、`t9linuxTargets.cmake`，导出目标 `t9linux::t9linux`）；顶层工程同时安装 `t9-installer`、`t9-settings` 到 `<prefix>/bin`，方案/Onboard 资源到 `${CMAKE_INSTALL_DATADIR}/t9linux/{scheme,onboard}`，编译后的 4 个翻译文件到 `${CMAKE_INSTALL_DATADIR}/t9linux/i18n/`（`T9_BUILD_TRANSLATIONS=ON` 时），以及两套应用图标 `${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/<appid>.{installer,settings}.svg` 与桌面入口 `${CMAKE_INSTALL_DATADIR}/applications/<appid>.{installer,settings}.desktop`（以 `share/` 为前缀示例；`/opt/apps` 打包布局由集成任务落地）。
+- 翻译构建：`T9_BUILD_TRANSLATIONS` 默认 ON，要求可用的 `lrelease`（缺失时配置报错并给出安装/覆盖提示；置 OFF 时跳过 `.qm` 生成与安装并给出警告）。`lrelease -silent <ts> -qm <qm>` 将 `translations/<catalog>_{zh_CN,en_US}.ts` 编译到 `<build>/translations/`；`t9-update-translations` 仅显式调用 `lupdate -no-obsolete -locations none` 从 CMake 固定的源码列表提取，不自动改写 `.ts`。
 
-### 4.1 测试清单（当前环境：11/11 通过）
+### 4.1 测试清单（当前环境：13/13 通过）
 
 | 测试 | 覆盖内容 |
 | --- | --- |
@@ -79,6 +84,7 @@ linux/scripts/build.sh --install "$HOME/.local"
 | `tst_rime_deployer` | `rime_deployer` 解析与共享目录探测、`--build` 命令构造与参数校验、受保护路径拒绝、注入执行器成功/失败/超时/告警 |
 | `tst_dependency_installer` | 包名校验（含换行注入拒绝）、缺失包建议、`pkexec`+`apt-get`/`dnf`/`yum` 命令构造与回退 |
 | `tst_install_service` | 隔离 XDG 下的 preflight 计划、首次安装（复制方案/合并 custom patch/profile/部署/重载）、无 force 拒绝、force 更新、卸载恢复与重新部署、fcitx4 路径、失败自动回滚、系统 `default.yaml` 未被改动 |
+| `tst_i18n` | 语言标签规范化/选择优先级（`--lang`、`T9_LANG`、`LC_*`/`LANG`）、翻译目录候选与 `T9_SYSROOT` 映射、拒绝 cwd/源码树/相对路径、Qt 加载器启动下的 `runtimeApplicationDirectory()`、`installTranslator` 实际加载 zh_CN/en_US `.qm` 并验证翻译文本与替换/失败语义、`t9::app_identity` 名称与显示名 |
 
 ## 5. 兼容性与约束
 
@@ -92,8 +98,9 @@ linux/scripts/build.sh --install "$HOME/.local"
 
 已验证（Deepin 25 沙箱 + 宿主 rootfs 工具链）：
 
-- 统一构建 `linux/scripts/build.sh` 配置、编译与全部 16 项 CTest 通过（`libt9linux` 11 项 + 控制中心 2 项 + 安装器 3 项，含安装树隔离测试 `tst_install_tree`，`100% tests passed, 0 tests failed out of 16`）；构建与隔离端到端验证见 `docs/verification.md`。
-- `cmake --install <build> --prefix <临时前缀>` 安装树验证（`tst_install_tree`）：`bin/t9-installer`、`bin/t9-settings`、`share/t9linux/scheme/`（完整复制 `scheme/` 22 个文件：`manifest.json`、`README.md`、`default.custom.yaml` 模板与 19 个方案负载；清单 20 项跳过模板后逐项校验 19 个普通文件）与 `share/t9linux/onboard/{xiaobai-t9.onboard,xiaobai-t9.svg}` 完整落盘；安装后的 `t9-installer --check --json` 自动定位前缀内 `share/t9linux/{scheme,onboard}`（`ready=true`、`scheme.fileCount=19`、`framework.selected=fcitx5`），安装后的 `t9-settings --screenshot` 生成 PNG。所有写入位于 `T9_TEST_TMP` 隔离前缀。
+- 统一构建（`.tmp/t2-build`，2026-12-22）配置、编译与全部 18 项 CTest 通过（`libt9linux` 13 项 + 控制中心 2 项 + 安装器 3 项，`100% tests passed, 0 tests failed out of 18`，共 2804 checks；其中 `tst_i18n` 103 checks、`tst_installer_core` 302 checks、`tst_install_tree` 110 checks）；全量历史回归与隔离端到端验证见 `docs/verification.md`。
+- `cmake --install <build> --prefix <临时前缀>` 安装树验证（`tst_install_tree` 与 t2 手工前缀检查）：`bin/t9-installer`、`bin/t9-settings`、`share/t9linux/scheme/`（完整复制 `scheme/` 22 个文件：`manifest.json`、`README.md`、`default.custom.yaml` 模板与 19 个方案负载；清单 20 项跳过模板后逐项校验 19 个普通文件）、`share/t9linux/onboard/{xiaobai-t9.onboard,xiaobai-t9.svg}`、`share/t9linux/i18n/` 4 个 `.qm`（9214/6609/2837/2034 字节）、`share/icons/hicolor/scalable/apps/` 2 个应用图标 SVG 与 `share/applications/` 2 个桌面入口完整落盘；安装后的 `t9-installer --check --json` 自动定位前缀内 `share/t9linux/{scheme,onboard}`（`ready=true`、`scheme.fileCount=19`、`framework.selected=fcitx5`），安装后的 `t9-settings --screenshot` 生成 PNG。所有写入位于 `T9_TEST_TMP` 或临时前缀。
+- 安装器/控制中心不再从 cwd 或源码树自动搜索资源：仅接受 `--scheme-dir`/`--resources-dir`、`T9_INSTALLER_{SCHEME,RESOURCES}_DIR` 与安装后应用相对路径 `<appDir>/../share/t9linux/{scheme,onboard}`；`<appDir>` 经 `t9::i18n::runtimeApplicationDirectory()` 解析并在 ELF 加载器启动时回退到 `argv[0]`。翻译目录同理仅 `T9_I18N_DIR` 或 `<appDir>/../share/t9linux/i18n`。
 - 静态库安装到临时前缀（`.tmp/` 下）：头文件、`libt9linux.a`、CMake 包配置完整，验证后已清理。
 - 安全扫描：`include/`、`src/`、`scripts/`、`tests/`、`CMakeLists.txt` 中未出现 evdev/uinput/XRecord/XGrabKey/XTest/xdotool/ydotool/wtype/keyd/kanata/interception/xkbmap/xmodmap/`/dev/input`/hwdb 等调用或路径。
 - 隔离 XDG 下的真实 `rime_deployer --build` 部署与探针验证（`KP_6`、`KP_4` keysym 输入得到 `64` 候选）、安装/卸载恢复与失败回滚，见 `docs/verification.md`。
