@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=小白 T9 一键部署安装工具
+Name[zh_CN]=小白 T9 一键部署安装工具
+Name[en_US]=Xiaobai T9 Installer
+GenericName=输入法部署工具
+GenericName[zh_CN]=输入法部署工具
+GenericName[en_US]=Input Method Installer
+Comment=部署小白 T9 的 Rime 方案、Onboard 布局与 fcitx 用户配置
+Comment[zh_CN]=部署小白 T9 的 Rime 方案、Onboard 布局与 fcitx 用户配置
+Comment[en_US]=Deploy the Xiaobai T9 Rime schema, Onboard layout, and fcitx user configuration
+Exec=t9-installer
+Icon=cn.org.huansoft.xiaobai-t9-ime.installer
+Terminal=false
+Categories=Settings;Utility;
+StartupNotify=true
+X-Deepin-AppID=cn.org.huansoft.xiaobai-t9-ime

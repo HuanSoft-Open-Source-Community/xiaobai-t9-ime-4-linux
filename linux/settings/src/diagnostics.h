@@ -2,6 +2,7 @@
 // 控制中心诊断：只读检查运行环境、Rime 数据、方案状态与 Onboard，不写任何文件。
 #pragma once
 
+#include <QCoreApplication>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -24,7 +25,7 @@ struct DiagnosticItem {
     QString title;
     QString detail;
     DiagnosticLevel level = DiagnosticLevel::Info;
-    /// 非空时表示控制中心可直接执行的修复动作（取值见 Diagnostics::repairActions）。
+    /// 非空时表示可直接执行的修复动作（取值见 Diagnostics::repairActions）。
     QString repairAction;
 };
 
@@ -40,9 +41,12 @@ struct DiagnosticReport {
 /// 诊断逻辑与约定动作：
 /// - 探针（detectRunning=false）或缺少桌面会话时，运行态检查降级为 Info，不执行外部命令。
 /// - 只读检查不会调用 fcitx5-remote -r、rime_deployer 或写文件；修复由 SettingsService 执行。
-/// - 动作：enable-schema（启用方案）、deploy-rime（重新部署）、reload-fcitx（重载 fcitx）、
-///   start-fcitx（启动 fcitx）、activate-rime（切到 rime 输入法）、start-onboard（启动屏幕键盘）。
+/// - 动作：open-installer（打开部署安装器，用于安装级缺失/损坏）、deploy-rime（重新部署）、
+///   reload-fcitx（重载 fcitx）、start-fcitx（启动 fcitx）、activate-rime（切到 rime 输入法）、
+///   start-onboard（启动屏幕键盘）。
+/// - 安装器职责（依赖安装、方案/Onboard 安装升级、方案启用、回滚卸载）不在此实现，只提供跳转入口。
 class Diagnostics {
+    Q_DECLARE_TR_FUNCTIONS(Diagnostics)
 public:
     Diagnostics(const XdgPaths &paths, const Environment &environment);
 

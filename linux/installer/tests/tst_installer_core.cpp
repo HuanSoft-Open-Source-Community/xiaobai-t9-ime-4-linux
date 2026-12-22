@@ -276,23 +276,24 @@ void testResourceResolution(Context &ctx)
     T9_CHECK_EQ(ctx, resolved.schemeDir, f.payload);
     T9_CHECK_EQ(ctx, resolved.resourcesDir, f.onboardResources);
 
-    // 自动搜索：把 appDir 设为 <root>/app 并在其父目录放置 scheme/ 与 resources/onboard。
+    // 应用相对路径自动发现：把 appDir 设为 <root>/bin，安装前缀布局为 <root>/share/t9linux。
     writeFile(f.root + "/app/t9-installer", "x");
     QDir().mkpath(f.root + "/share/t9linux");
-    QDir().mkpath(f.root + "/resources");
     // 通过复制构造可自动发现的布局。
     writeFile(f.root + "/share/t9linux/scheme/manifest.json",
               "{\"schema\": \"xiaobai_simp\", \"files\": [\"xiaobai_simp.schema.yaml\"]}");
     writeFile(f.root + "/share/t9linux/scheme/xiaobai_simp.schema.yaml", "schema: {}\n");
-    writeFile(f.root + "/resources/onboard/xiaobai-t9.onboard", "<onboard>\n");
-    writeFile(f.root + "/resources/onboard/xiaobai-t9.svg", "<svg/>\n");
+    writeFile(f.root + "/share/t9linux/onboard/xiaobai-t9.onboard", "<onboard>\n");
+    writeFile(f.root + "/share/t9linux/onboard/xiaobai-t9.svg", "<svg/>\n");
     ResolveOptions autoOptions;
     autoOptions.environment = baseEnv(f.root, f.sysroot);
     autoOptions.appDir = f.root + "/app";
     resolved = resolveResources(autoOptions);
     T9_CHECK(ctx, resolved.schemeDir.endsWith(QStringLiteral("/share/t9linux/scheme")));
-    T9_CHECK(ctx, resolved.resourcesDir.endsWith(QStringLiteral("/resources/onboard")));
+    T9_CHECK(ctx, resolved.resourcesDir.endsWith(QStringLiteral("/share/t9linux/onboard")));
     T9_CHECK(ctx, resolved.schemeCandidates.size() >= 1);
+    T9_CHECK(ctx, resolved.schemeDir.startsWith(QFileInfo(f.root).canonicalFilePath() + QLatin1Char('/')));
+    T9_CHECK(ctx, resolved.resourcesDir.startsWith(QFileInfo(f.root).canonicalFilePath() + QLatin1Char('/')));
 }
 
 void testDiagnosticsReady(Context &ctx)

@@ -16,3 +16,18 @@ compile_commands.json
 *.user
 *.swp
 .DS_Store
+
+# Debian packaging build intermediates (sources under debian/ stay tracked)
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper
+/debian/*.debhelper.log
+/debian/tmp/
+/debian/build/
+/debian/cn.org.huansoft.xiaobai-t9-ime/
+*.deb
+*.ddeb
+*.buildinfo
+*.changes

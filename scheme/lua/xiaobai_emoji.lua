@@ -111,8 +111,11 @@ for code, row in pairs(rows) do
 end
 table.sort(keys, function(a, b) return #a.code < #b.code end)
 
+-- 开关：在 xiaobai_simp.custom.yaml 的 patch 里写 `xiaobai/emoji: false` 可关闭表情候选；
+-- 未设置时默认开启（与首版一致）。
 function M.func(input, seg, env)
   if not input or input:sub(1, 1) ~= "7" then return end
+  if env.engine.schema.config:get_bool("xiaobai/emoji") == false then return end
   local q = input:sub(2)
   if #q < 3 then return end
 

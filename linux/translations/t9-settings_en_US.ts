@@ -1,0 +1,2691 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="en_US">
+<context>
+    <name>AboutPage</name>
+    <message>
+        <source>关于小白 T9</source>
+        <translation>About Xiaobai T9</translation>
+    </message>
+    <message>
+        <source>范围</source>
+        <translation>Scope</translation>
+    </message>
+    <message>
+        <source>约束：所有写入仅发生在用户 XDG 目录；不修改共享系统文件；不拦截或合成系统键盘事件；不打包、编译或分发 Rime 引擎。</source>
+        <translation>Constraints: all writes occur only in user XDG directories; shared system files are not modified; system keyboard events are not intercepted or synthesized; the Rime engine is not packaged, compiled, or distributed.</translation>
+    </message>
+    <message>
+        <source>许可证与项目链接</source>
+        <translation>License and project links</translation>
+    </message>
+    <message>
+        <source>许可证：Linux 新增代码采用 MIT；方案负载源自上游小白 T9，遵循 GNU GPL v3。</source>
+        <translation>License: new Linux code uses MIT; schema payloads derive from upstream Xiaobai T9 and are under GNU GPL v3.</translation>
+    </message>
+    <message>
+        <source>打开项目官网</source>
+        <translation>Open project website</translation>
+    </message>
+    <message>
+        <source>打开上游仓库</source>
+        <translation>Open upstream repository</translation>
+    </message>
+    <message>
+        <source>项目官网</source>
+        <translation>Project website</translation>
+    </message>
+    <message>
+        <source>上游仓库</source>
+        <translation>Upstream repository</translation>
+    </message>
+    <message>
+        <source>用户数据路径</source>
+        <translation>User data paths</translation>
+    </message>
+    <message>
+        <source>用户 Rime 目录</source>
+        <translation>Rime user directory</translation>
+    </message>
+    <message>
+        <source>Onboard 用户布局目录</source>
+        <translation>Onboard user layout directory</translation>
+    </message>
+    <message>
+        <source>应用标识</source>
+        <translation>Application ID</translation>
+    </message>
+    <message>
+        <source>小白 T9 控制中心 %1 · %2</source>
+        <translation>Xiaobai T9 Control Center %1 · %2</translation>
+    </message>
+    <message>
+        <source>（当前未识别框架，按 fcitx5 默认）</source>
+        <translation> (current framework not recognized; defaulting to fcitx5)</translation>
+    </message>
+    <message>
+        <source>在默认浏览器中打开</source>
+        <translation>Open in default browser</translation>
+    </message>
+    <message>
+        <source>离线模式下禁用外部链接</source>
+        <translation>External links are disabled in offline mode</translation>
+    </message>
+    <message>
+        <source>已在浏览器打开%1</source>
+        <translation>Opened %1 in the browser</translation>
+    </message>
+    <message>
+        <source>无法打开%1，请手动访问 %2</source>
+        <translation>Cannot open %1; please visit %2 manually</translation>
+    </message>
+    <message>
+        <source>小白 T9 输入法（for Linux）的控制中心：查看环境与诊断、调整 T9 日常设置、管理 fcitx5 皮肤与屏幕键盘。</source>
+        <translation>Control center for the Xiaobai T9 input method (for Linux): view the environment and diagnostics, adjust T9 daily settings, and manage fcitx5 themes and the on-screen keyboard.</translation>
+    </message>
+    <message>
+        <source>控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于；内置托盘（StatusNotifierItem/DBusMenu）；页面通过注册表挂载。</source>
+        <translation>Control center: status overview, T9 settings, skins, diagnostics and repair, and about; built-in tray (StatusNotifierItem/DBusMenu); pages are mounted via the page registry.</translation>
+    </message>
+    <message>
+        <source>部署安装器（t9-installer）：环境检查、安装升级、启用方案、安装 Onboard 布局与卸载回滚。</source>
+        <translation>Deployment installer (t9-installer): environment check, installation and upgrade, schema activation, Onboard layout installation, and uninstall and rollback.</translation>
+    </message>
+    <message>
+        <source>不迁移：Weasel 本体、t9s2t 语音识别、ceui 候选界面；t9skin 皮肤编辑器由面向 fcitx5 classicui 的皮肤页替代。</source>
+        <translation>Not migrated: Weasel itself, t9s2t speech recognition, and the ceui candidate UI; the t9skin skin editor is replaced by the fcitx5 classicui skin page.</translation>
+    </message>
+</context>
+<context>
+    <name>AppIdentity</name>
+    <message>
+        <source>小白 T9 一键部署安装工具</source>
+        <translation>Xiaobai T9 Installer</translation>
+    </message>
+    <message>
+        <source>小白 T9 控制中心</source>
+        <translation>Xiaobai T9 Control Center</translation>
+    </message>
+</context>
+<context>
+    <name>DiagnosePage</name>
+    <message>
+        <source>[成功] %1</source>
+        <translation>[Success] %1</translation>
+    </message>
+    <message>
+        <source>[成功] %1：%2</source>
+        <translation>[Success] %1: %2</translation>
+    </message>
+    <message>
+        <source>[失败] %1</source>
+        <translation>[Failed] %1</translation>
+    </message>
+    <message>
+        <source>[失败] %1：%2</source>
+        <translation>[Failed] %1: %2</translation>
+    </message>
+    <message>
+        <source>
+提示：%1</source>
+        <translation>
+Hint: %1</translation>
+    </message>
+    <message>
+        <source>诊断与修复</source>
+        <translation>Diagnose &amp; repair</translation>
+    </message>
+    <message>
+        <source>只读检查运行环境、Rime 数据、方案状态与屏幕键盘；执行修复前会请求确认。</source>
+        <translation>Read-only checks of the runtime environment, Rime data, schema status, and on-screen keyboard; confirmation is requested before running a repair.</translation>
+    </message>
+    <message>
+        <source>离线模式：仅执行只读文件检查，修复动作已禁用。</source>
+        <translation>Offline mode: only read-only file checks are performed; repair actions are disabled.</translation>
+    </message>
+    <message>
+        <source>重新检查</source>
+        <translation>Check again</translation>
+    </message>
+    <message>
+        <source>执行所选修复</source>
+        <translation>Run selected repair</translation>
+    </message>
+    <message>
+        <source>分组：—</source>
+        <translation>Group: —</translation>
+    </message>
+    <message>
+        <source>级别：—</source>
+        <translation>Level: —</translation>
+    </message>
+    <message>
+        <source>选择一项查看完整说明。</source>
+        <translation>Select an item to view the full description.</translation>
+    </message>
+    <message>
+        <source>可用修复：无</source>
+        <translation>Available repair: None</translation>
+    </message>
+    <message>
+        <source>正在重新检查…</source>
+        <translation>Rechecking…</translation>
+    </message>
+    <message>
+        <source>已按离线模式重新检查</source>
+        <translation>Rechecked in offline mode</translation>
+    </message>
+    <message>
+        <source>诊断检查已完成</source>
+        <translation>Diagnostics check complete</translation>
+    </message>
+    <message>
+        <source>[%1] %2 · %3</source>
+        <translation>[%1] %2 · %3</translation>
+    </message>
+    <message>
+        <source>共 %1 项检查：错误 %2 · 警告 %3 · 提示 %4 · 正常 %5</source>
+        <translation>%1 check(s): error %2 · warning %3 · hint %4 · normal %5</translation>
+    </message>
+    <message>
+        <source>分组：%1</source>
+        <translation>Group: %1</translation>
+    </message>
+    <message>
+        <source>级别：%1</source>
+        <translation>Level: %1</translation>
+    </message>
+    <message>
+        <source>无详情</source>
+        <translation>No details</translation>
+    </message>
+    <message>
+        <source>可用修复：%1</source>
+        <translation>Available repair: %1</translation>
+    </message>
+    <message>
+        <source>离线模式（--offline / --screenshot）下禁用写入与外部命令</source>
+        <translation>Writes and external commands are disabled in offline mode (--offline / --screenshot)</translation>
+    </message>
+    <message>
+        <source>当前项没有可直接执行的修复动作</source>
+        <translation>No repair action can be run directly for this item</translation>
+    </message>
+    <message>
+        <source>执行所选修复动作（会先请求确认）</source>
+        <translation>Run the selected repair action (confirmation is requested first)</translation>
+    </message>
+    <message>
+        <source>确认执行修复</source>
+        <translation>Confirm repair</translation>
+    </message>
+    <message>
+        <source>将对“%1”执行修复：%2。</source>
+        <translation>A repair will be run for “%1”: %2.</translation>
+    </message>
+    <message>
+        <source>该操作只写入用户 XDG 目录，或通过公开接口调用输入法 / Onboard；不修改系统共享文件，不拦截或合成系统按键。</source>
+        <translation>This operation only writes to user XDG directories or calls the input method / Onboard through public interfaces; it does not modify shared system files or intercept or synthesize system key events.</translation>
+    </message>
+    <message>
+        <source>执行修复</source>
+        <translation>Run repair</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>已取消修复“%1”</source>
+        <translation>Repair “%1” cancelled</translation>
+    </message>
+    <message>
+        <source>正在执行修复：%1…</source>
+        <translation>Running repair: %1…</translation>
+    </message>
+</context>
+<context>
+    <name>Diagnostics</name>
+    <message>
+        <source>Wayland（由 WAYLAND_DISPLAY 推断）</source>
+        <translation>Wayland (inferred from WAYLAND_DISPLAY)</translation>
+    </message>
+    <message>
+        <source>X11（由 DISPLAY 推断）</source>
+        <translation>X11 (inferred from DISPLAY)</translation>
+    </message>
+    <message>
+        <source>未找到 %1</source>
+        <translation>%1 not found</translation>
+    </message>
+    <message>
+        <source>%1 退出码 %2</source>
+        <translation>%1 exited with code %2</translation>
+    </message>
+    <message>
+        <source>%1 -n 没有输出</source>
+        <translation>%1 -n produced no output</translation>
+    </message>
+    <message>
+        <source>无法连接会话 D-Bus：%1</source>
+        <translation>Cannot connect to the session D-Bus: %1</translation>
+    </message>
+    <message>
+        <source>D-Bus 调用失败</source>
+        <translation>D-Bus call failed</translation>
+    </message>
+    <message>
+        <source>D-Bus 返回为空</source>
+        <translation>D-Bus returned no data</translation>
+    </message>
+    <message>
+        <source>当前没有活动方案</source>
+        <translation>No active schema</translation>
+    </message>
+    <message>
+        <source>正常</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>提示</source>
+        <translation>Info</translation>
+    </message>
+    <message>
+        <source>警告</source>
+        <translation>Warning</translation>
+    </message>
+    <message>
+        <source>错误</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <source>打开部署安装器</source>
+        <translation>Open deployment installer</translation>
+    </message>
+    <message>
+        <source>重新部署 Rime</source>
+        <translation>Redeploy Rime</translation>
+    </message>
+    <message>
+        <source>重载 fcitx 配置</source>
+        <translation>Reload fcitx configuration</translation>
+    </message>
+    <message>
+        <source>启动 fcitx</source>
+        <translation>Start fcitx</translation>
+    </message>
+    <message>
+        <source>切换到 rime 输入法</source>
+        <translation>Switch to rime input method</translation>
+    </message>
+    <message>
+        <source>启动屏幕键盘</source>
+        <translation>Start on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>Qt / DTK 运行时</source>
+        <translation>Qt / DTK runtime</translation>
+    </message>
+    <message>
+        <source>Qt %1（运行库 %2）· DTK %3（%4）</source>
+        <translation>Qt %1 (runtime %2) · DTK %3 (%4)</translation>
+    </message>
+    <message>
+        <source>未知</source>
+        <translation>Unknown</translation>
+    </message>
+    <message>
+        <source>桌面会话</source>
+        <translation>Desktop session</translation>
+    </message>
+    <message>
+        <source>未设置 XDG_SESSION_TYPE / DISPLAY / WAYLAND_DISPLAY，无法判断桌面会话类型</source>
+        <translation>XDG_SESSION_TYPE / DISPLAY / WAYLAND_DISPLAY are not set; cannot determine the desktop session type</translation>
+    </message>
+    <message>
+        <source>会话类型：%1（仅用于诊断提示，不自动切换）</source>
+        <translation>Session type: %1 (diagnostic hint only; not switched automatically)</translation>
+    </message>
+    <message>
+        <source>输入法框架</source>
+        <translation>Input method framework</translation>
+    </message>
+    <message>
+        <source>未检测到 fcitx5（或未验证的 fcitx4）。请通过部署安装器安装 fcitx5 + fcitx5-rime 依赖。</source>
+        <translation>fcitx5 (or unverified fcitx4) not detected. Install fcitx5 + fcitx5-rime dependencies via the deployment installer.</translation>
+    </message>
+    <message>
+        <source>检测到 fcitx4。项目仅保留 fcitx4 代码级兼容接口，尚未在 fcitx4 环境验证。</source>
+        <translation>fcitx4 detected. The project keeps only a code-level fcitx4 compatibility interface; it has not been verified in a fcitx4 environment.</translation>
+    </message>
+    <message>
+        <source>fcitx5：%1</source>
+        <translation>fcitx5: %1</translation>
+    </message>
+    <message>
+        <source>未找到可执行文件</source>
+        <translation>Executable not found</translation>
+    </message>
+    <message>
+        <source>输入法服务</source>
+        <translation>Input method service</translation>
+    </message>
+    <message>
+        <source>%1 正在运行</source>
+        <translation>%1 is running</translation>
+    </message>
+    <message>
+        <source>%1 未运行</source>
+        <translation>%1 is not running</translation>
+    </message>
+    <message>
+        <source>离线模式：未执行运行状态探测</source>
+        <translation>Offline mode: runtime state was not probed</translation>
+    </message>
+    <message>
+        <source>Rime 输入法插件</source>
+        <translation>Rime input method addon</translation>
+    </message>
+    <message>
+        <source>可用：%1</source>
+        <translation>Available: %1</translation>
+    </message>
+    <message>
+        <source>%1 的 Rime 插件不可用：%2</source>
+        <translation>Rime addon for %1 is unavailable: %2</translation>
+    </message>
+    <message>
+        <source>未找到配置</source>
+        <translation>Configuration not found</translation>
+    </message>
+    <message>
+        <source>当前输入法</source>
+        <translation>Current input method</translation>
+    </message>
+    <message>
+        <source>无法读取当前输入法：%1</source>
+        <translation>Cannot read current input method: %1</translation>
+    </message>
+    <message>
+        <source>当前输入法：%1（Rime）</source>
+        <translation>Current input method: %1 (Rime)</translation>
+    </message>
+    <message>
+        <source>当前输入法为 %1，尚未切换到 rime</source>
+        <translation>Current input method is %1; not switched to rime yet</translation>
+    </message>
+    <message>
+        <source>输入法服务未运行，跳过当前输入法查询</source>
+        <translation>Input method service is not running; skipping current input method query</translation>
+    </message>
+    <message>
+        <source>Rime 用户目录</source>
+        <translation>Rime user directory</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架，无法定位 Rime 用户目录</source>
+        <translation>No supported input method framework detected; cannot locate the Rime user directory</translation>
+    </message>
+    <message>
+        <source>尚未创建：%1（安装方案或首次部署后生成）</source>
+        <translation>Not created yet: %1 (created after installing a schema or the first deployment)</translation>
+    </message>
+    <message>
+        <source>目录不可写：%1</source>
+        <translation>Directory is not writable: %1</translation>
+    </message>
+    <message>
+        <source>Rime 共享数据</source>
+        <translation>Rime shared data</translation>
+    </message>
+    <message>
+        <source>未找到 Rime 共享数据目录（/usr/share/rime-data）；请通过部署安装器安装 librime-data / fcitx5-rime 数据</source>
+        <translation>Rime shared data directory not found (/usr/share/rime-data); install librime-data / fcitx5-rime data via the deployment installer</translation>
+    </message>
+    <message>
+        <source>共享数据目录缺少 default.yaml：%1</source>
+        <translation>Shared data directory is missing default.yaml: %1</translation>
+    </message>
+    <message>
+        <source>librime 运行库</source>
+        <translation>librime runtime library</translation>
+    </message>
+    <message>
+        <source>%1（%2）</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>未找到 librime.so（fcitx5-rime 依赖）</source>
+        <translation>librime.so not found (fcitx5-rime dependency)</translation>
+    </message>
+    <message>
+        <source>rime_deployer</source>
+        <translation>rime_deployer</translation>
+    </message>
+    <message>
+        <source>未找到 rime_deployer，无法重新部署方案（通常由 librime-bin 提供）</source>
+        <translation>rime_deployer not found; cannot redeploy schemas (usually provided by librime-bin)</translation>
+    </message>
+    <message>
+        <source>Lua 插件</source>
+        <translation>Lua addon</translation>
+    </message>
+    <message>
+        <source>已发现 librime Lua 插件（方案中的选词记忆、emoji、编码显示依赖它）</source>
+        <translation>librime Lua addon found (selection memory, emoji, and code hints in the schema depend on it)</translation>
+    </message>
+    <message>
+        <source>未发现 librime Lua 插件（librime-plugin-lua）；选词记忆、emoji、编码显示等功能不可用</source>
+        <translation>librime Lua addon not found (librime-plugin-lua); selection memory, emoji, code hints, and related features are unavailable</translation>
+    </message>
+    <message>
+        <source>OpenCC 简繁转换</source>
+        <translation>OpenCC traditional/simplified conversion</translation>
+    </message>
+    <message>
+        <source>未找到 %1（librime 简繁转换配置）</source>
+        <translation>%1 not found (librime traditional/simplified conversion configuration)</translation>
+    </message>
+    <message>
+        <source>stroke 笔画数据</source>
+        <translation>stroke data</translation>
+    </message>
+    <message>
+        <source>已发现 stroke.dict.yaml / stroke.schema.yaml：%1</source>
+        <translation>Found stroke.dict.yaml / stroke.schema.yaml: %1</translation>
+    </message>
+    <message>
+        <source>未找到 stroke.dict.yaml / stroke.schema.yaml（rime-data-stroke）；笔画与倒查相关功能不可用</source>
+        <translation>stroke.dict.yaml / stroke.schema.yaml not found (rime-data-stroke); stroke and reverse lookup features are unavailable</translation>
+    </message>
+    <message>
+        <source>尚未创建用户补丁（部署安装器安装方案时会自动创建）</source>
+        <translation>User patch not created yet (created automatically when the deployment installer installs the schema)</translation>
+    </message>
+    <message>
+        <source>无法读取：%1</source>
+        <translation>Cannot read: %1</translation>
+    </message>
+    <message>
+        <source>补丁结构无法解析：%1</source>
+        <translation>Patch structure cannot be parsed: %1</translation>
+    </message>
+    <message>
+        <source>补丁结构可解析：%1</source>
+        <translation>Patch structure is parseable: %1</translation>
+    </message>
+    <message>
+        <source>T9 方案启用状态</source>
+        <translation>T9 schema activation status</translation>
+    </message>
+    <message>
+        <source>尚未启用 xiaobai_simp（缺少 default.custom.yaml）；方案启用由部署安装器负责</source>
+        <translation>xiaobai_simp is not enabled yet (default.custom.yaml missing); schema activation is handled by the deployment installer</translation>
+    </message>
+    <message>
+        <source>无法读取 default.custom.yaml，不能确认 xiaobai_simp 是否启用</source>
+        <translation>Cannot read default.custom.yaml; cannot confirm whether xiaobai_simp is enabled</translation>
+    </message>
+    <message>
+        <source>已在 default.custom.yaml 中启用 %1</source>
+        <translation>%1 is enabled in default.custom.yaml</translation>
+    </message>
+    <message>
+        <source>default.custom.yaml 未启用 %1；方案启用由部署安装器负责</source>
+        <translation>default.custom.yaml does not enable %1; schema activation is handled by the deployment installer</translation>
+    </message>
+    <message>
+        <source>default.custom.yaml 无法解析，无法确认 xiaobai_simp 是否启用</source>
+        <translation>default.custom.yaml cannot be parsed; cannot confirm whether xiaobai_simp is enabled</translation>
+    </message>
+    <message>
+        <source>方案补丁</source>
+        <translation>Schema patch</translation>
+    </message>
+    <message>
+        <source>未创建 xiaobai_simp.custom.yaml（使用方案默认设置）</source>
+        <translation>xiaobai_simp.custom.yaml not created (using schema defaults)</translation>
+    </message>
+    <message>
+        <source>xiaobai_simp.custom.yaml 可解析（%1 项补丁）</source>
+        <translation>xiaobai_simp.custom.yaml is parseable (%1 patch item(s))</translation>
+    </message>
+    <message>
+        <source>xiaobai_simp.custom.yaml 补丁结构无法解析：%1</source>
+        <translation>xiaobai_simp.custom.yaml patch structure cannot be parsed: %1</translation>
+    </message>
+    <message>
+        <source>候选编码展示</source>
+        <translation>Candidate code display</translation>
+    </message>
+    <message>
+        <source>未设置 bmzs.txt：按拼音编码显示（等价于 0）</source>
+        <translation>bmzs.txt not set: show pinyin code (equivalent to 0)</translation>
+    </message>
+    <message>
+        <source>无法读取 bmzs.txt</source>
+        <translation>Cannot read bmzs.txt</translation>
+    </message>
+    <message>
+        <source>bmzs.txt = 1：候选注释显示数字编码</source>
+        <translation>bmzs.txt = 1: candidate comments show numeric codes</translation>
+    </message>
+    <message>
+        <source>bmzs.txt = 0：候选注释显示拼音编码</source>
+        <translation>bmzs.txt = 0: candidate comments show pinyin codes</translation>
+    </message>
+    <message>
+        <source>bmzs.txt 内容应为 1 或 0，当前为“%1”，方案按拼音处理</source>
+        <translation>bmzs.txt content should be 1 or 0, currently &quot;%1&quot;; the schema falls back to pinyin</translation>
+    </message>
+    <message>
+        <source>方案文件</source>
+        <translation>Schema files</translation>
+    </message>
+    <message>
+        <source>方案文件完整（%1 个）：%2</source>
+        <translation>Schema files complete (%1): %2</translation>
+    </message>
+    <message>
+        <source>方案文件不完整，缺少：%1；请通过部署安装器安装方案到 %2</source>
+        <translation>Schema files incomplete; missing: %1; install the schema to %2 via the deployment installer</translation>
+    </message>
+    <message>
+        <source>当前 Rime 方案</source>
+        <translation>Current Rime schema</translation>
+    </message>
+    <message>
+        <source>当前方案：%1</source>
+        <translation>Current schema: %1</translation>
+    </message>
+    <message>
+        <source>当前方案为 %1，不是 %2</source>
+        <translation>Current schema is %1, not %2</translation>
+    </message>
+    <message>
+        <source>无法通过 D-Bus 读取当前方案：%1</source>
+        <translation>Cannot read current schema via D-Bus: %1</translation>
+    </message>
+    <message>
+        <source>fcitx4 的当前方案查询未实现（兼容接口未验证）</source>
+        <translation>Current schema query is not implemented for fcitx4 (compatibility interface unverified)</translation>
+    </message>
+    <message>
+        <source>输入法服务未运行，跳过当前方案查询</source>
+        <translation>Input method service is not running; skipping current schema query</translation>
+    </message>
+    <message>
+        <source>Onboard</source>
+        <translation>Onboard</translation>
+    </message>
+    <message>
+        <source>已安装：%1</source>
+        <translation>Installed: %1</translation>
+    </message>
+    <message>
+        <source>未安装 onboard，屏幕键盘不可用；请通过部署安装器安装依赖</source>
+        <translation>onboard is not installed; the on-screen keyboard is unavailable; install dependencies via the deployment installer</translation>
+    </message>
+    <message>
+        <source>T9 屏幕键盘布局</source>
+        <translation>T9 on-screen keyboard layout</translation>
+    </message>
+    <message>
+        <source>已安装用户布局：%1</source>
+        <translation>User layout installed: %1</translation>
+    </message>
+    <message>
+        <source>用户布局不完整（缺少：%1）；请通过部署安装器安装 xiaobai-t9 布局到 %2</source>
+        <translation>User layout incomplete (missing: %1); install the xiaobai-t9 layout to %2 via the deployment installer</translation>
+    </message>
+    <message>
+        <source>Onboard 布局</source>
+        <translation>Onboard layouts</translation>
+    </message>
+    <message>
+        <source>未发现任何 Onboard 布局（系统 Phone/Compact 与用户 xiaobai-t9 均缺失）</source>
+        <translation>No Onboard layouts found (system Phone/Compact and user xiaobai-t9 are all missing)</translation>
+    </message>
+    <message>
+        <source>可用布局：%1</source>
+        <translation>Available layouts: %1</translation>
+    </message>
+    <message>
+        <source>Onboard 运行状态</source>
+        <translation>Onboard running state</translation>
+    </message>
+    <message>
+        <source>无法检测：%1</source>
+        <translation>Cannot detect: %1</translation>
+    </message>
+    <message>
+        <source>Onboard 正在运行</source>
+        <translation>Onboard is running</translation>
+    </message>
+    <message>
+        <source>Onboard 未运行</source>
+        <translation>Onboard is not running</translation>
+    </message>
+    <message>
+        <source>离线模式：未检测 Onboard 运行状态</source>
+        <translation>Offline mode: Onboard running state was not checked</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsCli</name>
+    <message>
+        <source>渲染窗口到 PNG 文件后退出（隐式启用离线模式；可配合 QT_QPA_PLATFORM=offscreen）。</source>
+        <translation>Render the window to a PNG file and exit (implicitly enables offline mode; works with QT_QPA_PLATFORM=offscreen).</translation>
+    </message>
+    <message>
+        <source>离线模式：跳过运行态探测，并禁用写入与外部命令（诊断仅做只读文件检查）。</source>
+        <translation>Offline mode: skip runtime probing and disable writes and external commands (diagnostics only perform read-only file checks).</translation>
+    </message>
+    <message>
+        <source>界面语言：auto、zh_CN 或 en_US（默认 auto：T9_LANG、系统 locale，回退 zh_CN）。</source>
+        <translation>UI language: auto, zh_CN, or en_US (default auto: T9_LANG, system locale, then zh_CN).</translation>
+    </message>
+    <message>
+        <source>无效的 --lang 值：%1（仅支持 auto、zh_CN、en_US）</source>
+        <translation>Invalid --lang value: %1 (only auto, zh_CN, en_US are supported)</translation>
+    </message>
+    <message>
+        <source>无法切换到页面：%1</source>
+        <translation>Cannot switch to page: %1</translation>
+    </message>
+    <message>
+        <source>--screenshot 需要输出 PNG 路径
+</source>
+        <translation>--screenshot requires an output PNG path
+</translation>
+    </message>
+    <message>
+        <source>无法保存截图：%1</source>
+        <translation>Failed to save screenshot: %1</translation>
+    </message>
+    <message>
+        <source>起始页面：status、t9、skin、diagnose、about（默认 status）。</source>
+        <translation>Starting page: status, t9, skin, diagnose, about (default status).</translation>
+    </message>
+    <message>
+        <source>未知页面：%1（可选：status、t9、skin、diagnose、about）</source>
+        <translation>Unknown page: %1 (choices: status, t9, skin, diagnose, about)</translation>
+    </message>
+    <message>
+        <source>状态概览</source>
+        <translation>Status overview</translation>
+    </message>
+    <message>
+        <source>T9 设置</source>
+        <translation>T9 settings</translation>
+    </message>
+    <message>
+        <source>皮肤</source>
+        <translation>Skin</translation>
+    </message>
+    <message>
+        <source>诊断与修复</source>
+        <translation>Diagnose &amp; repair</translation>
+    </message>
+    <message>
+        <source>关于</source>
+        <translation>About</translation>
+    </message>
+    <message>
+        <source>小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于。所有写入仅发生在用户 XDG 目录。</source>
+        <translation>Xiaobai T9 Control Center: status overview, T9 settings, skin, diagnose and repair, and about. All writes are limited to the user&apos;s XDG directories.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsService</name>
+    <message>
+        <source>路径不是普通文件：%1</source>
+        <translation>Path is not a regular file: %1</translation>
+    </message>
+    <message>
+        <source>无法读取 %1：%2</source>
+        <translation>Cannot read %1: %2</translation>
+    </message>
+    <message>
+        <source>读取 %1 失败：%2</source>
+        <translation>Failed to read %1: %2</translation>
+    </message>
+    <message>
+        <source>命令超时</source>
+        <translation>Command timed out</translation>
+    </message>
+    <message>
+        <source>命令未能启动</source>
+        <translation>Command failed to start</translation>
+    </message>
+    <message>
+        <source>退出码 %1</source>
+        <translation>Exit code %1</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架</source>
+        <translation>No supported input method framework detected</translation>
+    </message>
+    <message>
+        <source>重新部署 Rime</source>
+        <translation>Redeploy Rime</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Rime 用户目录</source>
+        <translation>No supported input method framework detected (fcitx5/fcitx4); cannot determine the Rime user directory</translation>
+    </message>
+    <message>
+        <source>无法确定 Rime 用户目录</source>
+        <translation>Cannot determine the Rime user directory</translation>
+    </message>
+    <message>
+        <source>未找到 Rime 共享数据目录（/usr/share/rime-data），无法部署</source>
+        <translation>Rime shared data directory not found (/usr/share/rime-data); cannot deploy</translation>
+    </message>
+    <message>
+        <source>未找到 rime_deployer 可执行文件，无法部署（通常由 librime-bin 提供）</source>
+        <translation>rime_deployer executable not found; cannot deploy (usually provided by librime-bin)</translation>
+    </message>
+    <message>
+        <source>部署命令：%1
+%2</source>
+        <translation>Deployment command: %1
+%2</translation>
+    </message>
+    <message>
+        <source>（未执行）</source>
+        <translation>(not executed)</translation>
+    </message>
+    <message>
+        <source>rime_deployer 失败</source>
+        <translation>rime_deployer failed</translation>
+    </message>
+    <message>
+        <source>Rime 部署成功</source>
+        <translation>Rime deployed successfully</translation>
+    </message>
+    <message>
+        <source>：%1</source>
+        <translation>: %1</translation>
+    </message>
+    <message>
+        <source>（非致命告警 %1 条）</source>
+        <translation>(%1 non-fatal warning(s))</translation>
+    </message>
+    <message>
+        <source>重载 fcitx</source>
+        <translation>Reload fcitx</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4）</source>
+        <translation>No supported input method framework detected (fcitx5/fcitx4)</translation>
+    </message>
+    <message>
+        <source>%1 未运行，无法重载配置</source>
+        <translation>%1 is not running; cannot reload configuration</translation>
+    </message>
+    <message>
+        <source>%1 未运行，无法重载配置：%2</source>
+        <translation>%1 is not running; cannot reload configuration: %2</translation>
+    </message>
+    <message>
+        <source>重载 %1 失败：%2</source>
+        <translation>Failed to reload %1: %2</translation>
+    </message>
+    <message>
+        <source>已重载 %1 配置</source>
+        <translation>%1 configuration reloaded</translation>
+    </message>
+    <message>
+        <source>启动 fcitx</source>
+        <translation>Start fcitx</translation>
+    </message>
+    <message>
+        <source>启动 %1 失败：%2</source>
+        <translation>Failed to start %1: %2</translation>
+    </message>
+    <message>
+        <source>已启动 %1</source>
+        <translation>%1 started</translation>
+    </message>
+    <message>
+        <source>切换到 rime 输入法</source>
+        <translation>Switch to the Rime input method</translation>
+    </message>
+    <message>
+        <source>切换输入法失败：%1</source>
+        <translation>Failed to switch input method: %1</translation>
+    </message>
+    <message>
+        <source>已请求 %1 切换到 rime 输入法</source>
+        <translation>Requested %1 to switch to the Rime input method</translation>
+    </message>
+    <message>
+        <source>启动屏幕键盘</source>
+        <translation>Start the on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Onboard 用户目录</source>
+        <translation>No supported input method framework detected (fcitx5/fcitx4); cannot determine the Onboard user directory</translation>
+    </message>
+    <message>
+        <source>未安装 onboard，请先通过部署安装器安装依赖</source>
+        <translation>onboard is not installed; install dependencies through the deployment installer first</translation>
+    </message>
+    <message>
+        <source>未安装 xiaobai-t9 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），请先通过部署安装器安装屏幕键盘布局</source>
+        <translation>xiaobai-t9 user layout is not installed (requires xiaobai-t9.onboard and xiaobai-t9.svg); install the on-screen keyboard layout through the deployment installer first</translation>
+    </message>
+    <message>
+        <source>无法启动 onboard</source>
+        <translation>Cannot start onboard</translation>
+    </message>
+    <message>
+        <source>已启动 Onboard（布局 xiaobai-t9，尺寸 380x413）</source>
+        <translation>Onboard started (layout xiaobai-t9, size 380x413)</translation>
+    </message>
+    <message>
+        <source>设为默认 Onboard 布局</source>
+        <translation>Set as default Onboard layout</translation>
+    </message>
+    <message>
+        <source>未安装 %1 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），请先通过部署安装器安装屏幕键盘布局</source>
+        <translation>%1 user layout is not installed (requires xiaobai-t9.onboard and xiaobai-t9.svg); install the on-screen keyboard layout through the deployment installer first</translation>
+    </message>
+    <message>
+        <source>无法构建 gsettings 命令</source>
+        <translation>Cannot build gsettings command</translation>
+    </message>
+    <message>
+        <source>写入 Onboard 默认布局失败：%1</source>
+        <translation>Failed to write default Onboard layout: %1</translation>
+    </message>
+    <message>
+        <source>已请求将用户级 Onboard 默认布局设为 %1（gsettings org.onboard layout；重新启动 Onboard 后生效）</source>
+        <translation>Requested setting the user-level default Onboard layout to %1 (gsettings org.onboard layout; takes effect after restarting Onboard)</translation>
+    </message>
+    <message>
+        <source>打开部署安装器</source>
+        <translation>Open the deployment installer</translation>
+    </message>
+    <message>
+        <source>未找到 t9-installer 部署安装器，请先构建或安装部署安装器</source>
+        <translation>t9-installer deployment installer not found; build or install the deployment installer first</translation>
+    </message>
+    <message>
+        <source>启动部署安装器失败：%1</source>
+        <translation>Failed to start the deployment installer: %1</translation>
+    </message>
+    <message>
+        <source>已启动部署安装器（%1）</source>
+        <translation>Deployment installer started (%1)</translation>
+    </message>
+    <message>
+        <source>仅修改了编码展示开关（bmzs.txt），无需重新部署 Rime</source>
+        <translation>Only the encoding display switch (bmzs.txt) changed; no need to redeploy Rime</translation>
+    </message>
+    <message>
+        <source>已跳过 Rime 部署</source>
+        <translation>Rime deployment skipped</translation>
+    </message>
+    <message>
+        <source>Rime 部署失败：%1</source>
+        <translation>Rime deployment failed: %1</translation>
+    </message>
+    <message>
+        <source>Rime 已重新部署</source>
+        <translation>Rime redeployed</translation>
+    </message>
+    <message>
+        <source>已跳过重载 fcitx</source>
+        <translation>Skipped reloading fcitx</translation>
+    </message>
+    <message>
+        <source>fcitx 未运行，跳过重载（启动后读取新配置）</source>
+        <translation>fcitx is not running; reload skipped (new configuration is read on next start)</translation>
+    </message>
+    <message>
+        <source>fcitx 未运行，跳过重载（启动后生效）</source>
+        <translation>fcitx is not running; reload skipped (takes effect on next start)</translation>
+    </message>
+    <message>
+        <source>fcitx 重载失败：%1</source>
+        <translation>Failed to reload fcitx: %1</translation>
+    </message>
+    <message>
+        <source>fcitx 已重载</source>
+        <translation>fcitx reloaded</translation>
+    </message>
+    <message>
+        <source>应用设置</source>
+        <translation>Apply settings</translation>
+    </message>
+    <message>
+        <source>设置未变化，无需写入或重新部署</source>
+        <translation>Settings unchanged; no write or redeployment needed</translation>
+    </message>
+    <message>
+        <source>设置已保存到用户 Rime 目录（%1）</source>
+        <translation>Settings saved to the user Rime directory (%1)</translation>
+    </message>
+    <message>
+        <source>恢复 T9 默认设置</source>
+        <translation>Restore T9 default settings</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入用户补丁</source>
+        <translation>No supported input method framework detected (fcitx5/fcitx4); cannot write user patches</translation>
+    </message>
+    <message>
+        <source>移除 default.custom.yaml 受管键失败：%1</source>
+        <translation>Failed to remove managed keys from default.custom.yaml: %1</translation>
+    </message>
+    <message>
+        <source>移除 xiaobai_simp.custom.yaml 受管键失败：%1</source>
+        <translation>Failed to remove managed keys from xiaobai_simp.custom.yaml: %1</translation>
+    </message>
+    <message>
+        <source>T9 设置已是默认值，无需写入或重新部署</source>
+        <translation>T9 settings are already at defaults; no write or redeployment needed</translation>
+    </message>
+    <message>
+        <source>已移除 T9 受管设置（%1）</source>
+        <translation>T9 managed settings removed (%1)</translation>
+    </message>
+    <message>
+        <source>未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效</source>
+        <translation>Other user patch content was not removed; restored values take effect after the next Rime deployment or fcitx reload</translation>
+    </message>
+    <message>
+        <source>修复</source>
+        <translation>Repair</translation>
+    </message>
+    <message>
+        <source>未知的修复动作：%1</source>
+        <translation>Unknown repair action: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsStore</name>
+    <message>
+        <source>路径不是普通文件：%1</source>
+        <translation>Path is not a regular file: %1</translation>
+    </message>
+    <message>
+        <source>无法读取 %1：%2</source>
+        <translation>Cannot read %1: %2</translation>
+    </message>
+    <message>
+        <source>读取 %1 失败：%2</source>
+        <translation>Failed to read %1: %2</translation>
+    </message>
+    <message>
+        <source>未检测到 fcitx 框架（fcitx5 / fcitx4），无法定位 Rime 用户目录</source>
+        <translation>No fcitx framework detected (fcitx5 / fcitx4); cannot locate the Rime user directory</translation>
+    </message>
+    <message>
+        <source>无法确定 Rime 用户目录</source>
+        <translation>Cannot determine the Rime user directory</translation>
+    </message>
+    <message>
+        <source>%1 的值“%2”无法识别，按默认（%3）处理</source>
+        <translation>Unrecognized value &quot;%2&quot; for %1; using the default (%3)</translation>
+    </message>
+    <message>
+        <source>开启</source>
+        <translation>On</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Off</translation>
+    </message>
+    <message>
+        <source>%1 的值“%2”无法识别，按默认（开启）处理</source>
+        <translation>Unrecognized value &quot;%2&quot; for %1; using the default (On)</translation>
+    </message>
+    <message>
+        <source>%1 的值“%2”不是 T9 模板值（7），按 7 键分隔展示；下次应用会整表重写</source>
+        <translation>The value &quot;%2&quot; of %1 is not the T9 template value (7); displaying with 7-key separation; the whole table will be rewritten on next apply</translation>
+    </message>
+    <message>
+        <source>%1 不是可识别的 T9 规则列表，按保守值展示（模糊音全关、多一码关、7 键分隔）；下次应用会整表重写</source>
+        <translation>%1 is not a recognizable T9 rule list; showing conservative values (all fuzzy syllables off, multi-code off, 7-key separation); the whole table will be rewritten on next apply</translation>
+    </message>
+    <message>
+        <source>%1 与 T9 模板不一致，按保守值展示（模糊音全关、多一码关、7 键分隔）；下次应用会整表重写</source>
+        <translation>%1 does not match the T9 template; showing conservative values (all fuzzy syllables off, multi-code off, 7-key separation); the whole table will be rewritten on next apply</translation>
+    </message>
+    <message>
+        <source>%1 为空，但 %2 缺少 7 键筛选规则（xform/^;/7/ 与 xform/;/7/），按 7 键分隔展示</source>
+        <translation>%1 is empty, but %2 lacks the 7-key filter rules (xform/^;/7/ and xform/;/7/); displaying with 7-key separation</translation>
+    </message>
+    <message>
+        <source>%1 包含 7 键筛选规则，但 %2 不是空字符串，按 7 键分隔展示</source>
+        <translation>%1 contains the 7-key filter rules, but %2 is not an empty string; displaying with 7-key separation</translation>
+    </message>
+    <message>
+        <source>%1 与 T9 模板不一致，按方向键控制光标展示；下次应用会整表重写</source>
+        <translation>%1 does not match the T9 template; displaying with arrow keys controlling the cursor; the whole table will be rewritten on next apply</translation>
+    </message>
+    <message>
+        <source>menu/page_size 的值“%1”超出 1..9 或无法解析，按默认 9 处理</source>
+        <translation>The value &quot;%1&quot; of menu/page_size is out of 1..9 or unparsable; using the default 9</translation>
+    </message>
+    <message>
+        <source>bmzs.txt 内容不是 1 或 0（实际“%1”），按拼音编码处理</source>
+        <translation>bmzs.txt content is neither 1 nor 0 (actual &quot;%1&quot;); treating it as pinyin encoding</translation>
+    </message>
+    <message>
+        <source>候选数量必须在 1 到 9 之间（当前 %1）</source>
+        <translation>The candidate count must be between 1 and 9 (currently %1)</translation>
+    </message>
+    <message>
+        <source>未检测到 fcitx 框架（fcitx5 / fcitx4），无法写入 Rime 用户配置</source>
+        <translation>No fcitx framework detected (fcitx5 / fcitx4); cannot write the Rime user configuration</translation>
+    </message>
+    <message>
+        <source>无法创建 Rime 用户目录：%1</source>
+        <translation>Cannot create the Rime user directory: %1</translation>
+    </message>
+    <message>
+        <source>生成 %1 失败：%2</source>
+        <translation>Failed to generate %1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsWindow</name>
+    <message>
+        <source>控制中心导航</source>
+        <translation>Control center navigation</translation>
+    </message>
+    <message>
+        <source>离线模式</source>
+        <translation>Offline mode</translation>
+    </message>
+    <message>
+        <source>离线模式下只执行只读检查，写入与外部命令已禁用</source>
+        <translation>Only read-only checks are performed in offline mode; writes and external commands are disabled</translation>
+    </message>
+    <message>
+        <source>离线模式：仅只读检查，写入与外部命令已禁用</source>
+        <translation>Offline mode: read-only checks only; writes and external commands are disabled</translation>
+    </message>
+    <message>
+        <source>就绪</source>
+        <translation>Ready</translation>
+    </message>
+    <message>
+        <source>成功或提示</source>
+        <translation>Success or hint</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>Failed</translation>
+    </message>
+</context>
+<context>
+    <name>SkinPage</name>
+    <message>
+        <source>皮肤</source>
+        <translation>Skin</translation>
+    </message>
+    <message>
+        <source>管理 fcitx5 classicui 的输入面板、候选高亮、菜单与图片组：应用内置预设或磁盘主题、创建副本、导入导出 .t9skin，并在写入前离线预览。所有写入仅作用于当前用户 XDG 目录。</source>
+        <translation>Manage the fcitx5 classicui input panel, candidate highlight, menu, and image groups: apply built-in presets or on-disk themes, create copies, import and export .t9skin, and preview offline before writing. All writes apply only to the current user&apos;s XDG directories.</translation>
+    </message>
+    <message>
+        <source>离线模式：仅可浏览主题与离线预览；应用、保存、导入导出等写入操作已禁用。</source>
+        <translation>Offline mode: only browsing themes and offline preview are available; write operations such as applying, saving, importing, and exporting are disabled.</translation>
+    </message>
+    <message>
+        <source>重新读取</source>
+        <translation>Reload</translation>
+    </message>
+    <message>
+        <source>重新读取主题库与 classicui.conf 当前绑定；未保存的编辑会被丢弃</source>
+        <translation>Reload the theme library and the current classicui.conf bindings; unsaved edits will be discarded</translation>
+    </message>
+    <message>
+        <source>主题</source>
+        <translation>Themes</translation>
+    </message>
+    <message>
+        <source>应用主题</source>
+        <translation>Apply theme</translation>
+    </message>
+    <message>
+        <source>深浅色配对（跟随系统）</source>
+        <translation>Pair light and dark (follow system)</translation>
+    </message>
+    <message>
+        <source>勾选后：预设按浅/深配对物化并写入 UseDarkTheme=True；主题需存在同族的浅色与深色主题。</source>
+        <translation>When checked: presets are materialized as a light/dark pair and UseDarkTheme=True is written; themes require light and dark themes of the same family.</translation>
+    </message>
+    <message>
+        <source>创建副本</source>
+        <translation>Create copy</translation>
+    </message>
+    <message>
+        <source>导入 .t9skin…</source>
+        <translation>Import .t9skin…</translation>
+    </message>
+    <message>
+        <source>导出…</source>
+        <translation>Export…</translation>
+    </message>
+    <message>
+        <source>重置基线</source>
+        <translation>Reset to baseline</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>图片组</source>
+        <translation>Image groups</translation>
+    </message>
+    <message>
+        <source>模式</source>
+        <translation>Mode</translation>
+    </message>
+    <message>
+        <source>当前状态</source>
+        <translation>Current state</translation>
+    </message>
+    <message>
+        <source>theme.conf 配置节：%1</source>
+        <translation>theme.conf section: %1</translation>
+    </message>
+    <message>
+        <source>选择 PNG…</source>
+        <translation>Choose PNG…</translation>
+    </message>
+    <message>
+        <source>重置</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <source>保存后立即应用</source>
+        <translation>Apply after saving</translation>
+    </message>
+    <message>
+        <source>保存并同事务把该主题设为当前浅色绑定（UseDarkTheme=False），随后重载 fcitx5 classicui。</source>
+        <translation>Save and bind the theme as the current light theme (UseDarkTheme=False) in the same transaction, then reload fcitx5 classicui.</translation>
+    </message>
+    <message>
+        <source>保存编辑</source>
+        <translation>Save edits</translation>
+    </message>
+    <message>
+        <source>离线预览</source>
+        <translation>Offline preview</translation>
+    </message>
+    <message>
+        <source>选择主题以查看离线预览</source>
+        <translation>Select a theme to view the offline preview</translation>
+    </message>
+    <message>
+        <source>正在重新读取皮肤信息…</source>
+        <translation>Reloading skin information…</translation>
+    </message>
+    <message>
+        <source>皮肤信息已重新读取</source>
+        <translation>Skin information reloaded</translation>
+    </message>
+    <message>
+        <source>写入已禁用：%1</source>
+        <translation>Writes are disabled: %1</translation>
+    </message>
+    <message>
+        <source>检测到外部修改：受管主题或 classicui.conf 的受管键与登记值不一致；应用、保存、删除或重置前会请求确认，不会静默覆盖。</source>
+        <translation>External changes detected: the managed theme or managed keys of classicui.conf differ from their recorded values; applying, saving, deleting, or resetting will ask for confirmation instead of silently overwriting.</translation>
+    </message>
+    <message>
+        <source>尚未找到 classicui.conf（fcitx5 尚未初始化时属于正常）</source>
+        <translation>classicui.conf not found yet (normal when fcitx5 has not been initialized)</translation>
+    </message>
+    <message>
+        <source>classicui.conf 解析失败：%1</source>
+        <translation>Failed to parse classicui.conf: %1</translation>
+    </message>
+    <message>
+        <source>（未设置）</source>
+        <translation>(not set)</translation>
+    </message>
+    <message>
+        <source>当前绑定：Theme=%1 · DarkTheme=%2 · UseDarkTheme=%3</source>
+        <translation>Current bindings: Theme=%1 · DarkTheme=%2 · UseDarkTheme=%3</translation>
+    </message>
+    <message>
+        <source>True</source>
+        <translation>True</translation>
+    </message>
+    <message>
+        <source>False</source>
+        <translation>False</translation>
+    </message>
+    <message>
+        <source>（内置预设）</source>
+        <translation> (built-in preset)</translation>
+    </message>
+    <message>
+        <source>（当前）</source>
+        <translation> (current)</translation>
+    </message>
+    <message>
+        <source>（当前深色）</source>
+        <translation> (current dark)</translation>
+    </message>
+    <message>
+        <source>（受管）</source>
+        <translation> (managed)</translation>
+    </message>
+    <message>
+        <source>（系统·只读）</source>
+        <translation> (system, read-only)</translation>
+    </message>
+    <message>
+        <source>（用户·只读）</source>
+        <translation> (user, read-only)</translation>
+    </message>
+    <message>
+        <source>（外部修改）</source>
+        <translation> (externally modified)</translation>
+    </message>
+    <message>
+        <source>（不可用）</source>
+        <translation> (unavailable)</translation>
+    </message>
+    <message>
+        <source>预设定义无效：%1</source>
+        <translation>Invalid preset definition: %1</translation>
+    </message>
+    <message>
+        <source>输入面板背景</source>
+        <translation>Input panel background</translation>
+    </message>
+    <message>
+        <source>候选高亮</source>
+        <translation>Candidate highlight</translation>
+    </message>
+    <message>
+        <source>上一页按钮</source>
+        <translation>Previous page button</translation>
+    </message>
+    <message>
+        <source>下一页按钮</source>
+        <translation>Next page button</translation>
+    </message>
+    <message>
+        <source>菜单背景</source>
+        <translation>Menu background</translation>
+    </message>
+    <message>
+        <source>菜单高亮</source>
+        <translation>Menu highlight</translation>
+    </message>
+    <message>
+        <source>勾选标记</source>
+        <translation>Check mark</translation>
+    </message>
+    <message>
+        <source>子菜单箭头</source>
+        <translation>Submenu arrow</translation>
+    </message>
+    <message>
+        <source>未知图片组</source>
+        <translation>Unknown image group</translation>
+    </message>
+    <message>
+        <source>生成 PNG</source>
+        <translation>Generated PNG</translation>
+    </message>
+    <message>
+        <source>原生</source>
+        <translation>Native</translation>
+    </message>
+    <message>
+        <source>自定义 PNG</source>
+        <translation>Custom PNG</translation>
+    </message>
+    <message>
+        <source>未知模式</source>
+        <translation>Unknown mode</translation>
+    </message>
+    <message>
+        <source>生成 %1</source>
+        <translation>Generate %1</translation>
+    </message>
+    <message>
+        <source>仅颜色与边框</source>
+        <translation>Colors and border only</translation>
+    </message>
+    <message>
+        <source>内存 PNG</source>
+        <translation>In-memory PNG</translation>
+    </message>
+    <message>
+        <source>尚未选择 PNG</source>
+        <translation>No PNG selected yet</translation>
+    </message>
+    <message>
+        <source>选择主题查看详情。</source>
+        <translation>Select a theme to view details.</translation>
+    </message>
+    <message>
+        <source>%1（ID：%2）</source>
+        <translation>%1 (ID: %2)</translation>
+    </message>
+    <message>
+        <source>内置预设模板 · 应用时会物化为受管主题</source>
+        <translation>Built-in preset template · materialized as a managed theme when applied</translation>
+    </message>
+    <message>
+        <source>当前绑定引用了此预设 ID</source>
+        <translation>The current bindings reference this preset ID</translation>
+    </message>
+    <message>
+        <source>受管主题（来自预设）</source>
+        <translation>Managed theme (from preset)</translation>
+    </message>
+    <message>
+        <source>受管主题（自定义）</source>
+        <translation>Managed theme (custom)</translation>
+    </message>
+    <message>
+        <source>受管主题（导入）</source>
+        <translation>Managed theme (imported)</translation>
+    </message>
+    <message>
+        <source>受管主题</source>
+        <translation>Managed theme</translation>
+    </message>
+    <message>
+        <source>系统主题（只读）</source>
+        <translation>System theme (read-only)</translation>
+    </message>
+    <message>
+        <source>用户主题（只读）</source>
+        <translation>User theme (read-only)</translation>
+    </message>
+    <message>
+        <source>当前浅色绑定</source>
+        <translation>Current light binding</translation>
+    </message>
+    <message>
+        <source>当前深色绑定</source>
+        <translation>Current dark binding</translation>
+    </message>
+    <message>
+        <source>检测到外部修改：主题目录内容与登记摘要不一致，操作前会请求确认。</source>
+        <translation>External changes detected: the theme directory contents differ from the recorded digest; confirmation will be requested before the operation.</translation>
+    </message>
+    <message>
+        <source>不可用：%1</source>
+        <translation>Unavailable: %1</translation>
+    </message>
+    <message>
+        <source>提示：%1</source>
+        <translation>Note: %1</translation>
+    </message>
+    <message>
+        <source>选择受管主题后可编辑图片组；预设与只读主题可先“创建副本”。</source>
+        <translation>Select a managed theme to edit image groups; for presets and read-only themes, use &quot;Create copy&quot; first.</translation>
+    </message>
+    <message>
+        <source>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组，请先“创建副本”。</source>
+        <translation>The built-in preset &quot;%1&quot; is a read-only template; applying it with &quot;Pair light and dark&quot; checked will materialize a managed theme. To customize image groups, use &quot;Create copy&quot; first.</translation>
+    </message>
+    <message>
+        <source>正在编辑受管主题“%1”：图片组修改只保存在内存中，点击“保存编辑”后写入。</source>
+        <translation>Editing managed theme &quot;%1&quot;: image group changes are kept in memory only and are written after clicking &quot;Save edits&quot;.</translation>
+    </message>
+    <message>
+        <source>无法读取受管主题“%1”的草稿：%2</source>
+        <translation>Cannot read the draft for managed theme &quot;%1&quot;: %2</translation>
+    </message>
+    <message>
+        <source>受管主题“%1”当前不可编辑。</source>
+        <translation>Managed theme &quot;%1&quot; cannot be edited currently.</translation>
+    </message>
+    <message>
+        <source>“%1”为只读主题；请先“创建副本”再编辑图片组。</source>
+        <translation>&quot;%1&quot; is a read-only theme; use &quot;Create copy&quot; before editing image groups.</translation>
+    </message>
+    <message>
+        <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝）</source>
+        <translation>Choose a PNG of ≤2 MiB and ≤4096×4096 (symbolic links are rejected)</translation>
+    </message>
+    <message>
+        <source>仅“自定义 PNG”模式可选择图片</source>
+        <translation>Images can only be chosen in &quot;Custom PNG&quot; mode.</translation>
+    </message>
+    <message>
+        <source>恢复该图片组读取时的模式、配方与图片选择（不写入磁盘）</source>
+        <translation>Restore this image group&apos;s mode, recipe, and image selection to the state when it was read (does not write to disk)</translation>
+    </message>
+    <message>
+        <source>配置节：%1
+当前：%2</source>
+        <translation>Section: %1
+Current: %2</translation>
+    </message>
+    <message>
+        <source>离线模式下写入已禁用。</source>
+        <translation>Writes are disabled in offline mode.</translation>
+    </message>
+    <message>
+        <source>当前环境禁止写入：%1</source>
+        <translation>The current environment does not allow writes: %1</translation>
+    </message>
+    <message>
+        <source>当前环境禁止写入。</source>
+        <translation>The current environment does not allow writes.</translation>
+    </message>
+    <message>
+        <source>应用预设</source>
+        <translation>Apply preset</translation>
+    </message>
+    <message>
+        <source>请先选择主题。</source>
+        <translation>Select a theme first.</translation>
+    </message>
+    <message>
+        <source>所选主题不可用，无法应用。</source>
+        <translation>The selected theme is unavailable and cannot be applied.</translation>
+    </message>
+    <message>
+        <source>按“深浅色配对（跟随系统）”语义绑定：预设按浅/深配对物化；主题需存在同族浅色与深色主题。</source>
+        <translation>Bind according to &quot;Pair light and dark (follow system)&quot;: presets are materialized as a light/dark pair; themes require light and dark themes of the same family.</translation>
+    </message>
+    <message>
+        <source>固定绑定所选主题/预设为当前浅色样式（UseDarkTheme=False）。</source>
+        <translation>Bind the selected theme/preset as the current light style (UseDarkTheme=False).</translation>
+    </message>
+    <message>
+        <source>所选主题不可用，无法复制。</source>
+        <translation>The selected theme is unavailable and cannot be copied.</translation>
+    </message>
+    <message>
+        <source>把所选预设/主题复制为新的受管主题，之后可编辑图片组并保存。</source>
+        <translation>Copy the selected preset/theme as a new managed theme, which can then be edited and saved.</translation>
+    </message>
+    <message>
+        <source>从本地目录导入 .t9skin 主题包或旧式主题目录为新的受管主题。</source>
+        <translation>Import a .t9skin theme package or legacy theme directory from a local directory as a new managed theme.</translation>
+    </message>
+    <message>
+        <source>所选主题不可用，无法导出。</source>
+        <translation>The selected theme is unavailable and cannot be exported.</translation>
+    </message>
+    <message>
+        <source>导出为 &lt;目标目录&gt;/&lt;主题 ID&gt;.t9skin 目录包（拒绝写入 fcitx 配置/主题目录）。</source>
+        <translation>Export as a &lt;destination directory&gt;/&lt;theme ID&gt;.t9skin directory package (writing to fcitx config/theme directories is refused).</translation>
+    </message>
+    <message>
+        <source>仅受管主题可重置基线。</source>
+        <translation>Only managed themes can be reset to baseline.</translation>
+    </message>
+    <message>
+        <source>用基线快照覆盖受管主题当前的 theme.conf 与图片资源（会二次确认）。</source>
+        <translation>Overwrite the managed theme&apos;s current theme.conf and image assets with the baseline snapshot (requires confirmation).</translation>
+    </message>
+    <message>
+        <source>仅受管主题可删除；外部/系统主题只读。</source>
+        <translation>Only managed themes can be deleted; external/system themes are read-only.</translation>
+    </message>
+    <message>
+        <source>删除受管主题（会二次确认）；被引用时同事务改绑同族预设或默认主题。</source>
+        <translation>Delete the managed theme (requires confirmation); if referenced, rebind to the same-family preset or the default theme in the same transaction.</translation>
+    </message>
+    <message>
+        <source>仅受管主题可编辑。</source>
+        <translation>Only managed themes can be edited.</translation>
+    </message>
+    <message>
+        <source>没有未保存的修改。</source>
+        <translation>There are no unsaved changes.</translation>
+    </message>
+    <message>
+        <source>校验并保存当前图片组草稿（原子换入）；勾选“保存后立即应用”时同事务绑定并重载。</source>
+        <translation>Validate and save the current image group draft (atomic swap); when &quot;Apply after saving&quot; is checked, bind and reload in the same transaction.</translation>
+    </message>
+    <message>
+        <source>离线预览仅在内存中渲染，不写入磁盘、不触发重载。</source>
+        <translation>Offline preview is rendered in memory only; it does not write to disk or trigger a reload.</translation>
+    </message>
+    <message>
+        <source>无法预览：%1</source>
+        <translation>Cannot preview: %1</translation>
+    </message>
+    <message>
+        <source> 预览提示：%1</source>
+        <translation> Preview note: %1</translation>
+    </message>
+    <message>
+        <source>无法生成预览</source>
+        <translation>Could not generate preview</translation>
+    </message>
+    <message>
+        <source>%1：%2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>候选文字</source>
+        <translation>Candidate text</translation>
+    </message>
+    <message>
+        <source>高亮文字</source>
+        <translation>Highlighted text</translation>
+    </message>
+    <message>
+        <source>面板底色</source>
+        <translation>Panel background</translation>
+    </message>
+    <message>
+        <source>高亮底色</source>
+        <translation>Highlight background</translation>
+    </message>
+    <message>
+        <source>菜单文字</source>
+        <translation>Menu text</translation>
+    </message>
+    <message>
+        <source>菜单底色</source>
+        <translation>Menu background</translation>
+    </message>
+    <message>
+        <source>颜色</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>；</source>
+        <translation>; </translation>
+    </message>
+    <message>
+        <source>[成功] %1</source>
+        <translation>[OK] %1</translation>
+    </message>
+    <message>
+        <source>[成功] %1：%2</source>
+        <translation>[OK] %1: %2</translation>
+    </message>
+    <message>
+        <source>[失败] %1</source>
+        <translation>[Failed] %1</translation>
+    </message>
+    <message>
+        <source>[失败] %1：%2</source>
+        <translation>[Failed] %1: %2</translation>
+    </message>
+    <message>
+        <source>
+提示：%1</source>
+        <translation>
+Note: %1</translation>
+    </message>
+    <message>
+        <source>
+导出目录：%1</source>
+        <translation>
+Export directory: %1</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>“%1”检测到外部修改：
+%2
+
+继续操作会覆盖这些外部修改；取消则不会写入任何内容。</source>
+        <translation>External changes detected for &quot;%1&quot;:
+%2
+
+Continuing will overwrite these external changes; canceling will not write anything.</translation>
+    </message>
+    <message>
+        <source>检测到外部修改</source>
+        <translation>External changes detected</translation>
+    </message>
+    <message>
+        <source>覆盖并继续</source>
+        <translation>Overwrite and continue</translation>
+    </message>
+    <message>
+        <source>已取消：检测到外部修改，未写入任何内容。</source>
+        <translation>Canceled: external changes detected; nothing was written.</translation>
+    </message>
+    <message>
+        <source>%1（浅深配对）</source>
+        <translation>%1 (light/dark pair)</translation>
+    </message>
+    <message>
+        <source>%1</source>
+        <translation>%1</translation>
+    </message>
+    <message>
+        <source>应用预设“%1”</source>
+        <translation>Apply preset &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>应用主题配对“%1”</source>
+        <translation>Apply theme pair &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>应用主题“%1”</source>
+        <translation>Apply theme &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>未找到同族的另一明暗主题，已按单个主题固定绑定。</source>
+        <translation>No counterpart light/dark theme of the same family was found; bound as a single fixed theme instead.</translation>
+    </message>
+    <message>
+        <source>创建副本“%1”</source>
+        <translation>Create copy &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>确定删除受管主题“%1”吗？
+主题目录将被移除；若正被 classicui 使用，会改绑同族预设或默认主题。删除会记录事务，可在回滚中恢复。</source>
+        <translation>Delete managed theme &quot;%1&quot;?
+The theme directory will be removed; if it is used by classicui, it will be rebound to a same-family preset or the default theme. The deletion is recorded as a transaction and can be restored via rollback.</translation>
+    </message>
+    <message>
+        <source>删除受管主题</source>
+        <translation>Delete managed theme</translation>
+    </message>
+    <message>
+        <source>已取消删除，未写入任何内容。</source>
+        <translation>Deletion canceled; nothing was written.</translation>
+    </message>
+    <message>
+        <source>删除主题“%1”</source>
+        <translation>Delete theme &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>将用基线快照覆盖受管主题“%1”当前的 theme.conf 与图片资源，未保存的编辑不会保留。是否继续？</source>
+        <translation>The baseline snapshot will overwrite the current theme.conf and image assets of managed theme &quot;%1&quot;; unsaved edits will not be kept. Continue?</translation>
+    </message>
+    <message>
+        <source>重置到基线</source>
+        <translation>Reset to baseline</translation>
+    </message>
+    <message>
+        <source>已取消重置，未写入任何内容。</source>
+        <translation>Reset canceled; nothing was written.</translation>
+    </message>
+    <message>
+        <source>重置基线“%1”</source>
+        <translation>Reset to baseline &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>选择 .t9skin 目录或旧式主题目录</source>
+        <translation>Choose a .t9skin directory or legacy theme directory</translation>
+    </message>
+    <message>
+        <source>已取消导入。</source>
+        <translation>Import canceled.</translation>
+    </message>
+    <message>
+        <source>导入主题</source>
+        <translation>Import theme</translation>
+    </message>
+    <message>
+        <source>选择导出目录</source>
+        <translation>Choose export directory</translation>
+    </message>
+    <message>
+        <source>已取消导出。</source>
+        <translation>Export canceled.</translation>
+    </message>
+    <message>
+        <source>导出主题“%1”</source>
+        <translation>Export theme &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>[失败] 保存编辑：%1</source>
+        <translation>[Failed] Save edits: %1</translation>
+    </message>
+    <message>
+        <source>保存并应用编辑“%1”</source>
+        <translation>Save and apply edits to &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>保存编辑“%1”</source>
+        <translation>Save edits to &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>选择 PNG 图片（%1）</source>
+        <translation>Choose PNG image (%1)</translation>
+    </message>
+    <message>
+        <source>PNG 图片 (*.png)</source>
+        <translation>PNG image (*.png)</translation>
+    </message>
+    <message>
+        <source>[失败] 选择 PNG：%1</source>
+        <translation>[Failed] Choose PNG: %1</translation>
+    </message>
+    <message>
+        <source>[失败] 选择 PNG：无法读取 %1（%2）</source>
+        <translation>[Failed] Choose PNG: cannot read %1 (%2)</translation>
+    </message>
+    <message>
+        <source>[成功] 已为图片组“%1”选择 PNG：%2（尚未保存）</source>
+        <translation>[OK] Selected PNG for image group &quot;%1&quot;: %2 (not saved yet)</translation>
+    </message>
+    <message>
+        <source>已重置图片组“%1”为读取时的设置（尚未保存）。</source>
+        <translation>Reset image group &quot;%1&quot; to the settings from when it was read (not saved yet).</translation>
+    </message>
+    <message>
+        <source>[失败] 图片组“%1”无法生成：%2</source>
+        <translation>[Failed] Image group &quot;%1&quot; cannot be generated: %2</translation>
+    </message>
+    <message>
+        <source>配方非法</source>
+        <translation>Invalid recipe</translation>
+    </message>
+    <message>
+        <source>图片组“%1”已切换为“%2”（尚未保存）。</source>
+        <translation>Image group &quot;%1&quot; switched to &quot;%2&quot; (not saved yet).</translation>
+    </message>
+    <message>
+        <source>软键盘背景（Onboard）</source>
+        <translation>Onboard keyboard background</translation>
+    </message>
+    <message>
+        <source>清除背景</source>
+        <translation>Clear background</translation>
+    </message>
+    <message>
+        <source>仅对经 T9 入口启动的 Onboard 生效；当前无法确定用户配置目录，无法读取或设置背景。</source>
+        <translation>Applies only to Onboard started through T9 entry points; the user configuration directory cannot be determined, so the background cannot be read or set.</translation>
+    </message>
+    <message>
+        <source>仅对经 T9 入口启动的 Onboard 生效；背景保存在 %1（PNG，≤2 MiB、≤4096×4096），修改后需重启 Onboard。此设置与 fcitx5 皮肤互不影响。</source>
+        <translation>Applies only to Onboard started through T9 entry points; the background is stored at %1 (PNG, ≤2 MiB, ≤4096×4096). Restart Onboard after changing it. This setting is independent of the fcitx5 skin.</translation>
+    </message>
+    <message>
+        <source>当前：未设置（使用 Onboard 默认背景）</source>
+        <translation>Current: not set (using Onboard&apos;s default background)</translation>
+    </message>
+    <message>
+        <source>%1 字节</source>
+        <translation>%1 bytes</translation>
+    </message>
+    <message>
+        <source>%1 KiB</source>
+        <translation>%1 KiB</translation>
+    </message>
+    <message>
+        <source>%1 MiB</source>
+        <translation>%1 MiB</translation>
+    </message>
+    <message>
+        <source>当前：已设置 · %1 · %2</source>
+        <translation>Current: set · %1 · %2</translation>
+    </message>
+    <message>
+        <source>当前：不可用：%1</source>
+        <translation>Current: unavailable: %1</translation>
+    </message>
+    <message>
+        <source>当前：不可用（%1）：%2</source>
+        <translation>Current: unavailable (%1): %2</translation>
+    </message>
+    <message>
+        <source>未设置</source>
+        <translation>Not set</translation>
+    </message>
+    <message>
+        <source>无预览</source>
+        <translation>No preview</translation>
+    </message>
+    <message>
+        <source>不可用</source>
+        <translation>Unavailable</translation>
+    </message>
+    <message>
+        <source>当前无法写入软键盘背景：%1</source>
+        <translation>The Onboard background cannot be written right now: %1</translation>
+    </message>
+    <message>
+        <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝），校验后原子替换背景文件。</source>
+        <translation>Choose a PNG up to 2 MiB and 4096×4096 (symbolic links are rejected); after validation the background file is replaced atomically.</translation>
+    </message>
+    <message>
+        <source>当前没有可清除的背景文件。</source>
+        <translation>There is no background file to clear.</translation>
+    </message>
+    <message>
+        <source>仅删除背景文件本身（不删除目录），Onboard 恢复默认背景。</source>
+        <translation>Only removes the background file itself (not the directory); Onboard returns to its default background.</translation>
+    </message>
+    <message>
+        <source>[失败] 设置软键盘背景：%1</source>
+        <translation>[Failed] Set Onboard background: %1</translation>
+    </message>
+    <message>
+        <source>选择软键盘背景 PNG</source>
+        <translation>Choose Onboard background PNG</translation>
+    </message>
+    <message>
+        <source>[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）</source>
+        <translation>[OK] Onboard background set: %1 (restart Onboard to apply)</translation>
+    </message>
+    <message>
+        <source>[失败] 清除软键盘背景：%1</source>
+        <translation>[Failed] Clear Onboard background: %1</translation>
+    </message>
+    <message>
+        <source>[成功] 已清除软键盘背景（Onboard 恢复默认背景；重启 Onboard 后生效）</source>
+        <translation>[OK] Onboard background cleared (Onboard returns to its default background; restart Onboard to apply)</translation>
+    </message>
+</context>
+<context>
+    <name>StatusPage</name>
+    <message>
+        <source>[成功] %1</source>
+        <translation>[Success] %1</translation>
+    </message>
+    <message>
+        <source>[成功] %1：%2</source>
+        <translation>[Success] %1: %2</translation>
+    </message>
+    <message>
+        <source>[失败] %1</source>
+        <translation>[Failed] %1</translation>
+    </message>
+    <message>
+        <source>[失败] %1：%2</source>
+        <translation>[Failed] %1: %2</translation>
+    </message>
+    <message>
+        <source>
+提示：%1</source>
+        <translation>
+Hint: %1</translation>
+    </message>
+    <message>
+        <source>状态概览</source>
+        <translation>Status overview</translation>
+    </message>
+    <message>
+        <source>查看输入法环境与 T9 资源状态；下方操作会写入用户目录或请求输入法 / Onboard 执行动作。</source>
+        <translation>View the input method environment and T9 resource status; the actions below write to user directories or request actions from the input method / Onboard.</translation>
+    </message>
+    <message>
+        <source>离线模式：仅展示只读检查结果，写入与外部命令已禁用。</source>
+        <translation>Offline mode: only read-only check results are shown; writes and external commands are disabled.</translation>
+    </message>
+    <message>
+        <source>运行环境</source>
+        <translation>Runtime environment</translation>
+    </message>
+    <message>
+        <source>系统</source>
+        <translation>System</translation>
+    </message>
+    <message>
+        <source>输入法框架</source>
+        <translation>Input method framework</translation>
+    </message>
+    <message>
+        <source>输入法运行状态</source>
+        <translation>Input method running status</translation>
+    </message>
+    <message>
+        <source>用户 Rime 目录</source>
+        <translation>Rime user directory</translation>
+    </message>
+    <message>
+        <source>librime 与插件</source>
+        <translation>librime and addons</translation>
+    </message>
+    <message>
+        <source>Onboard 屏幕键盘</source>
+        <translation>Onboard on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>T9 屏幕键盘布局</source>
+        <translation>T9 on-screen keyboard layout</translation>
+    </message>
+    <message>
+        <source>T9 Rime 方案</source>
+        <translation>T9 Rime schema</translation>
+    </message>
+    <message>
+        <source>版本</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>操作</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>打开部署安装器</source>
+        <translation>Open deployment installer</translation>
+    </message>
+    <message>
+        <source>重新部署 Rime</source>
+        <translation>Redeploy Rime</translation>
+    </message>
+    <message>
+        <source>重载 fcitx</source>
+        <translation>Reload fcitx</translation>
+    </message>
+    <message>
+        <source>启动 fcitx</source>
+        <translation>Start fcitx</translation>
+    </message>
+    <message>
+        <source>切换到 T9（rime）输入法</source>
+        <translation>Switch to T9 (rime) input method</translation>
+    </message>
+    <message>
+        <source>启动屏幕键盘（Onboard）</source>
+        <translation>Start on-screen keyboard (Onboard)</translation>
+    </message>
+    <message>
+        <source>设为默认 Onboard 布局</source>
+        <translation>Set as default Onboard layout</translation>
+    </message>
+    <message>
+        <source>刷新状态</source>
+        <translation>Refresh status</translation>
+    </message>
+    <message>
+        <source>启用方案、依赖安装与 Onboard 布局由部署安装器负责；所有写入仅发生在用户 XDG 目录。</source>
+        <translation>Schema activation, dependency installation, and the Onboard layout are handled by the deployment installer; all writes occur only in user XDG directories.</translation>
+    </message>
+    <message>
+        <source>正在打开部署安装器…</source>
+        <translation>Opening deployment installer…</translation>
+    </message>
+    <message>
+        <source>正在重新部署 Rime…</source>
+        <translation>Redeploying Rime…</translation>
+    </message>
+    <message>
+        <source>正在重载 fcitx…</source>
+        <translation>Reloading fcitx…</translation>
+    </message>
+    <message>
+        <source>正在启动 fcitx…</source>
+        <translation>Starting fcitx…</translation>
+    </message>
+    <message>
+        <source>正在切换到 rime 输入法…</source>
+        <translation>Switching to rime input method…</translation>
+    </message>
+    <message>
+        <source>正在启动屏幕键盘（Onboard）…</source>
+        <translation>Starting on-screen keyboard (Onboard)…</translation>
+    </message>
+    <message>
+        <source>正在写入 Onboard 默认布局（用户级 gsettings）…</source>
+        <translation>Writing the default Onboard layout (user-level gsettings)…</translation>
+    </message>
+    <message>
+        <source>正在刷新环境状态…</source>
+        <translation>Refreshing environment status…</translation>
+    </message>
+    <message>
+        <source>已按离线模式刷新环境状态</source>
+        <translation>Environment status refreshed in offline mode</translation>
+    </message>
+    <message>
+        <source>环境状态已刷新</source>
+        <translation>Environment status refreshed</translation>
+    </message>
+    <message>
+        <source>环境提醒：
+- %1</source>
+        <translation>Environment notices:
+- %1</translation>
+    </message>
+    <message>
+        <source>未知系统</source>
+        <translation>Unknown system</translation>
+    </message>
+    <message>
+        <source>（%1）</source>
+        <translation> (%1)</translation>
+    </message>
+    <message>
+        <source>内核 %1</source>
+        <translation>Kernel %1</translation>
+    </message>
+    <message>
+        <source>未检测到 fcitx4 / fcitx5</source>
+        <translation>No fcitx4 / fcitx5 detected</translation>
+    </message>
+    <message>
+        <source>
+未检测到 fcitx5-rime 插件</source>
+        <translation>
+fcitx5-rime addon not detected</translation>
+    </message>
+    <message>
+        <source>
+未检测到 fcitx-rime 插件</source>
+        <translation>
+fcitx-rime addon not detected</translation>
+    </message>
+    <message>
+        <source>
+fcitx4 仅提供代码级兼容，未实机验证</source>
+        <translation>
+fcitx4 offers code-level compatibility only and has not been verified on real hardware</translation>
+    </message>
+    <message>
+        <source>未探测（离线模式）</source>
+        <translation>Not probed (offline mode)</translation>
+    </message>
+    <message>
+        <source>运行中</source>
+        <translation>Running</translation>
+    </message>
+    <message>
+        <source>未运行</source>
+        <translation>Not running</translation>
+    </message>
+    <message>
+        <source>—（未识别输入法框架）</source>
+        <translation>— (input method framework not recognized)</translation>
+    </message>
+    <message>
+        <source>librime %1</source>
+        <translation>librime %1</translation>
+    </message>
+    <message>
+        <source>未知</source>
+        <translation>Unknown</translation>
+    </message>
+    <message>
+        <source>Lua 插件可用</source>
+        <translation>Lua addon available</translation>
+    </message>
+    <message>
+        <source>Lua 插件不可用</source>
+        <translation>Lua addon unavailable</translation>
+    </message>
+    <message>
+        <source>插件：%1</source>
+        <translation>Addons: %1</translation>
+    </message>
+    <message>
+        <source>未找到 librime</source>
+        <translation>librime not found</translation>
+    </message>
+    <message>
+        <source>共享数据：%1</source>
+        <translation>Shared data: %1</translation>
+    </message>
+    <message>
+        <source>未找到 Rime 共享数据目录</source>
+        <translation>Rime shared data directory not found</translation>
+    </message>
+    <message>
+        <source>未找到 rime_deployer</source>
+        <translation>rime_deployer not found</translation>
+    </message>
+    <message>
+        <source>已安装</source>
+        <translation>Installed</translation>
+    </message>
+    <message>
+        <source>已安装（%1）</source>
+        <translation>Installed (%1)</translation>
+    </message>
+    <message>
+        <source>未安装</source>
+        <translation>Not installed</translation>
+    </message>
+    <message>
+        <source>未安装（请通过部署安装器安装）</source>
+        <translation>Not installed (install via the deployment installer)</translation>
+    </message>
+    <message>
+        <source>未启用（用户目录尚无 default.custom.yaml）</source>
+        <translation>Not enabled (no default.custom.yaml in the user directory yet)</translation>
+    </message>
+    <message>
+        <source>无法读取 %1：%2</source>
+        <translation>Cannot read %1: %2</translation>
+    </message>
+    <message>
+        <source>已启用（%1）</source>
+        <translation>Enabled (%1)</translation>
+    </message>
+    <message>
+        <source>未启用（请在部署安装器中启用）</source>
+        <translation>Not enabled (enable it in the deployment installer)</translation>
+    </message>
+    <message>
+        <source>小白 T9 %1 · Qt %2 · DTK %3</source>
+        <translation>Xiaobai T9 %1 · Qt %2 · DTK %3</translation>
+    </message>
+    <message>
+        <source>离线模式下禁用写入与外部命令</source>
+        <translation>Writes and external commands are disabled in offline mode</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4）</source>
+        <translation>No supported input method framework detected (fcitx5/fcitx4)</translation>
+    </message>
+    <message>
+        <source>启用方案、依赖安装与 Onboard 布局由部署安装器负责</source>
+        <translation>Schema activation, dependency installation, and the Onboard layout are handled by the deployment installer</translation>
+    </message>
+    <message>
+        <source>未检测到 onboard 可执行文件</source>
+        <translation>Onboard executable not found</translation>
+    </message>
+    <message>
+        <source>尚未安装 %1 用户布局，请先通过部署安装器安装</source>
+        <translation>%1 user layout is not installed yet; install it via the deployment installer first</translation>
+    </message>
+    <message>
+        <source>重新探测环境与运行状态</source>
+        <translation>Probe the environment and running status again</translation>
+    </message>
+</context>
+<context>
+    <name>T9CheckBox</name>
+    <message>
+        <source>已开启</source>
+        <translation>On</translation>
+    </message>
+    <message>
+        <source>已关闭</source>
+        <translation>Off</translation>
+    </message>
+</context>
+<context>
+    <name>T9SettingsPage</name>
+    <message>
+        <source>受管键：xiaobai_simp.custom.yaml（xiaobai/learning、xiaobai/combine、translator/spelling_hints、custom_phrase/enable_completion、xiaobai/emoji、xiaobai/kaomoji、speller/delimiter、speller/algebra、key_binder/bindings）；default.custom.yaml（menu/page_size）；bmzs.txt。其他键原样保留。</source>
+        <translation>Managed keys: xiaobai_simp.custom.yaml (xiaobai/learning, xiaobai/combine, translator/spelling_hints, custom_phrase/enable_completion, xiaobai/emoji, xiaobai/kaomoji, speller/delimiter, speller/algebra, key_binder/bindings); default.custom.yaml (menu/page_size); bmzs.txt. Other keys are preserved as-is.</translation>
+    </message>
+    <message>
+        <source>[成功] </source>
+        <translation>[OK] </translation>
+    </message>
+    <message>
+        <source>[失败] </source>
+        <translation>[Failed] </translation>
+    </message>
+    <message>
+        <source>：</source>
+        <translation>: </translation>
+    </message>
+    <message>
+        <source>提示：</source>
+        <translation>Note: </translation>
+    </message>
+    <message>
+        <source>T9 设置</source>
+        <translation>T9 settings</translation>
+    </message>
+    <message>
+        <source>管理 T9 全部受管设置；仅写入用户 Rime 目录的 custom patch 与 bmzs.txt，不修改共享方案文件。</source>
+        <translation>Manage all T9 managed settings; only writes custom patches and bmzs.txt in the user Rime directory, never shared schema files.</translation>
+    </message>
+    <message>
+        <source>离线模式：应用设置与恢复默认已禁用。</source>
+        <translation>Offline mode: applying settings and restoring defaults are disabled.</translation>
+    </message>
+    <message>
+        <source>输入与候选</source>
+        <translation>Input and candidates</translation>
+    </message>
+    <message>
+        <source>选词与改词记忆</source>
+        <translation>Selection and correction memory</translation>
+    </message>
+    <message>
+        <source>短语组合</source>
+        <translation>Phrase combination</translation>
+    </message>
+    <message>
+        <source>编码提示</source>
+        <translation>Code hints</translation>
+    </message>
+    <message>
+        <source>超四字联想</source>
+        <translation>Completion beyond four characters</translation>
+    </message>
+    <message>
+        <source> 个 / 页</source>
+        <translation> / page</translation>
+    </message>
+    <message>
+        <source>数字编码提示</source>
+        <translation>Numeric code hints</translation>
+    </message>
+    <message>
+        <source>xiaobai/learning</source>
+        <translation>xiaobai/learning</translation>
+    </message>
+    <message>
+        <source>xiaobai/combine</source>
+        <translation>xiaobai/combine</translation>
+    </message>
+    <message>
+        <source>translator/spelling_hints：开启写 99，关闭写 0</source>
+        <translation>translator/spelling_hints: writes 99 when on, 0 when off</translation>
+    </message>
+    <message>
+        <source>custom_phrase/enable_completion</source>
+        <translation>custom_phrase/enable_completion</translation>
+    </message>
+    <message>
+        <source>menu/page_size：每页候选数，默认 9</source>
+        <translation>menu/page_size: candidate page size, default 9</translation>
+    </message>
+    <message>
+        <source>bmzs.txt：1 数字编码 / 0 拼音（无需重新部署）</source>
+        <translation>bmzs.txt: 1 numeric codes / 0 pinyin (no redeploy needed)</translation>
+    </message>
+    <message>
+        <source>表情与联想</source>
+        <translation>Emoji and prediction</translation>
+    </message>
+    <message>
+        <source>emoji 联想</source>
+        <translation>Emoji prediction</translation>
+    </message>
+    <message>
+        <source>颜文字联想</source>
+        <translation>Kaomoji prediction</translation>
+    </message>
+    <message>
+        <source>xiaobai/emoji：默认开启</source>
+        <translation>xiaobai/emoji: on by default</translation>
+    </message>
+    <message>
+        <source>xiaobai/kaomoji：默认关闭</source>
+        <translation>xiaobai/kaomoji: off by default</translation>
+    </message>
+    <message>
+        <source>7 键与方向键</source>
+        <translation>7-key delimiter and arrow keys</translation>
+    </message>
+    <message>
+        <source>分隔（默认）</source>
+        <translation>Delimiter (default)</translation>
+    </message>
+    <message>
+        <source>筛选</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <source>7 键</source>
+        <translation>7 key</translation>
+    </message>
+    <message>
+        <source>speller/delimiter 与 speller/algebra：分隔模式下 7 断开音节，筛选模式下 7 参与筛选。</source>
+        <translation>speller/delimiter and speller/algebra: in delimiter mode 7 separates syllables; in filter mode 7 participates in filtering.</translation>
+    </message>
+    <message>
+        <source>移动光标（默认）</source>
+        <translation>Move cursor (default)</translation>
+    </message>
+    <message>
+        <source>候选翻页</source>
+        <translation>Page candidates</translation>
+    </message>
+    <message>
+        <source>方向键</source>
+        <translation>Arrow keys</translation>
+    </message>
+    <message>
+        <source>key_binder/bindings：仅替换 Left / Right 两条绑定的 send。</source>
+        <translation>key_binder/bindings: replaces only the send of the Left / Right bindings.</translation>
+    </message>
+    <message>
+        <source>模糊音与多一码</source>
+        <translation>Fuzzy pinyin and extra code</translation>
+    </message>
+    <message>
+        <source>多一码</source>
+        <translation>Extra code</translation>
+    </message>
+    <message>
+        <source>speller/algebra：多一码规则</source>
+        <translation>speller/algebra: extra-code rules</translation>
+    </message>
+    <message>
+        <source>19 组模糊音（speller/algebra；默认全部关闭，勾选即加入对应规则）</source>
+        <translation>19 fuzzy pinyin groups (speller/algebra; all off by default, checking adds the corresponding rules)</translation>
+    </message>
+    <message>
+        <source>写入规则：%1</source>
+        <translation>Rules to write: %1</translation>
+    </message>
+    <message>
+        <source>应用行为</source>
+        <translation>Apply behavior</translation>
+    </message>
+    <message>
+        <source>应用后重新部署 Rime（rime_deployer --build）</source>
+        <translation>Redeploy Rime after applying (rime_deployer --build)</translation>
+    </message>
+    <message>
+        <source>应用后重载 fcitx（仅在 fcitx 正在运行时）</source>
+        <translation>Reload fcitx after applying (only when fcitx is running)</translation>
+    </message>
+    <message>
+        <source>部署或重载失败会如实报错，设置文件不会自动回滚；可修正后重试，或点击“恢复默认”。</source>
+        <translation>Deployment or reload failures are reported as-is and settings files are not rolled back automatically; fix the issue and retry, or click &quot;Restore defaults&quot;.</translation>
+    </message>
+    <message>
+        <source>应用设置</source>
+        <translation>Apply settings</translation>
+    </message>
+    <message>
+        <source>恢复默认</source>
+        <translation>Restore defaults</translation>
+    </message>
+    <message>
+        <source>重新读取</source>
+        <translation>Reload</translation>
+    </message>
+    <message>
+        <source>未识别到输入法框架，无法检查方案文件。</source>
+        <translation>No input method framework detected; cannot check schema files.</translation>
+    </message>
+    <message>
+        <source>颜文字词典</source>
+        <translation>Kaomoji dictionaries</translation>
+    </message>
+    <message>
+        <source>选词记忆与短语组合</source>
+        <translation>Selection memory and phrase combination</translation>
+    </message>
+    <message>
+        <source>所需方案文件（%1）：</source>
+        <translation>Required schema files (%1):</translation>
+    </message>
+    <message>
+        <source>%1：%2（%3）</source>
+        <translation>%1: %2 (%3)</translation>
+    </message>
+    <message>
+        <source>已就绪</source>
+        <translation>Ready</translation>
+    </message>
+    <message>
+        <source>缺失</source>
+        <translation>Missing</translation>
+    </message>
+    <message>
+        <source>缺失项请通过部署安装器补齐方案文件后重新部署。</source>
+        <translation>Use the deployment installer to add missing schema files, then redeploy.</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5），无法定位用户 Rime 目录。</source>
+        <translation>No supported input method framework (fcitx4 / fcitx5) detected; cannot locate the user Rime directory.</translation>
+    </message>
+    <message>
+        <source>请安装并启用 fcitx5-rime（或 fcitx-rime），或使用一键部署工具完成部署，然后点击“重新读取”。</source>
+        <translation>Install and enable fcitx5-rime (or fcitx-rime), or complete deployment with the one-click deployment tool, then click &quot;Reload&quot;.</translation>
+    </message>
+    <message>
+        <source>用户方案目录：%1
+受管文件：xiaobai_simp.custom.yaml、default.custom.yaml、bmzs.txt</source>
+        <translation>User schema directory: %1
+Managed files: xiaobai_simp.custom.yaml, default.custom.yaml, bmzs.txt</translation>
+    </message>
+    <message>
+        <source>读取提示：%1</source>
+        <translation>Load notes: %1</translation>
+    </message>
+    <message>
+        <source>读取失败：%1</source>
+        <translation>Load failed: %1</translation>
+    </message>
+    <message>
+        <source>[失败] 读取设置失败：%1</source>
+        <translation>[Failed] Failed to load settings: %1</translation>
+    </message>
+    <message>
+        <source>[失败] 未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入设置。</source>
+        <translation>[Failed] No supported input method framework (fcitx4 / fcitx5) detected; cannot write settings.</translation>
+    </message>
+    <message>
+        <source>[失败] 设置无效：%1</source>
+        <translation>[Failed] Invalid settings: %1</translation>
+    </message>
+    <message>
+        <source>正在写入 T9 设置…</source>
+        <translation>Writing T9 settings…</translation>
+    </message>
+    <message>
+        <source>正在恢复 T9 默认设置…</source>
+        <translation>Restoring T9 default settings…</translation>
+    </message>
+    <message>
+        <source>正在重新读取设置…</source>
+        <translation>Reloading settings…</translation>
+    </message>
+    <message>
+        <source>[成功] 已从磁盘重新读取设置。</source>
+        <translation>[OK] Settings reloaded from disk.</translation>
+    </message>
+</context>
+<context>
+    <name>TrayIcon</name>
+    <message>
+        <source>Properties.Get 需要接口名与属性名</source>
+        <translation>Properties.Get requires an interface name and a property name</translation>
+    </message>
+    <message>
+        <source>未知接口：%1</source>
+        <translation>Unknown interface: %1</translation>
+    </message>
+    <message>
+        <source>未知属性：%1</source>
+        <translation>Unknown property: %1</translation>
+    </message>
+    <message>
+        <source>Properties.GetAll 需要接口名</source>
+        <translation>Properties.GetAll requires an interface name</translation>
+    </message>
+    <message>
+        <source>Properties.Set 需要接口名、属性名与属性值</source>
+        <translation>Properties.Set requires an interface name, a property name, and a property value</translation>
+    </message>
+    <message>
+        <source>属性 %1 为只读</source>
+        <translation>Property %1 is read-only</translation>
+    </message>
+    <message>
+        <source>未知方法：%1</source>
+        <translation>Unknown method: %1</translation>
+    </message>
+    <message>
+        <source>托盘未启动</source>
+        <translation>Tray is not started</translation>
+    </message>
+    <message>
+        <source>当前会话没有可用的 D-Bus，托盘图标暂不可用</source>
+        <translation>No D-Bus is available in the current session; the tray icon is temporarily unavailable</translation>
+    </message>
+    <message>
+        <source>托盘图标注册失败，暂不可用</source>
+        <translation>Failed to register the tray icon; it is temporarily unavailable</translation>
+    </message>
+    <message>
+        <source>未检测到 StatusNotifierWatcher，托盘图标暂不显示</source>
+        <translation>StatusNotifierWatcher not detected; the tray icon is not shown for now</translation>
+    </message>
+    <message>
+        <source>向 StatusNotifierWatcher 注册托盘项失败：%1</source>
+        <translation>Failed to register the tray item with StatusNotifierWatcher: %1</translation>
+    </message>
+    <message>
+        <source>未知错误</source>
+        <translation>Unknown error</translation>
+    </message>
+    <message>
+        <source>正在向 StatusNotifierWatcher 注册托盘项</source>
+        <translation>Registering the tray item with StatusNotifierWatcher</translation>
+    </message>
+    <message>
+        <source>当前桌面没有 StatusNotifierHost，托盘图标暂不显示</source>
+        <translation>The current desktop has no StatusNotifierHost; the tray icon is not shown for now</translation>
+    </message>
+    <message>
+        <source>托盘图标已由桌面宿主接管</source>
+        <translation>The tray icon is now hosted by the desktop</translation>
+    </message>
+    <message>
+        <source>小白 T9 屏幕键盘</source>
+        <translation>Xiaobai T9 on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>控制 Onboard 屏幕键盘</source>
+        <translation>Control the Onboard on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>Introspect 不接受参数</source>
+        <translation>Introspect does not accept arguments</translation>
+    </message>
+    <message>
+        <source>%1 需要两个整数坐标</source>
+        <translation>%1 requires two integer coordinates</translation>
+    </message>
+    <message>
+        <source>Scroll 需要滚动量与方向参数</source>
+        <translation>Scroll requires amount and orientation arguments</translation>
+    </message>
+    <message>
+        <source>GetLayout 需要菜单项编号、递归深度与属性名列表</source>
+        <translation>GetLayout requires a menu item ID, a recursion depth, and a list of property names</translation>
+    </message>
+    <message>
+        <source>GetLayout 的参数类型不正确</source>
+        <translation>GetLayout argument types are incorrect</translation>
+    </message>
+    <message>
+        <source>未知菜单项：%1</source>
+        <translation>Unknown menu item: %1</translation>
+    </message>
+    <message>
+        <source>GetGroupProperties 需要菜单项编号列表与属性名列表</source>
+        <translation>GetGroupProperties requires a list of menu item IDs and a list of property names</translation>
+    </message>
+    <message>
+        <source>GetProperty 需要菜单项编号与属性名</source>
+        <translation>GetProperty requires a menu item ID and a property name</translation>
+    </message>
+    <message>
+        <source>Event 需要菜单项编号、事件名、事件数据与时间戳</source>
+        <translation>Event requires a menu item ID, an event name, event data, and a timestamp</translation>
+    </message>
+    <message>
+        <source>Event 的菜单项编号类型不正确</source>
+        <translation>Event menu item ID has an incorrect type</translation>
+    </message>
+    <message>
+        <source>EventGroup 需要事件列表</source>
+        <translation>EventGroup requires a list of events</translation>
+    </message>
+    <message>
+        <source>菜单项当前不可用</source>
+        <translation>The menu item is currently unavailable</translation>
+    </message>
+    <message>
+        <source>AboutToShow 需要菜单项编号</source>
+        <translation>AboutToShow requires a menu item ID</translation>
+    </message>
+    <message>
+        <source>AboutToShowGroup 需要菜单项编号列表</source>
+        <translation>AboutToShowGroup requires a list of menu item IDs</translation>
+    </message>
+    <message>
+        <source>显示屏幕键盘</source>
+        <translation>Show on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>隐藏屏幕键盘</source>
+        <translation>Hide on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>切换屏幕键盘</source>
+        <translation>Toggle on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>打开控制中心</source>
+        <translation>Open Control Center</translation>
+    </message>
+    <message>
+        <source>没有可用的 Onboard 布局，无法启动屏幕键盘</source>
+        <translation>No Onboard layout is available; cannot start the on-screen keyboard</translation>
+    </message>
+    <message>
+        <source>未安装 Onboard，无法显示屏幕键盘。请通过部署安装器安装后重试。</source>
+        <translation>Onboard is not installed; cannot show the on-screen keyboard. Install it with the deployment installer and try again.</translation>
+    </message>
+    <message>
+        <source>显示屏幕键盘失败：%1</source>
+        <translation>Failed to show the on-screen keyboard: %1</translation>
+    </message>
+    <message>
+        <source>已显示屏幕键盘</source>
+        <translation>On-screen keyboard shown</translation>
+    </message>
+    <message>
+        <source>启动屏幕键盘失败：%1</source>
+        <translation>Failed to start the on-screen keyboard: %1</translation>
+    </message>
+    <message>
+        <source>已启动屏幕键盘</source>
+        <translation>On-screen keyboard started</translation>
+    </message>
+    <message>
+        <source>未安装 Onboard，无法隐藏屏幕键盘。请通过部署安装器安装后重试。</source>
+        <translation>Onboard is not installed; cannot hide the on-screen keyboard. Install it with the deployment installer and try again.</translation>
+    </message>
+    <message>
+        <source>隐藏屏幕键盘失败：%1</source>
+        <translation>Failed to hide the on-screen keyboard: %1</translation>
+    </message>
+    <message>
+        <source>屏幕键盘未运行</source>
+        <translation>The on-screen keyboard is not running</translation>
+    </message>
+    <message>
+        <source>已隐藏屏幕键盘</source>
+        <translation>On-screen keyboard hidden</translation>
+    </message>
+    <message>
+        <source>未安装 Onboard，无法切换屏幕键盘。请通过部署安装器安装后重试。</source>
+        <translation>Onboard is not installed; cannot toggle the on-screen keyboard. Install it with the deployment installer and try again.</translation>
+    </message>
+    <message>
+        <source>切换屏幕键盘失败：%1</source>
+        <translation>Failed to toggle the on-screen keyboard: %1</translation>
+    </message>
+    <message>
+        <source>已切换屏幕键盘</source>
+        <translation>On-screen keyboard toggled</translation>
+    </message>
+    <message>
+        <source>控制中心窗口尚未接入托盘，无法打开</source>
+        <translation>The Control Center window is not connected to the tray yet; cannot open it</translation>
+    </message>
+    <message>
+        <source>已打开控制中心</source>
+        <translation>Control Center opened</translation>
+    </message>
+</context>
+</TS>

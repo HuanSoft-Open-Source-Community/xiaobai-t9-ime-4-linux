@@ -1,0 +1,5 @@
+# fixture: 用户 Rime 补丁（T9 候选页大小 7）
+patch:
+  menu/page_size: 7
+  schema_list:
+    - schema: xiaobai_simp

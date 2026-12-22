@@ -13,15 +13,16 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `manifest.json` | 方案清单：`name=xiaobai_simp`、`version=2025.11.24-linux1`、`schema=xiaobai_simp`、20 个 `files`（不含清单自身与 README） |
-| `xiaobai_simp.schema.yaml` | 主方案；与上游 `output/data/xiaobai_simp.schema.yaml` 字节一致 |
+| `manifest.json` | 方案清单：`name=xiaobai_simp`、`version=2025.11.24-linux1`、`schema=xiaobai_simp`、22 个 `files`（不含清单自身与 README） |
+| `xiaobai_simp.schema.yaml` | 主方案；在 `engine.translators` 增挂 `lua_translator@*xiaobai_kaomoji`（其余与上游 `output/data/xiaobai_simp.schema.yaml` 一致；SHA-256 `75a441f5…30f536a4`） |
 | `xiaobai_simp.dict.yaml` | 主词典配置（从上游发布安装包重建，见 §2） |
-| `xiaobai_simp.custom.yaml` | 用户级补丁：指定 `simplifier/opencc_config: /usr/share/opencc/t2s.json` |
+| `xiaobai_simp.custom.yaml` | 用户级补丁初始内容：指定 `simplifier/opencc_config: /usr/share/opencc/t2s.json`；T9 设置受管键由控制中心/安装器按 `docs/rime-audit.md` §5.7 合并写入，不在此预置 |
 | `default.custom.yaml` | 用户级启用补丁参考：`schema_list/+` 追加 `xiaobai_simp` |
-| `dicts/`（13 个） | `xiaobai_simp.dict.yaml` 的全部启用导入词典，均与上游 `output/data/dicts/` 字节一致 |
+| `dicts/`（14 个） | 13 个 `xiaobai_simp.dict.yaml` 启用导入词典（均与上游 `output/data/dicts/` 字节一致）+ `dicts/ywz.dict.yaml`（上游颜文字词库，644 行/16,828 B，含 628 条可解析 `7+拼音` 码、8 分类；**不并入** `import_tables`，仅由 `xiaobai_kaomoji.lua` 读取） |
 | `lua/t9_code_comment.lua` | 候选编码显示过滤器；修复了用户目录路径（见 §3） |
-| `lua/xiaobai_emoji.lua` | 颜文字/emoji 翻译器；与上游字节一致 |
+| `lua/xiaobai_emoji.lua` | 颜文字/emoji 翻译器；增加 `xiaobai/emoji` 开关 guard（默认开启，见 §3） |
 | `lua/xiaobai_learning.lua` | 学习记忆翻译器；与上游字节一致，使用 `rime_api.get_user_data_dir()` |
+| `lua/xiaobai_kaomoji.lua` | Linux 新增：读取用户目录 `dicts/ywz.dict.yaml`，把 `7+分类拼音` 码生成 `[分类]` 颜文字候选；受 `xiaobai/kaomoji` 开关控制（默认关，见 §3） |
 | `README.md` | 本说明；部署清单显式列出文件，因此 README 不会被安装器复制 |
 
 启用的 13 个导入词典：`luna_pinyin`、`sys`、`d_av`、`d_pokemon`、`d_wow`、`punctuation`、`abc`、`word`、`sogou_chengyusuyu`、`sogou_yaoming`、`sogou_shici`、`sogou_wow`、`sogou_one_piece`。
@@ -40,7 +41,7 @@
   3. CRLF 转 LF；不增删词条、不编造词典。
 - 生成文件 49 行、1447 字节，SHA-256 `c6aa75d8f8cbec2fa7f0595409590aa66763a670f04ec0eb67e00651bf849bc2`。
 - **不交付**重建前的原始 `xiaobai.dict.yaml`；导入表引用保持 `dicts/...`，与上游 `schema`、`lua` 的目录布局一致。
-- 完整性：`xiaobai_simp.schema.yaml`、`xiaobai_emoji.lua`、`xiaobai_learning.lua` 与全部 13 个 `dicts/*.dict.yaml` 和上游逐字节一致；只有 `t9_code_comment.lua` 与新增的两个用户补丁/Linux 说明文件有改动。
+- 完整性：`xiaobai_learning.lua` 与全部 13 个启用导入 `dicts/*.dict.yaml` 和上游逐字节一致；`t9_code_comment.lua` 修复路径、`xiaobai_emoji.lua` 增加开关 guard、`xiaobai_simp.schema.yaml` 增挂 kaomoji 翻译器；新增 `lua/xiaobai_kaomoji.lua`、`dicts/ywz.dict.yaml` 与两个用户补丁/Linux 说明文件。
 
 ## 3. Linux 兼容修复与设计
 
@@ -63,6 +64,13 @@
 6. **平台排除项**
    - 不包含 `weasel.yaml`、Weasel 预览图、`*.bat`、`install.nsi`、Windows 的 `numkeyboard.txt`/`t9keyboard*.txt` 运行脚本；`rime-install-config.bat` 的部署职责由 `linux/` 的安装器与核心库替代。
    - `word.dict.yaml` 内部 `name: abc` 与 `abc.dict.yaml` 同名，且部分扩展词典存在重复词条；这是上游数据现状，部署日志有 512 条 `duplicate word definition` 警告但无失败，未擅自改名词典。
+7. **T9 设置项（用户补丁，不改造方案锚点）**
+   - 上游 `t9configui` 直接改安装目录 schema/dict 文本；Linux 不改 `scheme/` 或共享数据，全部设置通过用户 Rime 目录的 `xiaobai_simp.custom.yaml` / `default.custom.yaml` / `bmzs.txt` 实现。受管键、取值、默认值、写入位置、保留用户已有键与整表替换规则见 `docs/rime-audit.md` §5.7（控制中心实现必须遵守）。
+   - `speller/algebra` 与 `key_binder/bindings` 顺序敏感，Rime custom patch 不支持原位/`@before` 插入（`RimeCustomPatch::validatePatchKey` 拒绝 `@`），因此模糊音 19 组、多一码、7 键筛选、方向键翻页均以**整表替换**写入；`speller/delimiter` 单独控制 7 键分隔/筛选。`scheme/xiaobai_simp.schema.yaml` 保持上游结构，无需为该功能增加锚点。
+8. **emoji 开关（`xiaobai/emoji`）**
+   - 上游开关改 `simplifier@emoji_suggestion`，但本方案没有该组件（emoji 由 `lua_translator@*xiaobai_emoji` 提供）。Linux 在 `xiaobai_emoji.lua` 入口判断 `xiaobai/emoji ~= false`：未设置/`true`=开启（与上游默认一致），`false`=不产生 emoji 候选；不写 `simplifier@emoji_suggestion`。已验证默认 `7426` 出 🔥，关闭后无 emoji 且不影响普通候选。
+9. **颜文字（`xiaobai/kaomoji` + `ywz.dict.yaml`）**
+   - 上游通过主词典 `import_tables` 启停 `ywz`；Linux 不编辑主词典（用户目录 dict 是部署产物，重建代价高且不能改共享数据），改为随负载分发 `dicts/ywz.dict.yaml`（纯数据，不被 import），由新增 `lua/xiaobai_kaomoji.lua` 在输入以 `7` 开头且长度 ≥4 时按 `7+分类拼音` 的九键码查 `ywz` 词条，生成 `[分类]` 候选（quality 100/90）；`xiaobai/kaomoji: true` 开启（默认关），关闭或未设置时不产生任何候选。仅 `7+分类拼音` 码参与；`7` 单独、`7+短码` 与普通标点行为不变。已验证 `71496414` 输出 5 个 `[生气]` 颜文字（`(╯°□°）╯︵ ┻━┻` 等），与 emoji 可共存（同时开启时 emoji 在前、颜文字在后）。
 
 ## 4. 依赖清单
 
@@ -153,15 +161,18 @@ HOME="$ROOT/.tmp/scheme-verify/home" \
    - `rime_deployer --build` 仍退出 `0`、`2 success, 0 failure`（只部署 `xiaobai_simp` 时），但沙箱缺少字面量 `/usr/share/opencc/t2s.json`，运行探针出现 `E simplifier.cc:50] opencc config not found: /usr/share/opencc/t2s.json`，候选显示繁体 `兒`。
    - 宿主 rootfs 中该等价文件存在：`/run/host/rootfs/usr/share/opencc/t2s.json`；因此真实 Deepin 25 上路径成立，简体候选应为 `儿`（映射夹具已验证）。若目标系统无此路径，需修改 `xiaobai_simp.custom.yaml` 的 `simplifier/opencc_config`。
 4. **清单与完整性校验**：
-   - `scheme/manifest.json` 的 20 个 `files` 与目录内负载文件完全一致；所有负载文本为 UTF-8、LF，无符号链接、无 ELF/二进制可执行文件，无绝对用户目录硬编码（仅 `/usr/share/opencc/t2s.json` 为系统数据路径）。
+   - `scheme/manifest.json` 的 22 个 `files` 与目录内负载文件完全一致；所有负载文本为 UTF-8、LF，无符号链接、无 ELF/二进制可执行文件，无绝对用户目录硬编码（仅 `/usr/share/opencc/t2s.json` 为系统数据路径）。
    - 关键哈希（SHA-256）：
-     - `xiaobai_simp.schema.yaml`: `b39af0db5500acf9b05d61827fc2efc9867653b7d5f55c1a204cee8a84f0e767`
+     - `xiaobai_simp.schema.yaml`: `75a441f528896f73c1dbe8667a5f50fbbda772fb2fc07be34e64957830f536a4`
      - `xiaobai_simp.dict.yaml`: `c6aa75d8f8cbec2fa7f0595409590aa66763a670f04ec0eb67e00651bf849bc2`
      - `xiaobai_simp.custom.yaml`: `c6b8596ba7115e0956f4c9a1fa88ed530ebedb0e5deb3e77419b944db6096170`
      - `default.custom.yaml`: `65a3dc05190a405a6f2b5147fa4eb0d21d49b60692d2cab84b3a49445a7ef573`
      - `lua/t9_code_comment.lua`: `2c0c2a376cea1c39709eb862e8b6356dd69d0dd00f82430201bb40b9cd14a347`
-     - `lua/xiaobai_emoji.lua`: `5cecfbd38aa608fbbbe9a25344d8f990f263fdbf0447ab83937129d2041fbf38`
+     - `lua/xiaobai_emoji.lua`: `c98efe1621f57d5e8c1262696cec59189346e9c3df128315ff4827a92325ca46`
      - `lua/xiaobai_learning.lua`: `f1a7a0ec276587d3e82f91763a84b0b01f2e95cddd61ed2439b559550e6c3c3e`
+     - `lua/xiaobai_kaomoji.lua`: `429ed89cf27509c4f3ad5e4481b4cf2bb77aaa93f8b975606b06279e78d793fd`
+     - `dicts/ywz.dict.yaml`: `a6badc8b4bfda75e00ddd514f6985cb2765ebbcdf308b0d8e8628fe9741ae41e`
+5. **T9 设置项与开关的隔离验证（2026-12-22，t1）**：在 `.tmp/probe/t1-settings/` 为每个补丁建独立用户目录夹具，经宿主 rootfs `rime_deployer --build` 部署（含 19 组模糊音全开、多一码、筛选、翻页、emoji/颜文字全部组合的用例均 `2 success, 0 failure`），用 `rime_probe` 注入 `KP_*` keysym 验证：模糊音 n=>l、多一码、7 键分隔/筛选、方向键光标/翻页、emoji 开/关、颜文字开、emoji+颜文字共存；共享 `/run/host/rootfs/usr/share/rime-data/default.yaml` SHA-256 恒为 `dd55653a991f9418eb425ee2112666f82e3e753c5ce3ed5702dd243041a45382` 且 mtime 未变。完整用例与输出见 `docs/rime-audit.md` §7.4；临时夹具不属交付物。
 
 ## 8. 已知限制与未验证项
 
@@ -170,3 +181,5 @@ HOME="$ROOT/.tmp/scheme-verify/home" \
 - 上游词典数据问题 `word.dict.yaml` 的 `name: abc` 重名、512 条重复词条、11 条 emoji 编码失败未在上游数据层修改；不影响部署成功，但个别外文/emoji 词条覆盖行为以 librime 实际加载结果为准。
 - 沙箱验证使用了临时 `.tmp/probe/` 探针和 `.tmp/probe/rimehost` 库路径；这些不是交付物，真实宿主应直接使用系统 `rime_deployer`/fcitx5-rime。
 - 本方案需要系统安装 `librime-plugin-lua`、`librime1` 及共享 `essay.txt`/`stroke` 数据；安装工具的环境检查需在后续任务中覆盖这些依赖。
+- T9 设置的写入与回读（整表替换 `speller/algebra`/`key_binder/bindings`、Lua 开关、保留用户其他键）目前只经隔离部署 + keysym 探针验证，真实 fcitx5 会话与新版控制中心 UI 的端到端验证待 t4/集成任务完成；协议以 `docs/rime-audit.md` §5.7 为准。
+- 上游模糊音控件“hua => fa”实际写入 `derive/^f([ao])/hu$1/`（fa => hua），`scheme/` 保持上游规则不变；控制中心应按 §5.7.3 如实展示/说明，不新增其他反向规则。

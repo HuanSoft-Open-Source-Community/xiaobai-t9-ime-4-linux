@@ -1,0 +1,60 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: MIT
+# 小白 T9 输入法（for Linux）Debian 打包规则。
+# 构建产物位于源码树内 debhelper 构建目录，安装暂存于 debian/tmp，不触碰宿主根。
+
+export DH_VERBOSE = 1
+
+APP_ID := cn.org.huansoft.xiaobai-t9-ime
+APP_ROOT := /opt/apps/$(APP_ID)
+BUILD_DIR := $(CURDIR)/debian/build
+
+%:
+	dh $@
+
+# 工具链探测：宿主 /usr/bin/lrelease 可能是 qtchooser 包装器，必须确认可执行且
+# 能输出版本；优先 Qt6 真实路径，其次 Qt5，最后才尝试 PATH 中的候选名称。
+override_dh_auto_configure:
+	@set -eu; \
+	lrelease_bin=""; \
+	for candidate in /usr/lib/qt6/bin/lrelease /usr/lib/qt5/bin/lrelease /usr/bin/lrelease lrelease-qt6 lrelease-qt5 lrelease; do \
+	    if command -v "$$candidate" >/dev/null 2>&1 && "$$candidate" -version >/dev/null 2>&1; then \
+	        lrelease_bin="$$candidate"; \
+	        break; \
+	    fi; \
+	done; \
+	if [ -z "$$lrelease_bin" ]; then \
+	    echo "debian/rules: 未找到可用的 lrelease（需要 qt6-l10n-tools 或 qttools5-dev-tools）" >&2; \
+	    exit 1; \
+	fi; \
+	echo "debian/rules: lrelease=$$lrelease_bin"; \
+	dh_auto_configure --buildsystem=cmake --sourcedirectory=linux --builddirectory=$(BUILD_DIR) -- \
+	    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+	    -DCMAKE_INSTALL_PREFIX=$(APP_ROOT)/files \
+	    -DCMAKE_INSTALL_LIBDIR=lib \
+	    -DCMAKE_INSTALL_DATADIR=share \
+	    -DT9_BUILD_TESTS=OFF \
+	    -DT9_BUILD_TRANSLATIONS=ON \
+	    -DT9_LRELEASE_EXECUTABLE="$$lrelease_bin" \
+	    -DT9_BUILD_SETTINGS=ON \
+	    -DT9_BUILD_INSTALLER=ON
+
+override_dh_auto_build:
+	dh_auto_build --buildsystem=cmake --sourcedirectory=linux --builddirectory=$(BUILD_DIR)
+
+override_dh_auto_test:
+	@:
+
+override_dh_auto_install:
+	dh_auto_install --buildsystem=cmake --sourcedirectory=linux --builddirectory=$(BUILD_DIR) --destdir=$(CURDIR)/debian/tmp
+	linux/scripts/stage-apps-layout.sh "$(CURDIR)/debian/tmp$(APP_ROOT)" "$(APP_ID)"
+
+override_dh_auto_clean:
+	rm -rf $(BUILD_DIR)
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+# 不生成自动 dbgsym 包，也不在主包内附带 /usr/lib/debug/.dwz 调试文件。
+override_dh_dwz:
+	@:

@@ -10,6 +10,7 @@
     "lua/t9_code_comment.lua",
     "lua/xiaobai_emoji.lua",
     "lua/xiaobai_learning.lua",
+    "lua/xiaobai_kaomoji.lua",
     "dicts/abc.dict.yaml",
     "dicts/d_av.dict.yaml",
     "dicts/d_pokemon.dict.yaml",
@@ -22,6 +23,7 @@
     "dicts/sogou_wow.dict.yaml",
     "dicts/sogou_yaoming.dict.yaml",
     "dicts/sys.dict.yaml",
-    "dicts/word.dict.yaml"
+    "dicts/word.dict.yaml",
+    "dicts/ywz.dict.yaml"
   ]
 }

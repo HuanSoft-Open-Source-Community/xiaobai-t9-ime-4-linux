@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">小白 T9 控制中心</title>
+  <desc id="desc">青绿色圆角方块上的 T9 标识与设置齿轮，表示控制中心。</desc>
+  <defs>
+    <linearGradient id="bg" x1="30" y1="22" x2="226" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22c1a8"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="72" y1="62" x2="190" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#053b36" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bg)" filter="url(#shadow)"/>
+  <rect x="24" y="24" width="208" height="208" rx="45" fill="url(#inner)" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2"/>
+
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(190 76) scale(0.82)">
+      <circle r="25" stroke-width="12"/>
+      <path stroke-width="13" d="M0-47v14M0 33v14M-47 0h14M33 0h14M-33-33l10 10M23 23l10 10M-33 33l10-10M23-23l10 10"/>
+    </g>
+  </g>
+  <circle cx="190" cy="76" r="17" fill="#0f766e" fill-opacity="0.34"/>
+
+  <g font-family="'Noto Sans', 'Source Han Sans SC', 'DejaVu Sans', sans-serif" font-weight="800" text-anchor="middle">
+    <text x="110" y="166" font-size="94" fill="#ffffff" letter-spacing="-2">T9</text>
+  </g>
+
+  <g stroke="#ffffff" stroke-opacity="0.42" stroke-width="6" stroke-linecap="round">
+    <path d="M64 202h128"/>
+  </g>
+  <circle cx="88" cy="202" r="7" fill="#ffffff" fill-opacity="0.92"/>
+  <circle cx="152" cy="202" r="7" fill="#ffffff" fill-opacity="0.55"/>
+</svg>

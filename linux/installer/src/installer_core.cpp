@@ -3,6 +3,7 @@
 #include "installer_core.h"
 
 #include "t9linux/dependency_installer.h"
+#include "t9linux/i18n.h"
 #include "t9linux/onboard_adapter.h"
 #include "t9linux/rime_patch.h"
 #include "t9linux/version.h"
@@ -24,6 +25,10 @@ namespace t9 {
 namespace installer {
 
 namespace {
+
+        struct CoreStrings {
+            Q_DECLARE_TR_FUNCTIONS(InstallerCore)
+        };
 
 const char *const kDefaultSchema = "xiaobai_simp";
 const char *const kDefaultCustomFile = "default.custom.yaml";
@@ -68,7 +73,7 @@ void appendUnique(QStringList *list, const QString &path)
 
 QString yesNo(bool value)
 {
-    return value ? QStringLiteral("是") : QStringLiteral("否");
+    return value ? CoreStrings::tr("是") : CoreStrings::tr("否");
 }
 
 /// 目录本身可写，或尚不存在但其最近的已存在父目录可写。
@@ -113,10 +118,10 @@ bool readTextFile(const QString &path, QByteArray *content, QString *error)
         return true;
     }
     if (info.isSymLink() || !info.isFile()) {
-        return setError(error, QStringLiteral("不是普通文件：%1").arg(path));
+        return setError(error, CoreStrings::tr("不是普通文件：%1").arg(path));
     }
     if (info.size() > kMaxTextFileBytes) {
-        return setError(error, QStringLiteral("文件过大（超过 %1 字节）：%2").arg(kMaxTextFileBytes).arg(path));
+        return setError(error, CoreStrings::tr("文件过大（超过 %1 字节）：%2").arg(kMaxTextFileBytes).arg(path));
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -172,21 +177,21 @@ bool parseManifestObject(const QJsonObject &manifest, SchemeManifest *out, QStri
         schema = QString::fromLatin1(kDefaultSchema);
     }
     if (!RimeCustomPatch::isValidSchemaId(schema) || schema == QLatin1String("default")) {
-        return setError(error, QStringLiteral("方案清单 manifest.json 的 schema 不合法：%1").arg(schema));
+        return setError(error, CoreStrings::tr("方案清单 manifest.json 的 schema 不合法：%1").arg(schema));
     }
     result.schema = schema;
     if (manifest.contains(QStringLiteral("files"))) {
         const QJsonValue filesValue = manifest.value(QStringLiteral("files"));
         if (!filesValue.isArray()) {
-            return setError(error, QStringLiteral("方案清单 manifest.json 的 files 必须是数组"));
+            return setError(error, CoreStrings::tr("方案清单 manifest.json 的 files 必须是数组"));
         }
         const QJsonArray files = filesValue.toArray();
         if (files.isEmpty()) {
-            return setError(error, QStringLiteral("方案清单 manifest.json 的 files 不能为空"));
+            return setError(error, CoreStrings::tr("方案清单 manifest.json 的 files 不能为空"));
         }
         for (const QJsonValue &value : files) {
             if (!value.isString()) {
-                return setError(error, QStringLiteral("方案清单 manifest.json 的 files 只能包含字符串"));
+                return setError(error, CoreStrings::tr("方案清单 manifest.json 的 files 只能包含字符串"));
             }
             result.files.append(value.toString());
         }
@@ -206,7 +211,7 @@ bool collectPayloadFiles(const QString &base, const QString &relDir, QStringList
     for (const QFileInfo &entry : entries) {
         const QString rel = relDir.isEmpty() ? entry.fileName() : relDir + QLatin1Char('/') + entry.fileName();
         if (entry.isSymLink()) {
-            return setError(error, QStringLiteral("方案文件不能是符号链接：%1").arg(rel));
+            return setError(error, CoreStrings::tr("方案文件不能是符号链接：%1").arg(rel));
         }
         if (entry.isDir()) {
             if (!collectPayloadFiles(base, rel, out, error)) {
@@ -326,24 +331,7 @@ DiagnosticsReport diagnosticsForCli(const CliOptions &options, const HeadlessCon
 
 QString applicationDirectory()
 {
-    if (QCoreApplication::instance()) {
-        // 通过动态加载器显式启动时（ld-linux --library-path ... <程序>），/proc/self/exe
-        // 指向加载器本身；此时以 argv[0] 给出的程序路径为准（加载器会把它还原为 argv[0]）。
-        const QString selfName = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
-        const bool viaLoader = selfName.startsWith(QStringLiteral("ld-"))
-            || selfName == QLatin1String("ld.so");
-        if (viaLoader) {
-            const QStringList args = QCoreApplication::arguments();
-            if (!args.isEmpty()) {
-                const QFileInfo program(args.first());
-                if (program.isAbsolute() && program.isFile() && program.isExecutable()) {
-                    return cleanAbsolute(program.absolutePath());
-                }
-            }
-        }
-        return cleanAbsolute(QCoreApplication::applicationDirPath());
-    }
-    return QString();
+    return cleanAbsolute(t9::i18n::runtimeApplicationDirectory());
 }
 
 // ---------------------------------------------------------------------------
@@ -368,15 +356,15 @@ QString diagStatusLabel(DiagStatus status)
 {
     switch (status) {
     case DiagStatus::Pass:
-        return QStringLiteral("通过");
+        return CoreStrings::tr("通过");
     case DiagStatus::Warning:
-        return QStringLiteral("提醒");
+        return CoreStrings::tr("提醒");
     case DiagStatus::Blocking:
-        return QStringLiteral("阻塞");
+        return CoreStrings::tr("阻塞");
     case DiagStatus::Info:
         break;
     }
-    return QStringLiteral("信息");
+    return CoreStrings::tr("信息");
 }
 
 // ---------------------------------------------------------------------------
@@ -385,11 +373,11 @@ QString diagStatusLabel(DiagStatus status)
 bool validateSchemeDir(const QString &dir, QString *error, SchemeManifest *manifest)
 {
     if (dir.trimmed().isEmpty()) {
-        return setError(error, QStringLiteral("方案源目录为空"));
+        return setError(error, CoreStrings::tr("方案源目录为空"));
     }
     const QFileInfo dirInfo(dir);
     if (!dirInfo.exists() || !dirInfo.isDir()) {
-        return setError(error, QStringLiteral("方案源目录不存在：%1").arg(dir));
+        return setError(error, CoreStrings::tr("方案源目录不存在：%1").arg(dir));
     }
     return parseSchemeManifest(dir, manifest, error);
 }
@@ -400,19 +388,19 @@ bool parseSchemeManifest(const QString &dir, SchemeManifest *manifestOut, QStrin
     const QString manifestPath = base + QStringLiteral("/manifest.json");
     const QFileInfo manifestInfo(manifestPath);
     if (!manifestInfo.exists() || !manifestInfo.isFile() || manifestInfo.isSymLink()) {
-        return setError(error, QStringLiteral("方案源目录缺少有效的 manifest.json：%1").arg(manifestPath));
+        return setError(error, CoreStrings::tr("方案源目录缺少有效的 manifest.json：%1").arg(manifestPath));
     }
     if (manifestInfo.size() > kMaxTextFileBytes) {
-        return setError(error, QStringLiteral("方案清单 manifest.json 过大：%1").arg(manifestPath));
+        return setError(error, CoreStrings::tr("方案清单 manifest.json 过大：%1").arg(manifestPath));
     }
     QFile file(manifestPath);
     if (!file.open(QIODevice::ReadOnly)) {
-        return setError(error, QStringLiteral("无法读取方案清单：%1（%2）").arg(manifestPath, file.errorString()));
+        return setError(error, CoreStrings::tr("无法读取方案清单：%1（%2）").arg(manifestPath, file.errorString()));
     }
     QJsonParseError parseError{};
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        return setError(error, QStringLiteral("方案清单 manifest.json 不是有效 JSON 对象：%1").arg(parseError.errorString()));
+        return setError(error, CoreStrings::tr("方案清单 manifest.json 不是有效 JSON 对象：%1").arg(parseError.errorString()));
     }
     SchemeManifest manifest;
     if (!parseManifestObject(document.object(), &manifest, error)) {
@@ -424,7 +412,7 @@ bool parseSchemeManifest(const QString &dir, SchemeManifest *manifestOut, QStrin
         for (const QString &raw : manifest.files) {
             QString normalized;
             if (!validateRelativePath(raw, &normalized)) {
-                return setError(error, QStringLiteral("方案清单 manifest.json 中的文件路径不合法：%1").arg(raw));
+                return setError(error, CoreStrings::tr("方案清单 manifest.json 中的文件路径不合法：%1").arg(raw));
             }
             if (!relativeFiles.contains(normalized)) {
                 relativeFiles.append(normalized);
@@ -442,17 +430,17 @@ bool parseSchemeManifest(const QString &dir, SchemeManifest *manifestOut, QStrin
         }
         const QFileInfo info(base + QLatin1Char('/') + rel);
         if (info.isSymLink()) {
-            return setError(error, QStringLiteral("方案文件不能是符号链接：%1").arg(rel));
+            return setError(error, CoreStrings::tr("方案文件不能是符号链接：%1").arg(rel));
         }
         if (!info.exists() || !info.isFile()) {
-            return setError(error, QStringLiteral("方案清单列出的文件缺失：%1").arg(rel));
+            return setError(error, CoreStrings::tr("方案清单列出的文件缺失：%1").arg(rel));
         }
         validated.append(rel);
     }
 
     const QString schemaFile = manifest.schema + QStringLiteral(".schema.yaml");
     if (!validated.contains(schemaFile)) {
-        return setError(error, QStringLiteral("方案清单未列出主方案文件 %1（schema：%2）").arg(schemaFile, manifest.schema));
+        return setError(error, CoreStrings::tr("方案清单未列出主方案文件 %1（schema：%2）").arg(schemaFile, manifest.schema));
     }
     manifest.files = validated;
     if (manifestOut) {
@@ -464,20 +452,20 @@ bool parseSchemeManifest(const QString &dir, SchemeManifest *manifestOut, QStrin
 bool validateOnboardResources(const QString &dir, QString *error)
 {
     if (dir.trimmed().isEmpty()) {
-        return setError(error, QStringLiteral("Onboard 布局资源目录为空"));
+        return setError(error, CoreStrings::tr("Onboard 布局资源目录为空"));
     }
     const QFileInfo dirInfo(dir);
     if (!dirInfo.exists() || !dirInfo.isDir()) {
-        return setError(error, QStringLiteral("Onboard 布局资源目录不存在：%1").arg(dir));
+        return setError(error, CoreStrings::tr("Onboard 布局资源目录不存在：%1").arg(dir));
     }
     for (const char *rawName : {kOnboardLayoutFile, kOnboardSvgFile}) {
         const QString name = QString::fromLatin1(rawName);
         const QFileInfo info(dir + QLatin1Char('/') + name);
         if (info.isSymLink()) {
-            return setError(error, QStringLiteral("Onboard 布局资源不能是符号链接：%1").arg(name));
+            return setError(error, CoreStrings::tr("Onboard 布局资源不能是符号链接：%1").arg(name));
         }
         if (!info.exists() || !info.isFile() || info.size() <= 0) {
-            return setError(error, QStringLiteral("Onboard 布局资源缺少文件：%1（需要 %2 与配套 %3）")
+            return setError(error, CoreStrings::tr("Onboard 布局资源缺少文件：%1（需要 %2 与配套 %3）")
                                        .arg(name, QString::fromLatin1(kOnboardLayoutFile),
                                             QString::fromLatin1(kOnboardSvgFile)));
         }
@@ -488,32 +476,23 @@ bool validateOnboardResources(const QString &dir, QString *error)
 ResourcePaths resolveResources(const ResolveOptions &options)
 {
     ResourcePaths result;
+    const XdgPaths paths(options.environment);
     const QString appDir = appDirOf(options.appDir);
-    const QString cwd = QDir::currentPath();
+    auto resolveCandidate = [&paths](const QString &raw) {
+        return cleanAbsolute(paths.resolveSystemPath(QDir::cleanPath(raw)));
+    };
 
     // ---- 方案源目录 ----
     QStringList schemeCandidates;
     const QString explicitScheme = options.schemeDir.trimmed();
     const QString envScheme = options.environment.value(QStringLiteral("T9_INSTALLER_SCHEME_DIR")).trimmed();
     if (!explicitScheme.isEmpty()) {
-        appendUnique(&schemeCandidates, cleanAbsolute(explicitScheme));
+        appendUnique(&schemeCandidates, resolveCandidate(explicitScheme));
     } else if (!envScheme.isEmpty()) {
-        appendUnique(&schemeCandidates, cleanAbsolute(envScheme));
-    } else {
-        if (!appDir.isEmpty()) {
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/../share/t9linux/scheme"));
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/../scheme"));
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/scheme"));
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/../../scheme"));
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/../../../scheme"));
-            appendUnique(&schemeCandidates, appDir + QStringLiteral("/../../../../scheme"));
-        }
-        appendUnique(&schemeCandidates, cwd + QStringLiteral("/scheme"));
-        appendUnique(&schemeCandidates, cwd + QStringLiteral("/../scheme"));
-        appendUnique(&schemeCandidates, cwd + QStringLiteral("/../share/t9linux/scheme"));
-#ifdef T9_INSTALLER_SOURCE_SCHEME_DIR
-        appendUnique(&schemeCandidates, QString::fromUtf8(T9_INSTALLER_SOURCE_SCHEME_DIR));
-#endif
+        appendUnique(&schemeCandidates, resolveCandidate(envScheme));
+    } else if (!appDir.isEmpty()) {
+        // 只允许安装后应用相对路径 <prefix>/share/t9linux/scheme；不搜索 cwd/源码树或构建树。
+        appendUnique(&schemeCandidates, resolveCandidate(appDir + QStringLiteral("/../share/t9linux/scheme")));
     }
     result.schemeCandidates = schemeCandidates;
     QString firstError;
@@ -532,11 +511,11 @@ ResourcePaths resolveResources(const ResolveOptions &options)
     }
     if (result.schemeDir.isEmpty()) {
         if (schemeCandidates.isEmpty()) {
-            result.schemeError = QStringLiteral("未配置方案目录");
+            result.schemeError = CoreStrings::tr("未配置方案目录");
         } else if (!explicitScheme.isEmpty() || !envScheme.isEmpty()) {
             result.schemeError = firstError;
         } else {
-            result.schemeError = QStringLiteral("未找到有效的方案目录（已搜索 %1 个候选路径）；首个无效候选 %2：%3")
+            result.schemeError = CoreStrings::tr("未找到有效的方案目录（已搜索 %1 个候选路径）；首个无效候选 %2：%3")
                                      .arg(schemeCandidates.size())
                                      .arg(firstErrorPath, firstError);
         }
@@ -547,24 +526,12 @@ ResourcePaths resolveResources(const ResolveOptions &options)
     const QString explicitResources = options.resourcesDir.trimmed();
     const QString envResources = options.environment.value(QStringLiteral("T9_INSTALLER_RESOURCES_DIR")).trimmed();
     if (!explicitResources.isEmpty()) {
-        appendUnique(&resourceCandidates, cleanAbsolute(explicitResources));
+        appendUnique(&resourceCandidates, resolveCandidate(explicitResources));
     } else if (!envResources.isEmpty()) {
-        appendUnique(&resourceCandidates, cleanAbsolute(envResources));
-    } else {
-        if (!appDir.isEmpty()) {
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/../share/t9linux/onboard"));
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/../resources/onboard"));
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/resources/onboard"));
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/../../resources/onboard"));
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/../../../resources/onboard"));
-            appendUnique(&resourceCandidates, appDir + QStringLiteral("/../../../../resources/onboard"));
-        }
-        appendUnique(&resourceCandidates, cwd + QStringLiteral("/resources/onboard"));
-        appendUnique(&resourceCandidates, cwd + QStringLiteral("/../resources/onboard"));
-        appendUnique(&resourceCandidates, cwd + QStringLiteral("/../share/t9linux/onboard"));
-#ifdef T9_INSTALLER_SOURCE_RESOURCES_DIR
-        appendUnique(&resourceCandidates, QString::fromUtf8(T9_INSTALLER_SOURCE_RESOURCES_DIR));
-#endif
+        appendUnique(&resourceCandidates, resolveCandidate(envResources));
+    } else if (!appDir.isEmpty()) {
+        // 只允许安装后应用相对路径 <prefix>/share/t9linux/onboard。
+        appendUnique(&resourceCandidates, resolveCandidate(appDir + QStringLiteral("/../share/t9linux/onboard")));
     }
     result.resourceCandidates = resourceCandidates;
     firstError.clear();
@@ -583,11 +550,11 @@ ResourcePaths resolveResources(const ResolveOptions &options)
     }
     if (result.resourcesDir.isEmpty()) {
         if (resourceCandidates.isEmpty()) {
-            result.resourcesError = QStringLiteral("未配置 Onboard 布局资源目录");
+            result.resourcesError = CoreStrings::tr("未配置 Onboard 布局资源目录");
         } else if (!explicitResources.isEmpty() || !envResources.isEmpty()) {
             result.resourcesError = firstError;
         } else {
-            result.resourcesError = QStringLiteral("未找到有效的 Onboard 布局资源目录（已搜索 %1 个候选路径）；首个无效候选 %2：%3")
+            result.resourcesError = CoreStrings::tr("未找到有效的 Onboard 布局资源目录（已搜索 %1 个候选路径）；首个无效候选 %2：%3")
                                         .arg(resourceCandidates.size())
                                         .arg(firstErrorPath, firstError);
         }
@@ -614,7 +581,7 @@ QStringList DiagnosticsReport::blockingMessages() const
     QStringList result;
     for (const DiagItem &item : items) {
         if (item.status == DiagStatus::Blocking) {
-            result.append(item.title + QStringLiteral("：") + item.detail);
+            result.append(item.title + CoreStrings::tr("：") + item.detail);
         }
     }
     return result;
@@ -625,7 +592,7 @@ QStringList DiagnosticsReport::warningMessages() const
     QStringList result;
     for (const DiagItem &item : items) {
         if (item.status == DiagStatus::Warning) {
-            result.append(item.title + QStringLiteral("：") + item.detail);
+            result.append(item.title + CoreStrings::tr("：") + item.detail);
         }
     }
     return result;
@@ -660,21 +627,21 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     // 1. 运行环境
     QString system = environment.osPrettyName.trimmed();
     if (!environment.osVersionId.isEmpty()) {
-        system += QStringLiteral("（%1）").arg(environment.osVersionId);
+        system += CoreStrings::tr("（%1）").arg(environment.osVersionId);
     }
     if (system.isEmpty()) {
-        system = QStringLiteral("未知发行版");
+        system = CoreStrings::tr("未知发行版");
     }
-    add(QStringLiteral("system"), QStringLiteral("运行环境"), QStringLiteral("系统信息"), DiagStatus::Info,
-        QStringLiteral("系统：%1；内核：%2；架构：%3；glibc：%4；Qt %5（运行时 %6）/ DTK %7（%8）")
+    add(QStringLiteral("system"), CoreStrings::tr("运行环境"), CoreStrings::tr("系统信息"), DiagStatus::Info,
+        CoreStrings::tr("系统：%1；内核：%2；架构：%3；glibc：%4；Qt %5（运行时 %6）/ DTK %7（%8）")
             .arg(system,
-                 environment.kernelVersion.isEmpty() ? QStringLiteral("未知") : environment.kernelVersion,
-                 environment.architecture.isEmpty() ? QStringLiteral("未知") : environment.architecture,
-                 environment.glibcVersion.isEmpty() ? QStringLiteral("未知") : environment.glibcVersion,
-                 environment.qtMajor > 0 ? QString::number(environment.qtMajor) : QStringLiteral("未知"),
-                 environment.qtRuntimeVersion.isEmpty() ? QStringLiteral("未知") : environment.qtRuntimeVersion,
-                 environment.dtkMajor > 0 ? QString::number(environment.dtkMajor) : QStringLiteral("未知"),
-                 environment.dtkVersion.isEmpty() ? QStringLiteral("未知") : environment.dtkVersion));
+                 environment.kernelVersion.isEmpty() ? CoreStrings::tr("未知") : environment.kernelVersion,
+                 environment.architecture.isEmpty() ? CoreStrings::tr("未知") : environment.architecture,
+                 environment.glibcVersion.isEmpty() ? CoreStrings::tr("未知") : environment.glibcVersion,
+                 environment.qtMajor > 0 ? QString::number(environment.qtMajor) : CoreStrings::tr("未知"),
+                 environment.qtRuntimeVersion.isEmpty() ? CoreStrings::tr("未知") : environment.qtRuntimeVersion,
+                 environment.dtkMajor > 0 ? QString::number(environment.dtkMajor) : CoreStrings::tr("未知"),
+                 environment.dtkVersion.isEmpty() ? CoreStrings::tr("未知") : environment.dtkVersion));
     {
         bool glibcBelow228 = false;
         const QStringList parts = environment.glibcVersion.split(QLatin1Char('.'));
@@ -688,10 +655,10 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             }
         }
         if (glibcBelow228) {
-            add(QStringLiteral("glibc"), QStringLiteral("运行环境"), QStringLiteral("glibc 版本"), DiagStatus::Warning,
-                QStringLiteral("glibc 版本 %1 低于 2.28；当前构建仅在 Deepin 25（glibc 2.36+）实际验证")
+            add(QStringLiteral("glibc"), CoreStrings::tr("运行环境"), CoreStrings::tr("glibc 版本"), DiagStatus::Warning,
+                CoreStrings::tr("glibc 版本 %1 低于 2.28；当前构建仅在 Deepin 25（glibc 2.36+）实际验证")
                     .arg(environment.glibcVersion),
-                QStringLiteral("旧环境需自行验证兼容性后再安装"));
+                CoreStrings::tr("旧环境需自行验证兼容性后再安装"));
         }
     }
 
@@ -718,62 +685,62 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     auto frameworkPackage = [](FcitxFramework framework) {
         return framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx-rime") : QStringLiteral("fcitx5-rime");
     };
-    const QString fcitx4Note = QStringLiteral("（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）");
+    const QString fcitx4Note = CoreStrings::tr("（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）");
 
     if (active == FcitxFramework::Unknown) {
-        add(QStringLiteral("framework"), QStringLiteral("输入法框架"), QStringLiteral("输入法框架"),
+        add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"), CoreStrings::tr("输入法框架"),
             DiagStatus::Blocking,
-            QStringLiteral("未检测到 fcitx4 或 fcitx5 输入法框架（或缺少 Rime 插件）"),
-            QStringLiteral("安装 fcitx5 与 fcitx5-rime 后重新检查（当前仅验证 fcitx5）"));
+            CoreStrings::tr("未检测到 fcitx4 或 fcitx5 输入法框架（或缺少 Rime 插件）"),
+            CoreStrings::tr("安装 fcitx5 与 fcitx5-rime 后重新检查（当前仅验证 fcitx5）"));
     } else {
         const FcitxInfo &info = frameworkInfo(active);
         const QString display = fcitxFrameworkDisplayName(active);
         const QString note = active == FcitxFramework::Fcitx4 ? fcitx4Note : QString();
         if (!info.installed) {
-            add(QStringLiteral("framework"), QStringLiteral("输入法框架"),
-                QStringLiteral("输入法框架（%1）").arg(display), DiagStatus::Blocking,
-                QStringLiteral("未找到 %1 可执行文件%2").arg(frameworkBinary(active), note),
-                QStringLiteral("安装 %1 与 %2").arg(frameworkBinary(active), frameworkPackage(active)));
+            add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
+                CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
+                CoreStrings::tr("未找到 %1 可执行文件%2").arg(frameworkBinary(active), note),
+                CoreStrings::tr("安装 %1 与 %2").arg(frameworkBinary(active), frameworkPackage(active)));
         } else if (!info.rimeAddonAvailable) {
-            add(QStringLiteral("framework"), QStringLiteral("输入法框架"),
-                QStringLiteral("输入法框架（%1）").arg(display), DiagStatus::Blocking,
-                QStringLiteral("已找到 %1，但缺少 Rime 插件配置：%2%3")
+            add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
+                CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
+                CoreStrings::tr("已找到 %1，但缺少 Rime 插件配置：%2%3")
                     .arg(frameworkBinary(active),
-                         info.addonDetail.isEmpty() ? QStringLiteral("未找到 addon/inputmethod 配置") : info.addonDetail,
+                         info.addonDetail.isEmpty() ? CoreStrings::tr("未找到 addon/inputmethod 配置") : info.addonDetail,
                          note),
-                QStringLiteral("安装 %1").arg(frameworkPackage(active)));
+                CoreStrings::tr("安装 %1").arg(frameworkPackage(active)));
         } else if (!info.running) {
-            add(QStringLiteral("framework"), QStringLiteral("输入法框架"),
-                QStringLiteral("输入法框架（%1）").arg(display), DiagStatus::Warning,
-                QStringLiteral("已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2")
+            add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
+                CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Warning,
+                CoreStrings::tr("已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2")
                     .arg(info.addonDetail, note),
-                QStringLiteral("启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载").arg(frameworkBinary(active)));
+                CoreStrings::tr("启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载").arg(frameworkBinary(active)));
         } else {
-            add(QStringLiteral("framework"), QStringLiteral("输入法框架"),
-                QStringLiteral("输入法框架（%1）").arg(display), DiagStatus::Pass,
-                QStringLiteral("已安装并运行；Rime 插件：%1；控制工具：%2%3")
+            add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
+                CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Pass,
+                CoreStrings::tr("已安装并运行；Rime 插件：%1；控制工具：%2%3")
                     .arg(info.addonDetail,
-                         info.remotePath.isEmpty() ? QStringLiteral("未找到") : info.remotePath, note));
+                         info.remotePath.isEmpty() ? CoreStrings::tr("未找到") : info.remotePath, note));
         }
 
         if (active == FcitxFramework::Fcitx5 && environment.fcitx4.installed) {
-            add(QStringLiteral("framework-other"), QStringLiteral("输入法框架"), QStringLiteral("Fcitx 4"),
+            add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 4"),
                 DiagStatus::Warning,
-                QStringLiteral("检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5")
+                CoreStrings::tr("检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5")
                     .arg(environment.fcitx4.binaryPath),
-                QStringLiteral("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险"));
+                CoreStrings::tr("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险"));
         } else if (active == FcitxFramework::Fcitx4 && environment.fcitx5.installed) {
-            add(QStringLiteral("framework-other"), QStringLiteral("输入法框架"), QStringLiteral("Fcitx 5"),
+            add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 5"),
                 DiagStatus::Info,
-                QStringLiteral("检测到 Fcitx 5（%1），但当前自动选择 Fcitx 4；未使用").arg(environment.fcitx5.binaryPath));
+                CoreStrings::tr("检测到 Fcitx 5（%1），但当前自动选择 Fcitx 4；未使用").arg(environment.fcitx5.binaryPath));
         }
     }
     if (requested != FcitxFramework::Unknown && !selectionValid && active != FcitxFramework::Unknown) {
-        add(QStringLiteral("framework-selection"), QStringLiteral("输入法框架"), QStringLiteral("所选输入法框架"),
+        add(QStringLiteral("framework-selection"), CoreStrings::tr("输入法框架"), CoreStrings::tr("所选输入法框架"),
             DiagStatus::Blocking,
-            QStringLiteral("已指定 %1，但检测到的可用框架是 %2")
+            CoreStrings::tr("已指定 %1，但检测到的可用框架是 %2")
                 .arg(fcitxFrameworkDisplayName(requested), fcitxFrameworkDisplayName(active)),
-            QStringLiteral("改选“自动选择”，或先安装 %1 与 %2").arg(frameworkBinary(requested), frameworkPackage(requested)));
+            CoreStrings::tr("改选“自动选择”，或先安装 %1 与 %2").arg(frameworkBinary(requested), frameworkPackage(requested)));
     }
 
     // 3. Rime 用户目录
@@ -781,100 +748,100 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (!userDir.isEmpty()) {
         bool exists = false;
         const bool writable = isWritableDirOrParent(userDir, &exists);
-        const QString note = active == FcitxFramework::Fcitx4 ? QStringLiteral("（fcitx4 用户目录为设计适配，未验证）") : QString();
+        const QString note = active == FcitxFramework::Fcitx4 ? CoreStrings::tr("（fcitx4 用户目录为设计适配，未验证）") : QString();
         if (!writable) {
-            add(QStringLiteral("rime-user-dir"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 用户目录"),
-                DiagStatus::Blocking, QStringLiteral("用户 Rime 目录不可写：%1").arg(userDir),
-                QStringLiteral("检查目录权限后重试"));
+            add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
+                DiagStatus::Blocking, CoreStrings::tr("用户 Rime 目录不可写：%1").arg(userDir),
+                CoreStrings::tr("检查目录权限后重试"));
         } else if (!exists) {
-            add(QStringLiteral("rime-user-dir"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 用户目录"),
-                DiagStatus::Warning, QStringLiteral("用户 Rime 目录尚不存在（安装时创建）：%1%2").arg(userDir, note),
-                QStringLiteral("无需处理，安装器会自动创建"));
+            add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
+                DiagStatus::Warning, CoreStrings::tr("用户 Rime 目录尚不存在（安装时创建）：%1%2").arg(userDir, note),
+                CoreStrings::tr("无需处理，安装器会自动创建"));
         } else {
-            add(QStringLiteral("rime-user-dir"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 用户目录"),
-                DiagStatus::Pass, QStringLiteral("用户 Rime 目录可用：%1%2").arg(userDir, note));
+            add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
+                DiagStatus::Pass, CoreStrings::tr("用户 Rime 目录可用：%1%2").arg(userDir, note));
         }
     }
 
     // 4. Rime 共享数据、rime_deployer、librime 与 Lua 插件
     const QStringList sharedDirs = environment.rime.rimeSharedDataDirs;
     if (sharedDirs.isEmpty()) {
-        add(QStringLiteral("rime-shared"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 共享数据"),
-            DiagStatus::Blocking, QStringLiteral("未找到 Rime 共享数据目录（/usr/share/rime-data 等）"),
-            QStringLiteral("安装 rime-prelude 等 Rime 数据包"));
+        add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
+            DiagStatus::Blocking, CoreStrings::tr("未找到 Rime 共享数据目录（/usr/share/rime-data 等）"),
+            CoreStrings::tr("安装 rime-prelude 等 Rime 数据包"));
     } else if (!environment.rime.rimeSharedDefaultFound) {
-        add(QStringLiteral("rime-shared"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 共享数据"),
+        add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Blocking,
-            QStringLiteral("共享数据目录缺少 default.yaml：%1").arg(sharedDirs.join(QStringLiteral("、"))),
-            QStringLiteral("安装 rime-prelude（提供 default.yaml）"));
+            CoreStrings::tr("共享数据目录缺少 default.yaml：%1").arg(sharedDirs.join(CoreStrings::tr("、"))),
+            CoreStrings::tr("安装 rime-prelude（提供 default.yaml）"));
     } else {
-        add(QStringLiteral("rime-shared"), QStringLiteral("Rime 方案"), QStringLiteral("Rime 共享数据"),
+        add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Pass,
-            QStringLiteral("共享数据目录：%1（default.yaml 存在，安装器不会修改它）").arg(sharedDirs.join(QStringLiteral("、"))));
+            CoreStrings::tr("共享数据目录：%1（default.yaml 存在，安装器不会修改它）").arg(sharedDirs.join(CoreStrings::tr("、"))));
     }
     if (environment.rime.rimeDeployerFound) {
-        add(QStringLiteral("rime-deployer"), QStringLiteral("Rime 方案"), QStringLiteral("rime_deployer"),
-            DiagStatus::Pass, QStringLiteral("已找到：%1").arg(environment.rime.rimeDeployerPath));
+        add(QStringLiteral("rime-deployer"), CoreStrings::tr("Rime 方案"), QStringLiteral("rime_deployer"),
+            DiagStatus::Pass, CoreStrings::tr("已找到：%1").arg(environment.rime.rimeDeployerPath));
     } else {
-        add(QStringLiteral("rime-deployer"), QStringLiteral("Rime 方案"), QStringLiteral("rime_deployer"),
-            DiagStatus::Blocking, QStringLiteral("未找到 rime_deployer"),
-            QStringLiteral("安装 librime-bin（提供 rime_deployer）"));
+        add(QStringLiteral("rime-deployer"), CoreStrings::tr("Rime 方案"), QStringLiteral("rime_deployer"),
+            DiagStatus::Blocking, CoreStrings::tr("未找到 rime_deployer"),
+            CoreStrings::tr("安装 librime-bin（提供 rime_deployer）"));
     }
     if (environment.rime.librimeFound) {
-        add(QStringLiteral("rime-runtime"), QStringLiteral("Rime 方案"), QStringLiteral("librime 运行库"),
+        add(QStringLiteral("rime-runtime"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("librime 运行库"),
             DiagStatus::Pass,
-            QStringLiteral("librime 运行库：%1%2").arg(environment.rime.librimeLibraryPath,
+            CoreStrings::tr("librime 运行库：%1%2").arg(environment.rime.librimeLibraryPath,
                                                     environment.rime.librimeVersion.isEmpty()
                                                         ? QString()
-                                                        : QStringLiteral("（%1）").arg(environment.rime.librimeVersion)));
+                                                        : CoreStrings::tr("（%1）").arg(environment.rime.librimeVersion)));
     } else {
-        add(QStringLiteral("rime-runtime"), QStringLiteral("Rime 方案"), QStringLiteral("librime 运行库"),
-            DiagStatus::Warning, QStringLiteral("未找到 librime 运行库（librime.so.1）"),
-            QStringLiteral("安装 librime1；否则 rime_deployer 可能无法运行"));
+        add(QStringLiteral("rime-runtime"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("librime 运行库"),
+            DiagStatus::Warning, CoreStrings::tr("未找到 librime 运行库（librime.so.1）"),
+            CoreStrings::tr("安装 librime1；否则 rime_deployer 可能无法运行"));
     }
     if (environment.rime.rimePlugins.contains(QStringLiteral("lua"))) {
-        add(QStringLiteral("rime-lua"), QStringLiteral("Rime 方案"), QStringLiteral("Lua 插件"), DiagStatus::Pass,
-            QStringLiteral("已发现 Lua 插件（插件目录：%1）")
-                .arg(environment.rime.rimePluginSearchDirs.join(QStringLiteral("、"))));
+        add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Pass,
+            CoreStrings::tr("已发现 Lua 插件（插件目录：%1）")
+                .arg(environment.rime.rimePluginSearchDirs.join(CoreStrings::tr("、"))));
     } else {
-        add(QStringLiteral("rime-lua"), QStringLiteral("Rime 方案"), QStringLiteral("Lua 插件"), DiagStatus::Blocking,
-            QStringLiteral("未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）"),
-            QStringLiteral("安装 librime-plugin-lua"));
+        add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Blocking,
+            CoreStrings::tr("未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）"),
+            CoreStrings::tr("安装 librime-plugin-lua"));
     }
     const QString openccPath = paths.resolveSystemPath(QStringLiteral("/usr/share/opencc/t2s.json"));
     const bool openccAvailable = QFileInfo(openccPath).isFile();
     if (openccAvailable) {
-        add(QStringLiteral("opencc"), QStringLiteral("Rime 方案"), QStringLiteral("OpenCC 简繁转换"), DiagStatus::Pass,
-            QStringLiteral("OpenCC 配置：%1").arg(openccPath));
+        add(QStringLiteral("opencc"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("OpenCC 简繁转换"), DiagStatus::Pass,
+            CoreStrings::tr("OpenCC 配置：%1").arg(openccPath));
     } else {
-        add(QStringLiteral("opencc"), QStringLiteral("Rime 方案"), QStringLiteral("OpenCC 简繁转换"),
+        add(QStringLiteral("opencc"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("OpenCC 简繁转换"),
             DiagStatus::Warning,
-            QStringLiteral("未找到 /usr/share/opencc/t2s.json（方案 simplifier 需要 OpenCC 配置）"),
-            QStringLiteral("安装 libopencc-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 simplifier/opencc_config"));
+            CoreStrings::tr("未找到 /usr/share/opencc/t2s.json（方案 simplifier 需要 OpenCC 配置）"),
+            CoreStrings::tr("安装 libopencc-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 simplifier/opencc_config"));
     }
 
     // 5. 方案源与启用状态
     QString schemeId;
     if (report.resources.schemeDir.isEmpty()) {
-        add(QStringLiteral("scheme-source"), QStringLiteral("Rime 方案"), QStringLiteral("方案源文件"),
+        add(QStringLiteral("scheme-source"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案源文件"),
             DiagStatus::Blocking,
-            report.resources.schemeError.isEmpty() ? QStringLiteral("未找到方案源目录") : report.resources.schemeError,
-            QStringLiteral("使用 --scheme-dir 指定含 manifest.json 的方案目录，或安装 t9linux 方案资源到 share/t9linux/scheme"));
+            report.resources.schemeError.isEmpty() ? CoreStrings::tr("未找到方案源目录") : report.resources.schemeError,
+            CoreStrings::tr("使用 --scheme-dir 指定含 manifest.json 的方案目录，或安装 t9linux 方案资源到 share/t9linux/scheme"));
     } else {
         QString err;
         SchemeManifest manifest;
         if (!validateSchemeDir(report.resources.schemeDir, &err, &manifest)) {
-            add(QStringLiteral("scheme-source"), QStringLiteral("Rime 方案"), QStringLiteral("方案源文件"),
-                DiagStatus::Blocking, err, QStringLiteral("修复方案目录后重新检查"));
+            add(QStringLiteral("scheme-source"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案源文件"),
+                DiagStatus::Blocking, err, CoreStrings::tr("修复方案目录后重新检查"));
         } else {
             report.schemeValid = true;
             report.manifest = manifest;
             schemeId = manifest.schema;
-            add(QStringLiteral("scheme-source"), QStringLiteral("Rime 方案"), QStringLiteral("方案源文件"),
+            add(QStringLiteral("scheme-source"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案源文件"),
                 DiagStatus::Pass,
-                QStringLiteral("方案目录：%1（schema：%2，版本：%3，文件数：%4）")
+                CoreStrings::tr("方案目录：%1（schema：%2，版本：%3，文件数：%4）")
                     .arg(report.resources.schemeDir, manifest.schema,
-                         manifest.version.isEmpty() ? QStringLiteral("未标注") : manifest.version)
+                         manifest.version.isEmpty() ? CoreStrings::tr("未标注") : manifest.version)
                     .arg(manifest.files.size()));
         }
     }
@@ -883,75 +850,75 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         QByteArray existing;
         QString readError;
         if (!readTextFile(customPath, &existing, &readError)) {
-            add(QStringLiteral("scheme-enabled"), QStringLiteral("Rime 方案"), QStringLiteral("方案启用状态"),
+            add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                 DiagStatus::Blocking,
-                QStringLiteral("无法读取用户 custom patch：%1（%2）").arg(customPath, readError),
-                QStringLiteral("检查文件权限后重试"));
+                CoreStrings::tr("无法读取用户 custom patch：%1（%2）").arg(customPath, readError),
+                CoreStrings::tr("检查文件权限后重试"));
         } else if (RimeCustomPatch::containsSchema(existing, schemeId)) {
-            add(QStringLiteral("scheme-enabled"), QStringLiteral("Rime 方案"), QStringLiteral("方案启用状态"),
+            add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                 DiagStatus::Pass,
-                QStringLiteral("方案 %1 已启用（%2）").arg(schemeId, customPath));
+                CoreStrings::tr("方案 %1 已启用（%2）").arg(schemeId, customPath));
         } else {
             QByteArray merged;
             bool changed = false;
             QString mergeError;
             if (!RimeCustomPatch::enableSchema(existing, schemeId, &merged, &changed, &mergeError)) {
-                add(QStringLiteral("scheme-enabled"), QStringLiteral("Rime 方案"), QStringLiteral("方案启用状态"),
+                add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                     DiagStatus::Blocking,
-                    QStringLiteral("现有 %1 无法安全合并：%2").arg(customPath, mergeError),
-                    QStringLiteral("手动修复该文件（需为 flow mapping 的 patch 块）后重试"));
+                    CoreStrings::tr("现有 %1 无法安全合并：%2").arg(customPath, mergeError),
+                    CoreStrings::tr("手动修复该文件（需为 flow mapping 的 patch 块）后重试"));
             } else {
-                add(QStringLiteral("scheme-enabled"), QStringLiteral("Rime 方案"), QStringLiteral("方案启用状态"),
+                add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                     DiagStatus::Warning,
-                    QStringLiteral("方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）")
+                    CoreStrings::tr("方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）")
                         .arg(schemeId, customPath),
-                    QStringLiteral("安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+"));
+                    CoreStrings::tr("安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+"));
             }
         }
     }
 
     // 6. Onboard 虚拟键盘
     if (environment.onboard.installed) {
-        add(QStringLiteral("onboard-installed"), QStringLiteral("Onboard 键盘"), QStringLiteral("Onboard 虚拟键盘"),
-            DiagStatus::Pass, QStringLiteral("已安装：%1").arg(environment.onboard.binaryPath));
+        add(QStringLiteral("onboard-installed"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("Onboard 虚拟键盘"),
+            DiagStatus::Pass, CoreStrings::tr("已安装：%1").arg(environment.onboard.binaryPath));
     } else {
-        add(QStringLiteral("onboard-installed"), QStringLiteral("Onboard 键盘"), QStringLiteral("Onboard 虚拟键盘"),
-            DiagStatus::Warning, QStringLiteral("未安装 Onboard（可选；不安装则跳过屏幕键盘布局）"),
-            QStringLiteral("安装 onboard 后可在控制中心启动 T9 屏幕键盘"));
+        add(QStringLiteral("onboard-installed"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("Onboard 虚拟键盘"),
+            DiagStatus::Warning, CoreStrings::tr("未安装 Onboard（可选；不安装则跳过屏幕键盘布局）"),
+            CoreStrings::tr("安装 onboard 后可在控制中心启动 T9 屏幕键盘"));
     }
     if (report.resources.resourcesDir.isEmpty()) {
-        add(QStringLiteral("onboard-resources"), QStringLiteral("Onboard 键盘"), QStringLiteral("T9 布局资源"),
+        add(QStringLiteral("onboard-resources"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("T9 布局资源"),
             DiagStatus::Warning,
-            report.resources.resourcesError.isEmpty() ? QStringLiteral("未找到 Onboard T9 布局资源")
+            report.resources.resourcesError.isEmpty() ? CoreStrings::tr("未找到 Onboard T9 布局资源")
                                                       : report.resources.resourcesError,
-            QStringLiteral("使用 --resources-dir 指定含 xiaobai-t9.onboard 与 xiaobai-t9.svg 的目录，或安装 t9linux Onboard 资源到 share/t9linux/onboard"));
+            CoreStrings::tr("使用 --resources-dir 指定含 xiaobai-t9.onboard 与 xiaobai-t9.svg 的目录，或安装 t9linux Onboard 资源到 share/t9linux/onboard"));
     } else {
         report.onboardResourcesValid = true;
-        add(QStringLiteral("onboard-resources"), QStringLiteral("Onboard 键盘"), QStringLiteral("T9 布局资源"),
+        add(QStringLiteral("onboard-resources"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("T9 布局资源"),
             DiagStatus::Pass,
-            QStringLiteral("布局资源目录：%1（xiaobai-t9.onboard + xiaobai-t9.svg）").arg(report.resources.resourcesDir));
+            CoreStrings::tr("布局资源目录：%1（xiaobai-t9.onboard + xiaobai-t9.svg）").arg(report.resources.resourcesDir));
     }
     const OnboardAdapter onboard(paths);
     const QString layoutsDir = onboard.userLayoutsDir();
     {
         bool exists = false;
         if (!isWritableDirOrParent(layoutsDir, &exists)) {
-            add(QStringLiteral("onboard-user-dir"), QStringLiteral("Onboard 键盘"), QStringLiteral("Onboard 用户布局目录"),
-                DiagStatus::Warning, QStringLiteral("用户布局目录不可写：%1").arg(layoutsDir),
-                QStringLiteral("检查目录权限；Onboard 布局安装将失败"));
+            add(QStringLiteral("onboard-user-dir"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("Onboard 用户布局目录"),
+                DiagStatus::Warning, CoreStrings::tr("用户布局目录不可写：%1").arg(layoutsDir),
+                CoreStrings::tr("检查目录权限；Onboard 布局安装将失败"));
         } else {
-            add(QStringLiteral("onboard-user-dir"), QStringLiteral("Onboard 键盘"), QStringLiteral("Onboard 用户布局目录"),
+            add(QStringLiteral("onboard-user-dir"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("Onboard 用户布局目录"),
                 DiagStatus::Pass,
-                QStringLiteral("用户布局目录可用：%1%2")
-                    .arg(layoutsDir, exists ? QString() : QStringLiteral("（安装时创建）")));
+                CoreStrings::tr("用户布局目录可用：%1%2")
+                    .arg(layoutsDir, exists ? QString() : CoreStrings::tr("（安装时创建）")));
         }
     }
     {
         const bool layoutPresent = QFileInfo(layoutsDir + QLatin1Char('/') + QString::fromLatin1(kOnboardLayoutFile)).isFile();
-        add(QStringLiteral("onboard-layout-state"), QStringLiteral("Onboard 键盘"), QStringLiteral("T9 布局安装状态"),
+        add(QStringLiteral("onboard-layout-state"), CoreStrings::tr("Onboard 键盘"), CoreStrings::tr("T9 布局安装状态"),
             DiagStatus::Info,
-            layoutPresent ? QStringLiteral("已存在 xiaobai-t9 用户布局文件（安装时会先备份再更新）")
-                          : QStringLiteral("尚未安装 xiaobai-t9 用户布局（安装时写入用户布局目录）"));
+            layoutPresent ? CoreStrings::tr("已存在 xiaobai-t9 用户布局文件（安装时会先备份再更新）")
+                          : CoreStrings::tr("尚未安装 xiaobai-t9 用户布局（安装时写入用户布局目录）"));
     }
 
     // 7. 当前输入法（只读查询）
@@ -964,29 +931,29 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             const ProcessResult process = Process::run(command, 2000);
             if (process.success()) {
                 const QString name = process.stdoutText().trimmed();
-                add(QStringLiteral("current-input-method"), QStringLiteral("输入法框架"), QStringLiteral("当前输入法"),
+                add(QStringLiteral("current-input-method"), CoreStrings::tr("输入法框架"), CoreStrings::tr("当前输入法"),
                     DiagStatus::Info,
-                    name.isEmpty() ? QStringLiteral("无法读取当前输入法名称（输出为空）")
-                                   : QStringLiteral("当前输入法：%1").arg(name));
+                    name.isEmpty() ? CoreStrings::tr("无法读取当前输入法名称（输出为空）")
+                                   : CoreStrings::tr("当前输入法：%1").arg(name));
             } else {
-                add(QStringLiteral("current-input-method"), QStringLiteral("输入法框架"), QStringLiteral("当前输入法"),
-                    DiagStatus::Info, QStringLiteral("无法读取当前输入法：%1").arg(process.summary()));
+                add(QStringLiteral("current-input-method"), CoreStrings::tr("输入法框架"), CoreStrings::tr("当前输入法"),
+                    DiagStatus::Info, CoreStrings::tr("无法读取当前输入法：%1").arg(process.summary()));
             }
         } else {
-            add(QStringLiteral("current-input-method"), QStringLiteral("输入法框架"), QStringLiteral("当前输入法"),
-                DiagStatus::Info, QStringLiteral("输入法守护进程未运行，无法读取当前输入法"));
+            add(QStringLiteral("current-input-method"), CoreStrings::tr("输入法框架"), CoreStrings::tr("当前输入法"),
+                DiagStatus::Info, CoreStrings::tr("输入法守护进程未运行，无法读取当前输入法"));
         }
     }
 
     // 8. 安装事务
     report.installTransactions = committedInstallTransactions(paths);
     if (report.installTransactions.isEmpty()) {
-        add(QStringLiteral("transactions"), QStringLiteral("依赖与事务"), QStringLiteral("安装事务"), DiagStatus::Info,
-            QStringLiteral("尚无已提交的安装事务"));
+        add(QStringLiteral("transactions"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("安装事务"), DiagStatus::Info,
+            CoreStrings::tr("尚无已提交的安装事务"));
     } else {
-        add(QStringLiteral("transactions"), QStringLiteral("依赖与事务"), QStringLiteral("安装事务"), DiagStatus::Info,
-            QStringLiteral("检测到 %1 次已提交的安装事务，可在“卸载/回滚”页恢复").arg(report.installTransactions.size()),
-            QStringLiteral("回滚前会先备份当前状态；回滚后可重新安装"));
+        add(QStringLiteral("transactions"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("安装事务"), DiagStatus::Info,
+            CoreStrings::tr("检测到 %1 次已提交的安装事务，可在“卸载/回滚”页恢复").arg(report.installTransactions.size()),
+            CoreStrings::tr("回滚前会先备份当前状态；回滚后可重新安装"));
     }
 
     // 9. 缺失依赖与 pkexec 安装命令
@@ -1017,20 +984,20 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         report.dependencyCommand = Command();
     }
     if (report.missingPackages.isEmpty()) {
-        add(QStringLiteral("dependencies"), QStringLiteral("依赖与事务"), QStringLiteral("依赖检查"), DiagStatus::Pass,
-            QStringLiteral("未发现缺失依赖"));
+        add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"), DiagStatus::Pass,
+            CoreStrings::tr("未发现缺失依赖"));
     } else if (report.dependencyCommandValid) {
-        add(QStringLiteral("dependencies"), QStringLiteral("依赖与事务"), QStringLiteral("依赖检查"),
+        add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"),
             DiagStatus::Warning,
-            QStringLiteral("缺少依赖：%1；建议命令：%2")
-                .arg(report.missingPackages.join(QStringLiteral("、")), report.dependencyCommand.displayString()),
-            QStringLiteral("可在“安装选项”页点击“安装缺失依赖…”（pkexec 会请求管理员授权），或手动执行上述命令"));
+            CoreStrings::tr("缺少依赖：%1；建议命令：%2")
+                .arg(report.missingPackages.join(CoreStrings::tr("、")), report.dependencyCommand.displayString()),
+            CoreStrings::tr("可在“环境检查”页点击“安装缺失依赖…”（pkexec 会请求管理员授权），或手动执行上述命令"));
     } else {
-        add(QStringLiteral("dependencies"), QStringLiteral("依赖与事务"), QStringLiteral("依赖检查"),
+        add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"),
             DiagStatus::Warning,
-            QStringLiteral("缺少依赖：%1（%2）").arg(report.missingPackages.join(QStringLiteral("、")),
+            CoreStrings::tr("缺少依赖：%1（%2）").arg(report.missingPackages.join(CoreStrings::tr("、")),
                                                 report.dependencyCommandError),
-            QStringLiteral("请手动安装：%1").arg(report.missingPackages.join(QLatin1Char(' '))));
+            CoreStrings::tr("请手动安装：%1").arg(report.missingPackages.join(QLatin1Char(' '))));
     }
 
     return report;
@@ -1043,23 +1010,23 @@ bool buildInstallRequest(const DiagnosticsReport &report, const InstallOptions &
                          QString *error)
 {
     if (!request) {
-        return setError(error, QStringLiteral("内部错误：request 为空"));
+        return setError(error, CoreStrings::tr("内部错误：request 为空"));
     }
     if (!report.installReady()) {
         const QStringList blockers = report.blockingMessages();
-        return setError(error, QStringLiteral("环境检查存在阻塞项：%1")
-                                   .arg(blockers.isEmpty() ? QStringLiteral("未知原因") : blockers.join(QStringLiteral("；"))));
+        return setError(error, CoreStrings::tr("环境检查存在阻塞项：%1")
+                                   .arg(blockers.isEmpty() ? CoreStrings::tr("未知原因") : blockers.join(CoreStrings::tr("；"))));
     }
     if (!report.schemeValid || report.resources.schemeDir.isEmpty()) {
-        return setError(error, report.resources.schemeError.isEmpty() ? QStringLiteral("方案源文件无效")
+        return setError(error, report.resources.schemeError.isEmpty() ? CoreStrings::tr("方案源文件无效")
                                                                       : report.resources.schemeError);
     }
     if (report.selectedFramework == FcitxFramework::Unknown || !report.selectionValid) {
-        return setError(error, QStringLiteral("未选择可用的输入法框架"));
+        return setError(error, CoreStrings::tr("未选择可用的输入法框架"));
     }
     if (options.installOnboard && !report.onboardResourcesValid) {
         return setError(error, report.resources.resourcesError.isEmpty()
-                                   ? QStringLiteral("未找到有效的 Onboard 布局资源")
+                                   ? CoreStrings::tr("未找到有效的 Onboard 布局资源")
                                    : report.resources.resourcesError);
     }
     InstallRequest result;
@@ -1082,10 +1049,10 @@ bool buildDependencyInstallCommand(const DiagnosticsReport &report, const QProce
                                    Command *command, QString *error)
 {
     if (!command) {
-        return setError(error, QStringLiteral("内部错误：command 为空"));
+        return setError(error, CoreStrings::tr("内部错误：command 为空"));
     }
     if (report.missingPackages.isEmpty()) {
-        return setError(error, QStringLiteral("没有缺失的依赖"));
+        return setError(error, CoreStrings::tr("没有缺失的依赖"));
     }
     const QString manager = report.environment.packageManagerName.isEmpty()
                                 ? QStringLiteral("apt-get")
@@ -1094,7 +1061,7 @@ bool buildDependencyInstallCommand(const DiagnosticsReport &report, const QProce
     const Command result =
         DependencyInstaller::buildInstallCommand(report.missingPackages, manager, environment, &commandError);
     if (!result.isValid()) {
-        return setError(error, commandError.isEmpty() ? QStringLiteral("无法构造依赖安装命令") : commandError);
+        return setError(error, commandError.isEmpty() ? CoreStrings::tr("无法构造依赖安装命令") : commandError);
     }
     *command = result;
     return true;
@@ -1239,85 +1206,85 @@ QJsonObject uninstallResultToJson(const UninstallResult &result)
 QString formatDiagnosticsText(const DiagnosticsReport &report)
 {
     QString out;
-    out += QStringLiteral("小白 T9 安装器 · 环境检查\n");
+    out += CoreStrings::tr("小白 T9 安装器 · 环境检查\n");
     for (const DiagItem &item : report.items) {
-        out += QStringLiteral("[%1] %2 · %3：%4\n")
+        out += CoreStrings::tr("[%1] %2 · %3：%4\n")
                    .arg(diagStatusLabel(item.status), item.category, item.title, item.detail);
         if (!item.suggestion.isEmpty()) {
-            out += QStringLiteral("       建议：%1\n").arg(item.suggestion);
+            out += CoreStrings::tr("       建议：%1\n").arg(item.suggestion);
         }
     }
-    out += QStringLiteral("—— 汇总 ——\n");
-    out += QStringLiteral("共 %1 项：通过 %2，提醒 %3，阻塞 %4，信息 %5\n")
+    out += CoreStrings::tr("—— 汇总 ——\n");
+    out += CoreStrings::tr("共 %1 项：通过 %2，提醒 %3，阻塞 %4，信息 %5\n")
                .arg(report.items.size())
                .arg(report.passCount())
                .arg(report.warningCount())
                .arg(report.blockingCount())
                .arg(report.infoCount());
-    out += QStringLiteral("选定框架：%1\n")
+    out += CoreStrings::tr("选定框架：%1\n")
                .arg(report.selectedFramework == FcitxFramework::Unknown
-                        ? QStringLiteral("无（未检测到可用框架）")
+                        ? CoreStrings::tr("无（未检测到可用框架）")
                         : fcitxFrameworkDisplayName(report.selectedFramework));
-    out += QStringLiteral("方案目录：%1\n")
-               .arg(report.resources.schemeDir.isEmpty() ? QStringLiteral("未找到") : report.resources.schemeDir);
-    out += QStringLiteral("Onboard 资源目录：%1\n")
-               .arg(report.resources.resourcesDir.isEmpty() ? QStringLiteral("未找到") : report.resources.resourcesDir);
-    out += QStringLiteral("缺失依赖：%1\n")
-               .arg(report.missingPackages.isEmpty() ? QStringLiteral("无")
-                                                     : report.missingPackages.join(QStringLiteral("、")));
+    out += CoreStrings::tr("方案目录：%1\n")
+               .arg(report.resources.schemeDir.isEmpty() ? CoreStrings::tr("未找到") : report.resources.schemeDir);
+    out += CoreStrings::tr("Onboard 资源目录：%1\n")
+               .arg(report.resources.resourcesDir.isEmpty() ? CoreStrings::tr("未找到") : report.resources.resourcesDir);
+    out += CoreStrings::tr("缺失依赖：%1\n")
+               .arg(report.missingPackages.isEmpty() ? CoreStrings::tr("无")
+                                                     : report.missingPackages.join(CoreStrings::tr("、")));
     if (!report.missingPackages.isEmpty()) {
         if (report.dependencyCommandValid) {
-            out += QStringLiteral("依赖安装命令：%1\n").arg(report.dependencyCommand.displayString());
+            out += CoreStrings::tr("依赖安装命令：%1\n").arg(report.dependencyCommand.displayString());
         } else {
-            out += QStringLiteral("依赖安装命令：无法生成（%1）\n").arg(report.dependencyCommandError);
+            out += CoreStrings::tr("依赖安装命令：无法生成（%1）\n").arg(report.dependencyCommandError);
         }
     }
-    out += report.installReady() ? QStringLiteral("结论：环境满足安装条件，可执行一键部署\n")
-                                 : QStringLiteral("结论：存在 %1 项阻塞，暂不能安装\n").arg(report.blockingCount());
+    out += report.installReady() ? CoreStrings::tr("结论：环境满足安装条件，可执行一键部署\n")
+                                 : CoreStrings::tr("结论：存在 %1 项阻塞，暂不能安装\n").arg(report.blockingCount());
     return out;
 }
 
 QString formatInstallResultText(const InstallResult &result)
 {
     QString out;
-    out += QStringLiteral("结果：%1\n").arg(result.ok ? QStringLiteral("成功") : QStringLiteral("失败"));
+    out += CoreStrings::tr("结果：%1\n").arg(result.ok ? CoreStrings::tr("成功") : CoreStrings::tr("失败"));
     if (!result.ok) {
-        out += QStringLiteral("回滚：%1\n")
-                   .arg(result.rolledBack ? QStringLiteral("已完成（用户目录已恢复安装前状态）")
-                                          : QStringLiteral("未回滚（请查看错误信息并人工检查）"));
+        out += CoreStrings::tr("回滚：%1\n")
+                   .arg(result.rolledBack ? CoreStrings::tr("已完成（用户目录已恢复安装前状态）")
+                                          : CoreStrings::tr("未回滚（请查看错误信息并人工检查）"));
     }
-    out += QStringLiteral("事务 ID：%1\n")
-               .arg(result.transactionId.isEmpty() ? QStringLiteral("（无）") : result.transactionId);
-    out += QStringLiteral("框架：%1\n")
-               .arg(result.frameworkId.isEmpty() ? QStringLiteral("未知") : result.frameworkId);
-    out += QStringLiteral("Rime 用户目录：%1\n")
-               .arg(result.rimeUserDir.isEmpty() ? QStringLiteral("（无）") : result.rimeUserDir);
-    out += QStringLiteral("fcitx 配置：%1\n")
-               .arg(result.profilePath.isEmpty() ? QStringLiteral("（无）") : result.profilePath);
-    out += QStringLiteral("Rime 共享数据：%1\n")
-               .arg(result.sharedDataDir.isEmpty() ? QStringLiteral("（无）") : result.sharedDataDir);
-    out += QStringLiteral("已部署 Rime：%1\n").arg(yesNo(result.deployed));
-    out += QStringLiteral("已重载输入法：%1\n").arg(yesNo(result.reloaded));
+    out += CoreStrings::tr("事务 ID：%1\n")
+               .arg(result.transactionId.isEmpty() ? CoreStrings::tr("（无）") : result.transactionId);
+    out += CoreStrings::tr("框架：%1\n")
+               .arg(result.frameworkId.isEmpty() ? CoreStrings::tr("未知") : result.frameworkId);
+    out += CoreStrings::tr("Rime 用户目录：%1\n")
+               .arg(result.rimeUserDir.isEmpty() ? CoreStrings::tr("（无）") : result.rimeUserDir);
+    out += CoreStrings::tr("fcitx 配置：%1\n")
+               .arg(result.profilePath.isEmpty() ? CoreStrings::tr("（无）") : result.profilePath);
+    out += CoreStrings::tr("Rime 共享数据：%1\n")
+               .arg(result.sharedDataDir.isEmpty() ? CoreStrings::tr("（无）") : result.sharedDataDir);
+    out += CoreStrings::tr("已部署 Rime：%1\n").arg(yesNo(result.deployed));
+    out += CoreStrings::tr("已重载输入法：%1\n").arg(yesNo(result.reloaded));
     if (!result.writtenPaths.isEmpty()) {
-        out += QStringLiteral("写入/变更路径：\n");
+        out += CoreStrings::tr("写入/变更路径：\n");
         for (const QString &path : result.writtenPaths) {
             out += QStringLiteral("  - %1\n").arg(path);
         }
     }
     if (!result.onboardTargets.isEmpty()) {
-        out += QStringLiteral("Onboard 布局目标：\n");
+        out += CoreStrings::tr("Onboard 布局目标：\n");
         for (const QString &path : result.onboardTargets) {
             out += QStringLiteral("  - %1\n").arg(path);
         }
     }
     if (!result.warnings.isEmpty()) {
-        out += QStringLiteral("警告：\n");
+        out += CoreStrings::tr("警告：\n");
         for (const QString &warning : result.warnings) {
             out += QStringLiteral("  - %1\n").arg(warning);
         }
     }
     if (!result.error.isEmpty()) {
-        out += QStringLiteral("错误：%1\n").arg(result.error);
+        out += CoreStrings::tr("错误：%1\n").arg(result.error);
     }
     return out;
 }
@@ -1325,14 +1292,14 @@ QString formatInstallResultText(const InstallResult &result)
 QString formatInstallLog(const InstallRequest &request, const InstallResult &result)
 {
     QString out;
-    out += QStringLiteral("== 小白 T9 一键部署安装 ==\n");
-    out += QStringLiteral("方案来源：%1\n").arg(request.sourceRimeDir);
-    out += QStringLiteral("目标框架：%1\n").arg(fcitxFrameworkDisplayName(request.framework));
-    out += QStringLiteral("选项：启用方案=%1，配置 fcitx=%2，部署 Rime=%3，重载输入法=%4，安装 Onboard 布局=%5，覆盖=%6\n")
+    out += CoreStrings::tr("== 小白 T9 一键部署安装 ==\n");
+    out += CoreStrings::tr("方案来源：%1\n").arg(request.sourceRimeDir);
+    out += CoreStrings::tr("目标框架：%1\n").arg(fcitxFrameworkDisplayName(request.framework));
+    out += CoreStrings::tr("选项：启用方案=%1，配置 fcitx=%2，部署 Rime=%3，重载输入法=%4，安装 Onboard 布局=%5，覆盖=%6\n")
                .arg(yesNo(request.enableSchema), yesNo(request.configureFcitx), yesNo(request.deployRime),
                     yesNo(request.reloadFcitx), yesNo(request.installOnboard), yesNo(request.force));
     if (!result.plan.isEmpty()) {
-        out += QStringLiteral("步骤计划：\n");
+        out += CoreStrings::tr("步骤计划：\n");
         for (const QString &step : result.plan) {
             out += QStringLiteral("  - %1\n").arg(step);
         }
@@ -1344,28 +1311,28 @@ QString formatInstallLog(const InstallRequest &request, const InstallResult &res
 QString formatUninstallResultText(const UninstallResult &result)
 {
     QString out;
-    out += QStringLiteral("== 小白 T9 卸载/回滚 ==\n");
-    out += QStringLiteral("结果：%1\n").arg(result.ok ? QStringLiteral("成功") : QStringLiteral("失败"));
-    out += QStringLiteral("事务 ID：%1\n")
-               .arg(result.transactionId.isEmpty() ? QStringLiteral("（未指定，恢复最近一次安装事务）")
+    out += CoreStrings::tr("== 小白 T9 卸载/回滚 ==\n");
+    out += CoreStrings::tr("结果：%1\n").arg(result.ok ? CoreStrings::tr("成功") : CoreStrings::tr("失败"));
+    out += CoreStrings::tr("事务 ID：%1\n")
+               .arg(result.transactionId.isEmpty() ? CoreStrings::tr("（未指定，恢复最近一次安装事务）")
                                                    : result.transactionId);
-    out += QStringLiteral("恢复事务数：%1\n").arg(result.transactionsRestored);
-    out += QStringLiteral("重新部署 Rime：%1\n").arg(yesNo(result.redeployed));
-    out += QStringLiteral("重载输入法：%1\n").arg(yesNo(result.reloaded));
+    out += CoreStrings::tr("恢复事务数：%1\n").arg(result.transactionsRestored);
+    out += CoreStrings::tr("重新部署 Rime：%1\n").arg(yesNo(result.redeployed));
+    out += CoreStrings::tr("重载输入法：%1\n").arg(yesNo(result.reloaded));
     if (!result.restoredPaths.isEmpty()) {
-        out += QStringLiteral("恢复路径：\n");
+        out += CoreStrings::tr("恢复路径：\n");
         for (const QString &path : result.restoredPaths) {
             out += QStringLiteral("  - %1\n").arg(path);
         }
     }
     if (!result.warnings.isEmpty()) {
-        out += QStringLiteral("警告：\n");
+        out += CoreStrings::tr("警告：\n");
         for (const QString &warning : result.warnings) {
             out += QStringLiteral("  - %1\n").arg(warning);
         }
     }
     if (!result.error.isEmpty()) {
-        out += QStringLiteral("错误：%1\n").arg(result.error);
+        out += CoreStrings::tr("错误：%1\n").arg(result.error);
     }
     return out;
 }
@@ -1385,11 +1352,11 @@ HeadlessResult runHeadlessCheck(const CliOptions &options, const HeadlessContext
 HeadlessResult runHeadlessInstall(const CliOptions &options, const HeadlessContext &context)
 {
     if (!options.yes) {
-        return errorResult(QStringLiteral("非交互安装必须显式传入 --yes"), 1);
+        return errorResult(CoreStrings::tr("非交互安装必须显式传入 --yes"), 1);
     }
     const DiagnosticsReport report = diagnosticsForCli(options, context);
     if (!report.installReady()) {
-        QString message = QStringLiteral("环境检查未通过，拒绝安装：\n");
+        QString message = CoreStrings::tr("环境检查未通过，拒绝安装：\n");
         for (const QString &blocker : report.blockingMessages()) {
             message += QStringLiteral("  - %1\n").arg(blocker);
         }
@@ -1405,7 +1372,7 @@ HeadlessResult runHeadlessInstall(const CliOptions &options, const HeadlessConte
     InstallRequest request;
     QString error;
     if (!buildInstallRequest(report, installOptions, &request, &error)) {
-        return errorResult(QStringLiteral("无法构造安装请求：%1").arg(error), 1);
+        return errorResult(CoreStrings::tr("无法构造安装请求：%1").arg(error), 1);
     }
     const InstallService service(XdgPaths(context.environment));
     const InstallResult result = service.install(request);
@@ -1421,7 +1388,7 @@ HeadlessResult runHeadlessInstall(const CliOptions &options, const HeadlessConte
 HeadlessResult runHeadlessUninstall(const CliOptions &options, const HeadlessContext &context)
 {
     if (!options.yes) {
-        return errorResult(QStringLiteral("非交互卸载/回滚必须显式传入 --yes"), 1);
+        return errorResult(CoreStrings::tr("非交互卸载/回滚必须显式传入 --yes"), 1);
     }
     const InstallService service(XdgPaths(context.environment));
     const UninstallResult result = service.uninstall(options.transactionId, true, true);
@@ -1453,16 +1420,16 @@ HeadlessResult runHeadlessDepsPlan(const CliOptions &options, const HeadlessCont
         }
         return okResult(jsonText(root), planReady ? 0 : 2);
     }
-    QString out = QStringLiteral("== 小白 T9 依赖计划 ==\n");
+    QString out = CoreStrings::tr("== 小白 T9 依赖计划 ==\n");
     if (report.missingPackages.isEmpty()) {
-        out += QStringLiteral("缺失依赖：无\n");
+        out += CoreStrings::tr("缺失依赖：无\n");
     } else {
-        out += QStringLiteral("缺失依赖：%1\n").arg(report.missingPackages.join(QStringLiteral("、")));
+        out += CoreStrings::tr("缺失依赖：%1\n").arg(report.missingPackages.join(CoreStrings::tr("、")));
         if (report.dependencyCommandValid) {
-            out += QStringLiteral("建议命令：%1\n").arg(report.dependencyCommand.displayString());
-            out += QStringLiteral("说明：该命令通过 pkexec 请求管理员授权；执行需显式运行 --install-deps --yes\n");
+            out += CoreStrings::tr("建议命令：%1\n").arg(report.dependencyCommand.displayString());
+            out += CoreStrings::tr("说明：该命令通过 pkexec 请求管理员授权；执行需显式运行 --install-deps --yes\n");
         } else {
-            out += QStringLiteral("无法生成安装命令：%1\n").arg(report.dependencyCommandError);
+            out += CoreStrings::tr("无法生成安装命令：%1\n").arg(report.dependencyCommandError);
         }
     }
     return okResult(out, planReady ? 0 : 2);
@@ -1471,7 +1438,7 @@ HeadlessResult runHeadlessDepsPlan(const CliOptions &options, const HeadlessCont
 HeadlessResult runHeadlessInstallDeps(const CliOptions &options, const HeadlessContext &context)
 {
     if (!options.yes) {
-        return errorResult(QStringLiteral("非交互安装依赖必须显式传入 --yes"), 1);
+        return errorResult(CoreStrings::tr("非交互安装依赖必须显式传入 --yes"), 1);
     }
     const DiagnosticsReport report = diagnosticsForCli(options, context);
     if (report.missingPackages.isEmpty()) {
@@ -1481,12 +1448,12 @@ HeadlessResult runHeadlessInstallDeps(const CliOptions &options, const HeadlessC
             root.insert(QStringLiteral("missingPackages"), QJsonArray());
             return okResult(jsonText(root), 0);
         }
-        return okResult(QStringLiteral("没有缺失的依赖，无需安装。\n"), 0);
+        return okResult(CoreStrings::tr("没有缺失的依赖，无需安装。\n"), 0);
     }
     QString error;
     Command command;
     if (!buildDependencyInstallCommand(report, context.environment, &command, &error)) {
-        return errorResult(QStringLiteral("无法构造依赖安装命令：%1").arg(error), 2);
+        return errorResult(CoreStrings::tr("无法构造依赖安装命令：%1").arg(error), 2);
     }
     const ProcessResult process = Process::run(command, 600000);
     if (options.json) {
@@ -1503,15 +1470,15 @@ HeadlessResult runHeadlessInstallDeps(const CliOptions &options, const HeadlessC
         root.insert(QStringLiteral("stderr"), process.stderrText());
         return okResult(jsonText(root), process.success() ? 0 : 1);
     }
-    QString out = QStringLiteral("== 小白 T9 依赖安装（pkexec）==\n");
-    out += QStringLiteral("缺失依赖：%1\n").arg(report.missingPackages.join(QStringLiteral("、")));
-    out += QStringLiteral("命令：%1\n").arg(command.displayString());
-    out += QStringLiteral("结果：%1\n").arg(process.summary());
+    QString out = CoreStrings::tr("== 小白 T9 依赖安装（pkexec）==\n");
+    out += CoreStrings::tr("缺失依赖：%1\n").arg(report.missingPackages.join(CoreStrings::tr("、")));
+    out += CoreStrings::tr("命令：%1\n").arg(command.displayString());
+    out += CoreStrings::tr("结果：%1\n").arg(process.summary());
     if (!process.stdoutText().trimmed().isEmpty()) {
-        out += QStringLiteral("标准输出：\n%1\n").arg(process.stdoutText().trimmed());
+        out += CoreStrings::tr("标准输出：\n%1\n").arg(process.stdoutText().trimmed());
     }
     if (!process.stderrText().trimmed().isEmpty()) {
-        out += QStringLiteral("标准错误：\n%1\n").arg(process.stderrText().trimmed());
+        out += CoreStrings::tr("标准错误：\n%1\n").arg(process.stderrText().trimmed());
     }
     return okResult(out, process.success() ? 0 : 1);
 }

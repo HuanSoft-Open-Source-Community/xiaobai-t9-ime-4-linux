@@ -3,6 +3,8 @@
 // 以隔离 XDG/sysroot 夹具运行“安装后的” t9-installer 与 t9-settings，验证安装树自洽：
 //   - scheme/ 与 Onboard 资源随前缀安装到 <prefix>/share/t9linux/{scheme,onboard}；
 //   - 安装后的 t9-installer 自动优先发现安装前缀资源（不依赖编译期源码路径或 --scheme-dir）；
+//   - 翻译目录、三个应用图标与桌面入口（installer/settings/keyboard）及软键盘包装器
+//     t9-onboard 随安装树提供，--lang 对安装后的两个程序生效；
 //   - 安装后的 t9-installer --check --json 与 t9-settings --screenshot 可独立运行。
 // 所有写入仅发生在 T9_TEST_TMP 下；不触碰宿主系统。
 #include "installer_fixture.h"
@@ -152,8 +154,12 @@ int main(int argc, char **argv)
 
     const QString installedScheme = prefix + "/share/t9linux/scheme";
     const QString installedOnboard = prefix + "/share/t9linux/onboard";
+    const QString installedI18n = prefix + "/share/t9linux/i18n";
+    const QString installedIcons = prefix + "/share/icons/hicolor/scalable/apps";
+    const QString installedDesktop = prefix + "/share/applications";
     const QString installedInstaller = prefix + "/bin/t9-installer";
     const QString installedSettings = prefix + "/bin/t9-settings";
+    const QString installedOnboardWrapper = prefix + "/bin/t9-onboard";
 
     // 2) 安装前缀落在 T9_TEST_TMP 内，且可执行文件与资源齐备
     {
@@ -162,25 +168,75 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, canonicalPrefix.startsWith(QFileInfo(tempRoot).canonicalFilePath() + QLatin1Char('/')));
         T9_CHECK(ctx, QFileInfo(installedInstaller).isExecutable());
         T9_CHECK(ctx, QFileInfo(installedSettings).isExecutable());
+        T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isFile());
+        T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isExecutable());
+        T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(installedOnboardWrapper)),
+                          QStringLiteral("onboard-background.png"));
         T9_CHECK(ctx, QFileInfo(installedScheme + "/manifest.json").isFile());
         T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.schema.yaml").isFile());
         T9_CHECK(ctx, QFileInfo(installedScheme + "/xiaobai_simp.dict.yaml").isFile());
         T9_CHECK(ctx, QFileInfo(installedScheme + "/dicts/word.dict.yaml").isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.onboard").isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.svg").isFile());
+        const QString appId = QStringLiteral("cn.org.huansoft.xiaobai-t9-ime");
+        for (const QString &suffix : {QStringLiteral(".installer"), QStringLiteral(".settings"),
+                                      QStringLiteral(".keyboard")}) {
+            const QString svg = installedIcons + QLatin1Char('/') + appId + suffix
+                + QStringLiteral(".svg");
+            const QString desktop = installedDesktop + QLatin1Char('/') + appId + suffix
+                + QStringLiteral(".desktop");
+            T9_CHECK(ctx, QFileInfo(svg).isFile());
+            T9_CHECK(ctx, QFileInfo(desktop).isFile());
+            if (QFileInfo(svg).isFile()) {
+                const QString content = QString::fromUtf8(readFile(svg));
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("<svg"));
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("viewBox="));
+            }
+            if (QFileInfo(desktop).isFile()) {
+                const QString content = QString::fromUtf8(readFile(desktop));
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("Icon=") + appId + suffix);
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("X-Deepin-AppID=") + appId);
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("Name[zh_CN]="));
+                T9_CHECK_CONTAINS(ctx, content, QStringLiteral("Name[en_US]="));
+            }
+        }
+        const QString installerDesktop =
+            QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".installer.desktop"));
+        const QString settingsDesktop =
+            QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".settings.desktop"));
+        const QString keyboardDesktop =
+            QString::fromUtf8(readFile(installedDesktop + "/" + appId + ".keyboard.desktop"));
+        T9_CHECK_CONTAINS(ctx, installerDesktop, QStringLiteral("Exec=t9-installer"));
+        T9_CHECK_CONTAINS(ctx, settingsDesktop, QStringLiteral("Exec=t9-settings"));
+        // 软键盘入口调用安装到同前缀 bin 的包装器 t9-onboard（安装树副本保持相对 Exec）。
+        T9_CHECK_CONTAINS(ctx, keyboardDesktop,
+                          QStringLiteral("Exec=t9-onboard --layout xiaobai-t9 --size 380x413"));
+        T9_CHECK_NOT_CONTAINS(ctx, keyboardDesktop, QStringLiteral("Exec=/opt/apps/"));
+#ifdef T9_TEST_TRANSLATIONS_EXPECTED
+        for (const QString &name : {QStringLiteral("t9-installer_zh_CN.qm"),
+                                    QStringLiteral("t9-installer_en_US.qm"),
+                                    QStringLiteral("t9-settings_zh_CN.qm"),
+                                    QStringLiteral("t9-settings_en_US.qm")}) {
+            const QFileInfo qm(installedI18n + QLatin1Char('/') + name);
+            T9_CHECK(ctx, qm.isFile() && qm.size() > 0);
+        }
+#endif
     }
 
-    // 3) 按安装清单核对方案负载（20 个清单项，跳过 default.custom.yaml 模板后为 19 个）
+    // 3) 按安装清单核对方案负载：除 default.custom.yaml 模板外，每个清单项都必须落盘；
+    //    条目总数随方案清单动态变化，不在此写死。
+    int payloadCount = 0;
     {
         const QJsonObject manifest =
             parseJsonObject(QString::fromUtf8(readFile(installedScheme + "/manifest.json")));
         const QJsonArray files = manifest.value(QStringLiteral("files")).toArray();
-        T9_CHECK_EQ(ctx, files.size(), 20);
-        int payloadCount = 0;
+        T9_CHECK(ctx, files.size() > 0);
+        bool hasTemplate = false;
         for (const QJsonValue &value : files) {
             const QString relative = value.toString();
             T9_CHECK(ctx, !relative.isEmpty());
             if (relative == QLatin1String("default.custom.yaml")) {
+                hasTemplate = true;
                 continue;
             }
             const QFileInfo file(installedScheme + QLatin1Char('/') + relative);
@@ -189,7 +245,8 @@ int main(int argc, char **argv)
                 ++payloadCount;
             }
         }
-        T9_CHECK_EQ(ctx, payloadCount, 19);
+        T9_CHECK_EQ(ctx, payloadCount,
+                    files.size() - (hasTemplate ? 1 : 0));
         T9_CHECK_EQ(ctx, manifest.value(QStringLiteral("schema")).toString(),
                     QStringLiteral("xiaobai_simp"));
     }
@@ -224,14 +281,77 @@ int main(int argc, char **argv)
         if (resourceCandidates.size() > 0) {
             T9_CHECK_EQ(ctx, resourceCandidates.at(0).toString(), installedOnboard);
         }
-        T9_CHECK_EQ(ctx, root.value(QStringLiteral("scheme")).toObject().value(QStringLiteral("fileCount")).toInt(), 19);
+        T9_CHECK_EQ(ctx, root.value(QStringLiteral("scheme")).toObject()
+                            .value(QStringLiteral("fileCount")).toInt(),
+                    payloadCount);
         T9_CHECK_EQ(ctx, root.value(QStringLiteral("framework")).toObject()
                             .value(QStringLiteral("selected")).toString(), QStringLiteral("fcitx5"));
         // --check 只读：不得创建事务目录。
         T9_CHECK(ctx, !QFileInfo::exists(f.stateHome + QStringLiteral("/t9linux/transactions")));
     }
 
-    // 5) 安装后的 t9-settings 以离线模式渲染截图，验证安装树中的程序可独立运行。
+    // 5) 安装后的命令行界面语言：--lang 覆盖系统语言，翻译缺失时回退中文。
+    {
+        QProcessEnvironment env = f.env;
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), f.root + QStringLiteral("/runtime"));
+        if (!qEnvironmentVariable("T9_INSTALLER_RUNNER").isEmpty()) {
+            const QString rootfs =
+                qEnvironmentVariable("T9_HOST_ROOTFS", QStringLiteral("/run/host/rootfs"));
+            const QString platforms = rootfs + QStringLiteral("/usr/lib/") + hostMultiarchTriple()
+                + QStringLiteral("/qt6/plugins/platforms");
+            if (QFileInfo(platforms).isDir()) {
+                env.insert(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"), platforms);
+            }
+        }
+
+        const RunResult installerEn = runInstalled(
+            installedInstaller, {QStringLiteral("--help"), QStringLiteral("--lang"), QStringLiteral("en_US")},
+            env, workDir, 60000);
+        T9_CHECK(ctx, installerEn.started && installerEn.exitCode == 0);
+        if (installerEn.exitCode == 0) {
+            T9_CHECK_CONTAINS(ctx, installerEn.standardOutput, QStringLiteral("Usage:"));
+            T9_CHECK_CONTAINS(ctx, installerEn.standardOutput, QStringLiteral("Common options:"));
+            T9_CHECK_NOT_CONTAINS(ctx, installerEn.standardOutput, QStringLiteral("用法："));
+        }
+        const RunResult installerZh = runInstalled(
+            installedInstaller, {QStringLiteral("--help"), QStringLiteral("--lang"), QStringLiteral("zh_CN")},
+            env, workDir, 60000);
+        T9_CHECK(ctx, installerZh.started && installerZh.exitCode == 0);
+        if (installerZh.exitCode == 0) {
+            T9_CHECK_CONTAINS(ctx, installerZh.standardOutput, QStringLiteral("用法："));
+            T9_CHECK_NOT_CONTAINS(ctx, installerZh.standardOutput, QStringLiteral("Usage:"));
+        }
+
+        const RunResult settingsEn = runInstalled(
+            installedSettings, {QStringLiteral("--help"), QStringLiteral("--lang"), QStringLiteral("en_US")},
+            env, workDir, 60000);
+        T9_CHECK(ctx, settingsEn.started && settingsEn.exitCode == 0);
+        if (settingsEn.exitCode == 0) {
+            T9_CHECK_CONTAINS(ctx, settingsEn.standardOutput,
+                              QStringLiteral("Xiaobai T9 Control Center:"));
+            T9_CHECK_NOT_CONTAINS(ctx, settingsEn.standardOutput,
+                                  QStringLiteral("小白 T9 控制中心："));
+        }
+        const RunResult settingsZh = runInstalled(
+            installedSettings, {QStringLiteral("--help"), QStringLiteral("--lang"), QStringLiteral("zh_CN")},
+            env, workDir, 60000);
+        T9_CHECK(ctx, settingsZh.started && settingsZh.exitCode == 0);
+        if (settingsZh.exitCode == 0) {
+            T9_CHECK_CONTAINS(ctx, settingsZh.standardOutput, QStringLiteral("小白 T9 控制中心："));
+            T9_CHECK_NOT_CONTAINS(ctx, settingsZh.standardOutput,
+                                  QStringLiteral("Xiaobai T9 Control Center:"));
+        }
+
+        const RunResult installerAuto = runInstalled(
+            installedInstaller, {QStringLiteral("--help")}, env, workDir, 60000);
+        T9_CHECK(ctx, installerAuto.started && installerAuto.exitCode == 0);
+        if (installerAuto.exitCode == 0) {
+            T9_CHECK_CONTAINS(ctx, installerAuto.standardOutput, QStringLiteral("用法："));
+        }
+    }
+
+    // 6) 安装后的 t9-settings 以离线模式渲染截图，验证安装树中的程序可独立运行。
     {
         QProcessEnvironment env = f.env;
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));

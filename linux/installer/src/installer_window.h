@@ -4,12 +4,12 @@
 // 界面只负责展示与收集选项：环境检查、安装请求构建、事务安装/回滚与诊断格式化
 // 全部复用 installer_core 与公共核心库 libt9linux。窗口本身不直接写任何文件。
 //
-// 兼容性：仅使用 Qt Widgets 与 Dtk::Widget::DMainWindow 公共 API（DTK5/Qt5 与
-// DTK6/Qt6 通用）；不定义 Q_OBJECT，因此不依赖 moc，可在 AUTOMOC OFF 的构建中
-// 直接编译（信号槽使用成员函数指针，不声明自定义信号）。
-
+// 兼容性：仅使用 Qt Widgets 与 DTK Widget 公开 API（DTK5/Qt5 与 DTK6/Qt6 通用）。
+// 不定义 Q_OBJECT（沿用不启用 moc 的构建约定），翻译上下文由
+// Q_DECLARE_TR_FUNCTIONS(InstallerWindow) 显式指定为 InstallerWindow。
 #pragma once
 
+#include <QCoreApplication>
 #include <QMainWindow>
 #include <QString>
 
@@ -18,64 +18,85 @@
 #include "installer_core.h"
 
 class QCheckBox;
-class QComboBox;
 class QLabel;
-class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
-class QTabWidget;
+class QStackedWidget;
 class QTreeWidget;
+class QVBoxLayout;
+
+namespace Dtk {
+namespace Widget {
+class DComboBox;
+class DDrawer;
+class DLabel;
+class DLineEdit;
+class DSuggestButton;
+class DTabBar;
+} // namespace Widget
+} // namespace Dtk
 
 namespace t9 {
 namespace installer {
 
-/// 主窗口启动参数（来自命令行与运行环境）。
+// 安装器窗口的可配置项（全部来自命令行或环境变量，不落盘）。
 struct InstallerWindowOptions {
-    /// 显式方案源目录；为空时按候选路径自动查找。
-    QString schemeDir;
-    /// 显式 Onboard 布局资源目录；为空时按候选路径自动查找。
-    QString resourcesDir;
-    /// 程序所在目录（用于定位安装后的 share/t9linux 资源）；为空时取 applicationDirPath()。
-    QString appDir;
-    /// 用户请求的输入法框架：auto / fcitx5 / fcitx4。
-    QString framework = QStringLiteral("auto");
-    /// 是否探测输入法运行状态（测试可关闭以避免调用宿主 fcitx5-remote）。
-    bool detectRunning = true;
-    /// 初始页签：0=环境检查，1=安装选项，2=卸载/回滚，3=诊断与日志。
-    int initialPage = 0;
+    QString schemeDir;      // 显式方案源目录；为空时自动查找
+    QString resourcesDir;   // 显式 Onboard 布局资源目录；为空时自动查找
+    QString appDir;         // 应用所在目录，用于定位同目录的 t9-settings
+    QString framework;      // auto / fcitx5 / fcitx4
+    bool detectRunning = true; // 是否检测运行中的 fcitx 进程
+    int initialPage = 0;    // 初始页面（0..3）
 };
 
-/// 一键部署安装工具主窗口。
+// 主窗口：只保留安装生命周期（环境预检、安装/升级/修复、卸载回滚、诊断）。
+// T9 行为设置、皮肤设置、运行期切换等由控制中心负责，通过“打开控制中心”移交。
 class InstallerWindow : public Dtk::Widget::DMainWindow {
-public:
-    explicit InstallerWindow(const InstallerWindowOptions &options, QWidget *parent = nullptr);
-    ~InstallerWindow() override;
+    Q_DECLARE_TR_FUNCTIONS(InstallerWindow)
 
-    /// 重新执行只读环境检查并刷新全部界面状态。
+public:
+    explicit InstallerWindow(const InstallerWindowOptions &options);
+
+    // 重新执行环境检查并刷新界面。
     void refreshDiagnostics();
 
-    /// 切换页签（0..3）；越界返回 false。
-    bool setPage(int page);
+    // 切换页面；页码越界返回 false 且不改变当前页。
+    bool setPage(int index);
+
+    // 当前页面（0..3）。
     int currentPage() const;
 
-    /// 供离屏自检/测试读取的状态。
+    // 环境检查结果是否包含阻塞项。
     bool hasBlocking() const;
+
+    // 环境检查列表中展示的条目数。
     int diagnosticItemCount() const;
+
+    // 当前选定（或自动检测到）的输入法框架 ID。
     QString selectedFrameworkId() const;
+
+    // “开始安装”按钮当前是否可用。
     bool installEnabled() const;
+
+    // 最近一次状态栏消息。
     QString lastMessage() const;
+
+    // “卸载与回滚”页的事务条目数。
     int transactionCount() const;
+
+    // “诊断日志”页当前展示的纯文本内容。
     QString currentDiagnosticsText() const;
 
 private:
-    // 界面构建
     void buildUi();
     QWidget *createCheckPage();
     QWidget *createInstallPage();
     QWidget *createUninstallPage();
     QWidget *createDiagnosticsPage();
-
-    // 状态刷新
+    void addPageHeading(QVBoxLayout *layout, const QString &title, const QString &description);
+    QString installTargetsText(const DiagnosticsReport &report) const;
+    QString installSummaryText(const InstallOptions &options, const DiagnosticsReport &report) const;
+    void updateInstallSummary();
     void applyDiagnostics(const DiagnosticsReport &report);
     void refreshTransactions(const DiagnosticsReport &report);
     void updateInstallAvailability();
@@ -85,13 +106,11 @@ private:
     void setStatusMessage(const QString &text, bool error = false);
     void setBusy(bool busy);
 
-    // 选项收集
+    DiagnosticsOptions currentDiagnosticsOptions() const;
     InstallOptions currentInstallOptions() const;
     FcitxFramework requestedFramework() const;
-    DiagnosticsOptions currentDiagnosticsOptions() const;
-    DiagnosticsReport runDiagnostics(bool *ok, QString *error = nullptr) const;
+    bool runDiagnostics(DiagnosticsReport *report, QString *error) const;
 
-    // 交互动作
     void onRefreshClicked();
     void onInstallClicked();
     void onUninstallClicked();
@@ -100,56 +119,61 @@ private:
     void onBrowseResourcesClicked();
     void onOpenSettingsClicked();
     void onCopyDiagnosticsClicked();
-    void onSchemeEdited();
-    void onResourcesEdited();
+    void onSchemeEdited(const QString &text);
+    void onResourcesEdited(const QString &text);
     void onFrameworkChanged();
 
     InstallerWindowOptions options_;
     DiagnosticsReport report_;
     bool reportValid_ = false;
     bool busy_ = false;
-    bool onboardDesired_ = true;
+    bool onboardDesired_ = true; // 用户是否希望安装 Onboard 布局（资源有效时默认勾选）
     QString lastMessage_;
     QString logText_;
 
-    QTabWidget *tabs_ = nullptr;
+    // 导航与页面容器
+    Dtk::Widget::DTabBar *tabBar_ = nullptr;
+    QStackedWidget *stack_ = nullptr;
 
     // 环境检查页
+    QLabel *checkIcon_ = nullptr;
+    Dtk::Widget::DLabel *checkConclusion_ = nullptr;
     QTreeWidget *checkTree_ = nullptr;
-    QLabel *checkSummary_ = nullptr;
-    QLabel *checkConclusion_ = nullptr;
-    QLabel *checkFramework_ = nullptr;
-    QLabel *checkScheme_ = nullptr;
-    QLabel *checkResources_ = nullptr;
-    QLabel *checkDeps_ = nullptr;
+    Dtk::Widget::DLabel *checkSummary_ = nullptr;
+    Dtk::Widget::DLabel *checkSuggestion_ = nullptr;
+    QPushButton *installDepsButton_ = nullptr;
     QPushButton *refreshButton_ = nullptr;
+    Dtk::Widget::DSuggestButton *proceedButton_ = nullptr;
 
-    // 安装选项页
-    QComboBox *frameworkCombo_ = nullptr;
-    QLineEdit *schemeEdit_ = nullptr;
-    QLineEdit *resourcesEdit_ = nullptr;
+    // 安装页
+    Dtk::Widget::DComboBox *frameworkCombo_ = nullptr;
+    Dtk::Widget::DLabel *installSummary_ = nullptr;
+    Dtk::Widget::DLabel *installTargets_ = nullptr;
+    Dtk::Widget::DLabel *installHint_ = nullptr;
+    Dtk::Widget::DDrawer *advancedDrawer_ = nullptr;
+    Dtk::Widget::DLineEdit *schemeEdit_ = nullptr;
+    Dtk::Widget::DLineEdit *resourcesEdit_ = nullptr;
+    QPushButton *browseSchemeButton_ = nullptr;
+    QPushButton *browseResourcesButton_ = nullptr;
     QCheckBox *enableSchemaCheck_ = nullptr;
     QCheckBox *configureFcitxCheck_ = nullptr;
     QCheckBox *deployCheck_ = nullptr;
     QCheckBox *reloadCheck_ = nullptr;
     QCheckBox *onboardCheck_ = nullptr;
     QCheckBox *forceCheck_ = nullptr;
-    QLabel *installTargets_ = nullptr;
-    QLabel *installHint_ = nullptr;
-    QPushButton *installButton_ = nullptr;
-    QPushButton *installDepsButton_ = nullptr;
+    Dtk::Widget::DSuggestButton *installButton_ = nullptr;
 
-    // 卸载/回滚页
+    // 卸载与回滚页
     QTreeWidget *transactionTree_ = nullptr;
-    QLabel *uninstallHint_ = nullptr;
+    Dtk::Widget::DLabel *uninstallHint_ = nullptr;
     QPushButton *uninstallButton_ = nullptr;
 
-    // 诊断与日志页
+    // 诊断日志页
     QPlainTextEdit *diagnosticsText_ = nullptr;
     QPushButton *copyDiagnosticsButton_ = nullptr;
 
     // 底部状态栏
-    QLabel *statusLabel_ = nullptr;
+    Dtk::Widget::DLabel *statusLabel_ = nullptr;
     QPushButton *openSettingsButton_ = nullptr;
 };
 

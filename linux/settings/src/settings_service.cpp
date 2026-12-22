@@ -4,9 +4,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 
+#include "t9linux/app_identity.h"
 #include "t9linux/fcitx_controller.h"
 #include "t9linux/onboard_adapter.h"
+#include "t9linux/process.h"
 #include "t9linux/rime_deployer.h"
 #include "t9linux/rime_patch.h"
 #include "t9linux/transaction.h"
@@ -15,14 +18,7 @@ namespace t9 {
 
 namespace {
 
-const QString kSchemaId = QStringLiteral("xiaobai_simp");
 const QString kKeyPageSize = QStringLiteral("menu/page_size");
-const QStringList kSchemaManagedKeys = {
-    QStringLiteral("xiaobai/learning"),
-    QStringLiteral("xiaobai/combine"),
-    QStringLiteral("translator/spelling_hints"),
-    QStringLiteral("custom_phrase/enable_completion"),
-};
 
 bool readTextFile(const QString &path, bool *exists, QByteArray *content, QString *error)
 {
@@ -35,21 +31,21 @@ bool readTextFile(const QString &path, bool *exists, QByteArray *content, QStrin
     *exists = true;
     if (!info.isFile()) {
         if (error) {
-            *error = QStringLiteral("路径不是普通文件：%1").arg(path);
+            *error = SettingsService::tr("路径不是普通文件：%1").arg(path);
         }
         return false;
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         if (error) {
-            *error = QStringLiteral("无法读取 %1：%2").arg(path, file.errorString());
+            *error = SettingsService::tr("无法读取 %1：%2").arg(path, file.errorString());
         }
         return false;
     }
     *content = file.readAll();
     if (file.error() != QFileDevice::NoError) {
         if (error) {
-            *error = QStringLiteral("读取 %1 失败：%2").arg(path, file.errorString());
+            *error = SettingsService::tr("读取 %1 失败：%2").arg(path, file.errorString());
         }
         return false;
     }
@@ -70,15 +66,15 @@ QString processFailureDetail(const ProcessResult &process, const QString &fallba
         return out.left(400);
     }
     if (process.timedOut) {
-        return QStringLiteral("命令超时");
+        return SettingsService::tr("命令超时");
     }
     if (!process.started) {
-        return QStringLiteral("命令未能启动");
+        return SettingsService::tr("命令未能启动");
     }
     if (!fallback.isEmpty()) {
         return fallback;
     }
-    return QStringLiteral("退出码 %1").arg(process.exitCode);
+    return SettingsService::tr("退出码 %1").arg(process.exitCode);
 }
 
 } // namespace
@@ -99,7 +95,7 @@ bool SettingsService::fcitxRunningNow(QString *error)
     FcitxController controller(environment_.activeFramework, paths_);
     if (!controller.isSupported()) {
         if (error) {
-            *error = QStringLiteral("未检测到受支持的输入法框架");
+            *error = tr("未检测到受支持的输入法框架");
         }
         return false;
     }
@@ -109,22 +105,22 @@ bool SettingsService::fcitxRunningNow(QString *error)
 OperationResult SettingsService::runDeploy()
 {
     OperationResult out;
-    out.title = QStringLiteral("重新部署 Rime");
+    out.title = tr("重新部署 Rime");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Rime 用户目录");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Rime 用户目录");
         return out;
     }
     FcitxController controller(environment_.activeFramework, paths_);
     const QString userDir = controller.rimeUserDir();
     if (userDir.isEmpty()) {
-        out.detail = QStringLiteral("无法确定 Rime 用户目录");
+        out.detail = tr("无法确定 Rime 用户目录");
         return out;
     }
     const QString sharedDir = environment_.rime.rimeSharedDataDirs.isEmpty()
             ? RimeDeployer::detectSharedDataDir(paths_)
             : environment_.rime.rimeSharedDataDirs.first();
     if (sharedDir.isEmpty()) {
-        out.detail = QStringLiteral("未找到 Rime 共享数据目录（/usr/share/rime-data），无法部署");
+        out.detail = tr("未找到 Rime 共享数据目录（/usr/share/rime-data），无法部署");
         return out;
     }
     RimeDeployRequest request;
@@ -135,7 +131,7 @@ OperationResult SettingsService::runDeploy()
         request.deployerPath = RimeDeployer::resolveDeployer(paths_.environment());
     }
     if (request.deployerPath.isEmpty()) {
-        out.detail = QStringLiteral("未找到 rime_deployer 可执行文件，无法部署（通常由 librime-bin 提供）");
+        out.detail = tr("未找到 rime_deployer 可执行文件，无法部署（通常由 librime-bin 提供）");
         return out;
     }
     request.timeoutMs = 180000;
@@ -149,18 +145,18 @@ OperationResult SettingsService::runDeploy()
                     ? processFailureDetail(result.process, QString())
                     : result.fatalLogMessages.join(QStringLiteral("；")).left(500);
         }
-        out.detail = QStringLiteral("部署命令：%1\n%2")
-                         .arg(result.commandDisplay.isEmpty() ? QStringLiteral("（未执行）") : result.commandDisplay,
-                              reason.isEmpty() ? QStringLiteral("rime_deployer 失败") : reason);
+        out.detail = tr("部署命令：%1\n%2")
+                         .arg(result.commandDisplay.isEmpty() ? tr("（未执行）") : result.commandDisplay,
+                              reason.isEmpty() ? tr("rime_deployer 失败") : reason);
         return out;
     }
     out.ok = true;
-    QString detail = QStringLiteral("Rime 部署成功");
+    QString detail = tr("Rime 部署成功");
     if (!result.deploySummary.isEmpty()) {
-        detail += QStringLiteral("：%1").arg(result.deploySummary.trimmed());
+        detail += tr("：%1").arg(result.deploySummary.trimmed());
     }
     if (result.nonFatalCount > 0) {
-        detail += QStringLiteral("（非致命告警 %1 条）").arg(result.nonFatalCount);
+        detail += tr("（非致命告警 %1 条）").arg(result.nonFatalCount);
     }
     if (result.warnings.size() > 1) {
         detail += QLatin1Char('\n') + result.warnings.join(QLatin1Char('\n'));
@@ -172,31 +168,31 @@ OperationResult SettingsService::runDeploy()
 OperationResult SettingsService::runReload()
 {
     OperationResult out;
-    out.title = QStringLiteral("重载 fcitx");
+    out.title = tr("重载 fcitx");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4）");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4）");
         return out;
     }
     FcitxController controller(environment_.activeFramework, paths_);
     QString runningError;
     if (!controller.isRunning(&runningError)) {
         out.detail = runningError.isEmpty()
-                ? QStringLiteral("%1 未运行，无法重载配置").arg(controller.displayName())
-                : QStringLiteral("%1 未运行，无法重载配置：%2")
+                ? tr("%1 未运行，无法重载配置").arg(controller.displayName())
+                : tr("%1 未运行，无法重载配置：%2")
                           .arg(controller.displayName(), runningError);
         return out;
     }
     // controller.reload() 内部会再次确认运行状态后执行 -r，形成重载前二次确认。
     const ProcessResult process = controller.reload(5000);
     if (!process.success()) {
-        out.detail = QStringLiteral("重载 %1 失败：%2")
+        out.detail = tr("重载 %1 失败：%2")
                          .arg(controller.displayName(),
                               processFailureDetail(process,
-                                                   QStringLiteral("退出码 %1").arg(process.exitCode)));
+                                                   tr("退出码 %1").arg(process.exitCode)));
         return out;
     }
     out.ok = true;
-    out.detail = QStringLiteral("已重载 %1 配置").arg(controller.displayName());
+    out.detail = tr("已重载 %1 配置").arg(controller.displayName());
     return out;
 }
 
@@ -208,16 +204,16 @@ OperationResult SettingsService::deployRime()
 OperationResult SettingsService::reloadFcitx()
 {
     OperationResult out;
-    out.title = QStringLiteral("重载 fcitx");
+    out.title = tr("重载 fcitx");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4）");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4）");
         return out;
     }
     QString runningError;
     if (!fcitxRunningNow(&runningError)) {
         out.detail = runningError.isEmpty()
-                ? QStringLiteral("%1 未运行，无法重载配置").arg(fcitxFrameworkDisplayName(environment_.activeFramework))
-                : QStringLiteral("%1 未运行，无法重载配置：%2")
+                ? tr("%1 未运行，无法重载配置").arg(fcitxFrameworkDisplayName(environment_.activeFramework))
+                : tr("%1 未运行，无法重载配置：%2")
                           .arg(fcitxFrameworkDisplayName(environment_.activeFramework), runningError);
         return out;
     }
@@ -227,183 +223,129 @@ OperationResult SettingsService::reloadFcitx()
 OperationResult SettingsService::startFcitx()
 {
     OperationResult out;
-    out.title = QStringLiteral("启动 fcitx");
+    out.title = tr("启动 fcitx");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4）");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4）");
         return out;
     }
     FcitxController controller(environment_.activeFramework, paths_);
     const ProcessResult process = controller.start(5000);
     if (!process.success()) {
-        out.detail = QStringLiteral("启动 %1 失败：%2")
+        out.detail = tr("启动 %1 失败：%2")
                          .arg(controller.displayName(), processFailureDetail(process, QString()));
         return out;
     }
     out.ok = true;
-    out.detail = QStringLiteral("已启动 %1").arg(controller.displayName());
+    out.detail = tr("已启动 %1").arg(controller.displayName());
     return out;
 }
 
 OperationResult SettingsService::activateRime()
 {
     OperationResult out;
-    out.title = QStringLiteral("切换到 rime 输入法");
+    out.title = tr("切换到 rime 输入法");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4）");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4）");
         return out;
     }
     FcitxController controller(environment_.activeFramework, paths_);
     const ProcessResult process = controller.activateInputMethod(QStringLiteral("rime"), 5000);
     if (!process.success()) {
-        out.detail = QStringLiteral("切换输入法失败：%1")
-                         .arg(processFailureDetail(process, QStringLiteral("退出码 %1").arg(process.exitCode)));
+        out.detail = tr("切换输入法失败：%1")
+                         .arg(processFailureDetail(process, tr("退出码 %1").arg(process.exitCode)));
         return out;
     }
     out.ok = true;
-    out.detail = QStringLiteral("已请求 %1 切换到 rime 输入法").arg(controller.displayName());
+    out.detail = tr("已请求 %1 切换到 rime 输入法").arg(controller.displayName());
     return out;
 }
 
 OperationResult SettingsService::startOnboard()
 {
     OperationResult out;
-    out.title = QStringLiteral("启动屏幕键盘");
+    out.title = tr("启动屏幕键盘");
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Onboard 用户目录");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4），无法确定 Onboard 用户目录");
         return out;
     }
     OnboardAdapter adapter(paths_);
     if (!adapter.isInstalled()) {
-        out.detail = QStringLiteral("未安装 onboard，请先通过一键部署工具安装依赖");
+        out.detail = tr("未安装 onboard，请先通过部署安装器安装依赖");
         return out;
     }
     if (!adapter.isLayoutAvailable(QStringLiteral("xiaobai-t9"))) {
-        out.detail = QStringLiteral("未安装 xiaobai-t9 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），"
-                                    "请先通过一键部署工具安装屏幕键盘布局");
+        out.detail = tr("未安装 xiaobai-t9 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），"
+                        "请先通过部署安装器安装屏幕键盘布局");
         return out;
     }
     OnboardLaunchOptions options;
     options.layout = QStringLiteral("xiaobai-t9");
-    options.size = QStringLiteral("380x360");
+    options.size = QStringLiteral("380x413");
     QString error;
     if (!adapter.start(options, &error)) {
-        out.detail = error.isEmpty() ? QStringLiteral("无法启动 onboard") : error;
+        out.detail = error.isEmpty() ? tr("无法启动 onboard") : error;
         return out;
     }
     out.ok = true;
-    out.detail = QStringLiteral("已启动 Onboard（布局 xiaobai-t9，尺寸 380x360）");
+    out.detail = tr("已启动 Onboard（布局 xiaobai-t9，尺寸 380x413）");
     return out;
 }
 
 OperationResult SettingsService::setOnboardDefaultLayout()
 {
     OperationResult out;
-    out.title = QStringLiteral("设为默认 Onboard 布局");
+    out.title = tr("设为默认 Onboard 布局");
     const QString layout = QStringLiteral("xiaobai-t9");
     OnboardAdapter adapter(paths_);
     if (!adapter.isInstalled()) {
-        out.detail = QStringLiteral("未安装 onboard，请先通过一键部署工具安装依赖");
+        out.detail = tr("未安装 onboard，请先通过部署安装器安装依赖");
         return out;
     }
     if (!adapter.isLayoutAvailable(layout)) {
-        out.detail = QStringLiteral("未安装 %1 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），"
-                                    "请先通过一键部署工具安装屏幕键盘布局").arg(layout);
+        out.detail = tr("未安装 %1 用户布局（需要 xiaobai-t9.onboard 与 xiaobai-t9.svg），"
+                        "请先通过部署安装器安装屏幕键盘布局").arg(layout);
         return out;
     }
     QString error;
     const Command command = adapter.setLayoutCommand(layout, &error);
     if (!command.isValid()) {
-        out.detail = error.isEmpty() ? QStringLiteral("无法构建 gsettings 命令") : error;
+        out.detail = error.isEmpty() ? tr("无法构建 gsettings 命令") : error;
         return out;
     }
     const ProcessResult process = Process::run(command, 5000);
     if (!process.success()) {
-        out.detail = QStringLiteral("写入 Onboard 默认布局失败：%1")
-                         .arg(processFailureDetail(process, QStringLiteral("退出码 %1").arg(process.exitCode)));
+        out.detail = tr("写入 Onboard 默认布局失败：%1")
+                         .arg(processFailureDetail(process, tr("退出码 %1").arg(process.exitCode)));
         return out;
     }
     out.ok = true;
-    out.detail = QStringLiteral("已请求将用户级 Onboard 默认布局设为 %1（gsettings org.onboard layout；"
-                                "重新启动 Onboard 后生效）").arg(layout);
+    out.detail = tr("已请求将用户级 Onboard 默认布局设为 %1（gsettings org.onboard layout；"
+                    "重新启动 Onboard 后生效）").arg(layout);
     return out;
 }
 
-OperationResult SettingsService::enableSchema(bool deploy, bool reload)
+OperationResult SettingsService::openInstaller()
 {
     OperationResult out;
-    out.title = QStringLiteral("启用 T9 方案");
-    if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入用户补丁");
-        return out;
-    }
-    FcitxController controller(environment_.activeFramework, paths_);
-    const QString dir = controller.rimeUserDir();
-    if (dir.isEmpty()) {
-        out.detail = QStringLiteral("无法确定 Rime 用户目录");
-        return out;
-    }
-    if (!QDir().mkpath(dir)) {
-        out.detail = QStringLiteral("无法创建 Rime 用户目录：%1").arg(dir);
-        return out;
-    }
-    const QString customPath = QDir(dir).filePath(QStringLiteral("default.custom.yaml"));
-    bool exists = false;
-    QByteArray existing;
-    if (!readTextFile(customPath, &exists, &existing, &out.detail)) {
-        return out;
-    }
-    QByteArray merged;
-    bool changed = false;
-    QString error;
-    if (!RimeCustomPatch::enableSchema(existing, kSchemaId, &merged, &changed, &error)) {
-        out.detail = QStringLiteral("生成 default.custom.yaml 失败：%1").arg(error);
-        return out;
-    }
-    QString base;
-    if (changed) {
-        FileTransaction tx(paths_, QStringLiteral("t9-enable-schema"));
-        if (!tx.begin(&error) || !tx.writeFile(customPath, merged, 0644, &error) || !tx.commit(&error)) {
-            tx.rollback();
-            out.detail = QStringLiteral("写入 default.custom.yaml 失败：%1").arg(error);
-            return out;
+    out.title = tr("打开部署安装器");
+    const QString name = app_identity::installerExecutableName();
+    QString program = Executables::find(name, paths_.environment());
+    if (program.isEmpty()) {
+        const QString candidate = QDir(QCoreApplication::applicationDirPath()).filePath(name);
+        if (QFileInfo(candidate).isExecutable()) {
+            program = candidate;
         }
-        base = QStringLiteral("已在 %1 中启用 %2").arg(customPath, kSchemaId);
-    } else {
-        base = QStringLiteral("%1 已在 default.custom.yaml 中启用").arg(kSchemaId);
     }
-
-    if (!deploy) {
-        out.ok = true;
-        out.detail = base;
+    if (program.isEmpty()) {
+        out.detail = tr("未找到 t9-installer 部署安装器，请先构建或安装部署安装器");
         return out;
     }
-    const OperationResult dep = runDeploy();
-    out.warnings += dep.warnings;
-    if (!dep.ok) {
-        out.detail = base + QStringLiteral("，但 Rime 部署失败：") + dep.detail;
-        return out;
-    }
-    base += QStringLiteral("，Rime 部署成功");
-    if (!reload) {
-        out.ok = true;
-        out.detail = base;
-        return out;
-    }
-    QString runningError;
-    if (!fcitxRunningNow(&runningError)) {
-        out.warnings << QStringLiteral("fcitx 未运行，跳过重载（启动后读取新配置）");
-        out.ok = true;
-        out.detail = base + QStringLiteral("；fcitx 未运行，跳过重载（启动后生效）");
-        return out;
-    }
-    const OperationResult rel = runReload();
-    out.warnings += rel.warnings;
-    if (!rel.ok) {
-        out.detail = base + QStringLiteral("，但 fcitx 重载失败：") + rel.detail;
+    if (!QProcess::startDetached(program, QStringList())) {
+        out.detail = tr("启动部署安装器失败：%1").arg(program);
         return out;
     }
     out.ok = true;
-    out.detail = base + QStringLiteral("，fcitx 已重载");
+    out.detail = tr("已启动部署安装器（%1）").arg(program);
     return out;
 }
 
@@ -413,11 +355,11 @@ void SettingsService::finishAfterWrite(ApplySettingsResult *result, bool rimeCha
     result->ok = true;
     result->rimeChanged = rimeChanged;
     if (!rimeChanged) {
-        parts->append(QStringLiteral("仅修改了编码展示开关（bmzs.txt），无需重新部署 Rime"));
+        parts->append(tr("仅修改了编码展示开关（bmzs.txt），无需重新部署 Rime"));
         return;
     }
     if (!deployRequested) {
-        parts->append(QStringLiteral("已跳过 Rime 部署"));
+        parts->append(tr("已跳过 Rime 部署"));
         return;
     }
     const OperationResult dep = runDeploy();
@@ -425,18 +367,18 @@ void SettingsService::finishAfterWrite(ApplySettingsResult *result, bool rimeCha
     result->warnings += dep.warnings;
     if (!dep.ok) {
         result->ok = false;
-        parts->append(QStringLiteral("Rime 部署失败：%1").arg(dep.detail));
+        parts->append(tr("Rime 部署失败：%1").arg(dep.detail));
         return;
     }
-    parts->append(QStringLiteral("Rime 已重新部署"));
+    parts->append(tr("Rime 已重新部署"));
     if (!reloadRequested) {
-        parts->append(QStringLiteral("已跳过重载 fcitx"));
+        parts->append(tr("已跳过重载 fcitx"));
         return;
     }
     QString runningError;
     if (!fcitxRunningNow(&runningError)) {
-        result->warnings << QStringLiteral("fcitx 未运行，跳过重载（启动后读取新配置）");
-        parts->append(QStringLiteral("fcitx 未运行，跳过重载（启动后生效）"));
+        result->warnings << tr("fcitx 未运行，跳过重载（启动后读取新配置）");
+        parts->append(tr("fcitx 未运行，跳过重载（启动后生效）"));
         return;
     }
     const OperationResult rel = runReload();
@@ -444,16 +386,16 @@ void SettingsService::finishAfterWrite(ApplySettingsResult *result, bool rimeCha
     result->warnings += rel.warnings;
     if (!rel.ok) {
         result->ok = false;
-        parts->append(QStringLiteral("fcitx 重载失败：%1").arg(rel.detail));
+        parts->append(tr("fcitx 重载失败：%1").arg(rel.detail));
         return;
     }
-    parts->append(QStringLiteral("fcitx 已重载"));
+    parts->append(tr("fcitx 已重载"));
 }
 
 ApplySettingsResult SettingsService::applySettings(const T9Settings &settings, bool deploy, bool reload)
 {
     ApplySettingsResult out;
-    out.title = QStringLiteral("应用设置");
+    out.title = tr("应用设置");
     out.settings = settings;
     SettingsStore store(paths_, environment_.activeFramework);
     const SettingsApplyResult saved = store.apply(settings, QStringLiteral("t9-settings-apply"));
@@ -466,11 +408,11 @@ ApplySettingsResult SettingsService::applySettings(const T9Settings &settings, b
     out.settings = saved.settings;
     if (!saved.changed) {
         out.ok = true;
-        out.detail = QStringLiteral("设置未变化，无需写入或重新部署");
+        out.detail = tr("设置未变化，无需写入或重新部署");
         return out;
     }
     QStringList parts;
-    parts << QStringLiteral("设置已保存到用户 Rime 目录（%1）").arg(saved.changedPaths.join(QStringLiteral("、")));
+    parts << tr("设置已保存到用户 Rime 目录（%1）").arg(saved.changedPaths.join(QStringLiteral("、")));
     finishAfterWrite(&out, saved.rimeChanged, deploy, reload, &parts);
     out.detail = parts.join(QStringLiteral("；"));
     return out;
@@ -479,16 +421,16 @@ ApplySettingsResult SettingsService::applySettings(const T9Settings &settings, b
 ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
 {
     ApplySettingsResult out;
-    out.title = QStringLiteral("恢复 T9 默认设置");
+    out.title = tr("恢复 T9 默认设置");
     out.settings = T9Settings::defaults();
     if (!isSupported()) {
-        out.detail = QStringLiteral("未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入用户补丁");
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入用户补丁");
         return out;
     }
     FcitxController controller(environment_.activeFramework, paths_);
     const QString dir = controller.rimeUserDir();
     if (dir.isEmpty()) {
-        out.detail = QStringLiteral("无法确定 Rime 用户目录");
+        out.detail = tr("无法确定 Rime 用户目录");
         return out;
     }
     const QString defaultPath = QDir(dir).filePath(QStringLiteral("default.custom.yaml"));
@@ -520,7 +462,7 @@ ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
     if (defaultExists) {
         if (!RimeCustomPatch::removeKeys(defaultContent, QStringList() << kKeyPageSize,
                                          &defaultRemoved, &error)) {
-            out.detail = QStringLiteral("移除 default.custom.yaml 受管键失败：%1").arg(error);
+            out.detail = tr("移除 default.custom.yaml 受管键失败：%1").arg(error);
             return out;
         }
         defaultChanged = defaultRemoved != defaultContent;
@@ -528,8 +470,9 @@ ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
     QByteArray schemaRemoved;
     bool schemaChanged = false;
     if (schemaExists) {
-        if (!RimeCustomPatch::removeKeys(schemaContent, kSchemaManagedKeys, &schemaRemoved, &error)) {
-            out.detail = QStringLiteral("移除 xiaobai_simp.custom.yaml 受管键失败：%1").arg(error);
+        if (!RimeCustomPatch::removeKeys(schemaContent, SettingsStore::managedSchemaKeys(),
+                                         &schemaRemoved, &error)) {
+            out.detail = tr("移除 xiaobai_simp.custom.yaml 受管键失败：%1").arg(error);
             return out;
         }
         schemaChanged = schemaRemoved != schemaContent;
@@ -538,7 +481,7 @@ ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
 
     if (!defaultChanged && !schemaChanged && !bmzsChanged) {
         out.ok = true;
-        out.detail = QStringLiteral("T9 设置已是默认值，无需写入或重新部署");
+        out.detail = tr("T9 设置已是默认值，无需写入或重新部署");
         return out;
     }
 
@@ -571,17 +514,17 @@ ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
     out.changed = true;
     out.changedPaths = tx.changedPaths();
     QStringList parts;
-    parts << QStringLiteral("已移除 T9 受管设置（%1）").arg(out.changedPaths.join(QStringLiteral("、")));
+    parts << tr("已移除 T9 受管设置（%1）").arg(out.changedPaths.join(QStringLiteral("、")));
     finishAfterWrite(&out, defaultChanged || schemaChanged, deploy, reload, &parts);
     out.detail = parts.join(QStringLiteral("；"));
-    out.warnings += QStringLiteral("未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效");
+    out.warnings += tr("未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效");
     return out;
 }
 
 OperationResult SettingsService::repair(const QString &action)
 {
-    if (action == QLatin1String("enable-schema")) {
-        return enableSchema(true, true);
+    if (action == QLatin1String("open-installer")) {
+        return openInstaller();
     }
     if (action == QLatin1String("deploy-rime")) {
         return deployRime();
@@ -599,8 +542,8 @@ OperationResult SettingsService::repair(const QString &action)
         return startOnboard();
     }
     OperationResult out;
-    out.title = QStringLiteral("修复");
-    out.detail = QStringLiteral("未知的修复动作：%1").arg(action);
+    out.title = tr("修复");
+    out.detail = tr("未知的修复动作：%1").arg(action);
     return out;
 }
 

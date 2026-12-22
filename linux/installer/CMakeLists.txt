@@ -28,19 +28,6 @@ set_target_properties(t9installer_core PROPERTIES
     AUTORCC OFF
 )
 
-# 开发/构建树内的方案与 Onboard 资源自动发现：仅当目录存在时注入编译期候选路径
-# （安装后的程序优先通过 <appDir>/../share/t9linux/{scheme,onboard} 查找，源码路径仅作末位兜底）。
-get_filename_component(_t9_installer_scheme_source "${CMAKE_CURRENT_SOURCE_DIR}/../../scheme" ABSOLUTE)
-if(EXISTS "${_t9_installer_scheme_source}/manifest.json")
-    target_compile_definitions(t9installer_core PRIVATE
-        T9_INSTALLER_SOURCE_SCHEME_DIR="${_t9_installer_scheme_source}")
-endif()
-get_filename_component(_t9_installer_onboard_source "${CMAKE_CURRENT_SOURCE_DIR}/../resources/onboard" ABSOLUTE)
-if(EXISTS "${_t9_installer_onboard_source}/xiaobai-t9.onboard")
-    target_compile_definitions(t9installer_core PRIVATE
-        T9_INSTALLER_SOURCE_RESOURCES_DIR="${_t9_installer_onboard_source}")
-endif()
-
 add_executable(t9-installer
     src/installer_window.cpp
     src/main.cpp
@@ -77,8 +64,16 @@ if(T9_BUILD_TESTS)
         set(_t9_installer_cmd $<TARGET_FILE:tst_installer_offscreen>)
     endif()
     add_test(NAME tst_installer_offscreen COMMAND ${_t9_installer_cmd})
+    set(_t9_installer_offscreen_env
+        "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen;T9_INSTALLER_BIN=$<TARGET_FILE:t9-installer>;T9_INSTALLER_RUNNER=${T9_TEST_RUNNER}")
+    if(T9_BUILD_TRANSLATIONS)
+        # 英文界面测试需要指向构建目录里的 .qm（安装后则使用 share/t9linux/i18n）。
+        target_compile_definitions(tst_installer_offscreen PRIVATE T9_TEST_TRANSLATIONS_EXPECTED)
+        list(APPEND _t9_installer_offscreen_env "T9_TEST_TRANSLATIONS_DIR=${T9_TRANSLATION_OUTPUT_DIR}")
+        add_dependencies(tst_installer_offscreen t9-translations)
+    endif()
     set_tests_properties(tst_installer_offscreen PROPERTIES
-        ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen;T9_INSTALLER_BIN=$<TARGET_FILE:t9-installer>;T9_INSTALLER_RUNNER=${T9_TEST_RUNNER}"
+        ENVIRONMENT "${_t9_installer_offscreen_env}"
         TIMEOUT 180
     )
 

@@ -68,7 +68,7 @@ struct ResolveOptions {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 };
 
-/// 本程序可执行文件所在目录（只读）。
+/// 本程序可执行文件所在目录（只读，语义同 t9::i18n::runtimeApplicationDirectory()）。
 /// 常规启动等同于 QCoreApplication::applicationDirPath()；若通过 ELF 动态加载器显式启动
 /// （如沙箱验证用的 ld-linux --library-path ... <程序>），/proc/self/exe 会指向加载器，
 /// 此时从命令行参数中的程序路径推断真实目录，用于定位安装前缀 share/t9linux 资源。
@@ -88,9 +88,10 @@ bool validateSchemeDir(const QString &dir, QString *error, SchemeManifest *manif
 /// 校验 Onboard 布局资源目录：必须同时包含非空的 xiaobai-t9.onboard 与 xiaobai-t9.svg。
 bool validateOnboardResources(const QString &dir, QString *error = nullptr);
 
-/// 解析方案源目录与 Onboard 资源目录。优先级：
+/// 解析方案源目录与 Onboard 资源目录。仅允许三类来源（不自动搜索当前工作目录或源码树）：
 ///   显式参数 > 环境变量 T9_INSTALLER_SCHEME_DIR / T9_INSTALLER_RESOURCES_DIR >
-///   <appDir>/../share/t9linux/{scheme,onboard} > 源码树/构建目录候选。
+///   安装后应用相对路径 <appDir>/../share/t9linux/{scheme,onboard}。
+/// 所有候选路径经 XdgPaths::resolveSystemPath（T9_SYSROOT）映射后再校验。
 ResourcePaths resolveResources(const ResolveOptions &options);
 
 // ---------------------------------------------------------------------------

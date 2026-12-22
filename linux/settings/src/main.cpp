@@ -3,6 +3,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QIcon>
 #include <QPixmap>
 #include <QProcessEnvironment>
 #include <QStringList>
@@ -10,65 +11,137 @@
 
 #include <DApplication>
 
+#include "about_page.h"
+#include "diagnose_page.h"
 #include "mainwindow.h"
+#include "skin_page.h"
+#include "status_page.h"
+#include "t9_settings_page.h"
+#include "t9linux/app_identity.h"
+#include "t9linux/i18n.h"
 #include "t9linux/version.h"
 #include "t9linux/xdg_paths.h"
+
+namespace {
+
+/// 读取命令行中的 --lang（用于在 QCommandLineParser 处理 --help 前加载翻译）。
+QString requestedLanguageFromArguments(int argc, char *argv[])
+{
+    for (int i = 1; i < argc; ++i) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QLatin1String("--lang")) {
+            return i + 1 < argc ? QString::fromLocal8Bit(argv[i + 1]) : QStringLiteral("auto");
+        }
+        if (arg.startsWith(QLatin1String("--lang="))) {
+            return arg.mid(7);
+        }
+    }
+    return QStringLiteral("auto");
+}
+
+} // namespace
 
 int main(int argc, char *argv[])
 {
     Dtk::Widget::DApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("t9-settings"));
-    app.setApplicationDisplayName(QStringLiteral("小白 T9 控制中心"));
+    const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    const t9::i18n::TranslationResult translation = t9::i18n::installTranslator(
+        &app, t9::app_identity::settingsExecutableName(), requestedLanguageFromArguments(argc, argv),
+        environment);
+    Q_UNUSED(translation);
+
+    app.setApplicationName(t9::app_identity::settingsExecutableName());
+    app.setApplicationDisplayName(t9::app_identity::settingsDisplayName());
     app.setOrganizationName(QStringLiteral("xiaobai-t9"));
     app.setApplicationVersion(QString::fromLatin1(T9_LINUX_VERSION));
+    app.setDesktopFileName(t9::app_identity::settingsDesktopFileId());
+    app.setWindowIcon(QIcon::fromTheme(t9::app_identity::settingsIconName()));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral(
-        "小白 T9 控制中心：状态概览、T9 设置、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
+    parser.setApplicationDescription(QCoreApplication::translate(
+        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于。所有写入仅发生在用户 XDG 目录。"));
     parser.addHelpOption();
     parser.addVersionOption();
 
     QCommandLineOption screenshotOption(
         QStringList{QStringLiteral("screenshot")},
-        QStringLiteral("渲染窗口到 PNG 文件后退出（隐式启用离线模式；可配合 QT_QPA_PLATFORM=offscreen）。"),
+        QCoreApplication::translate(
+            "SettingsCli", "渲染窗口到 PNG 文件后退出（隐式启用离线模式；可配合 QT_QPA_PLATFORM=offscreen）。"),
         QStringLiteral("path"));
     QCommandLineOption pageOption(
         QStringList{QStringLiteral("page")},
-        QStringLiteral("起始页面：status、t9、diagnose、about（默认 status）。"),
+        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、skin、diagnose、about（默认 status）。"),
         QStringLiteral("page"), QStringLiteral("status"));
     QCommandLineOption offlineOption(
         QStringList{QStringLiteral("offline")},
-        QStringLiteral("离线模式：跳过运行态探测，并禁用写入与外部命令（诊断仅做只读文件检查）。"));
+        QCoreApplication::translate(
+            "SettingsCli", "离线模式：跳过运行态探测，并禁用写入与外部命令（诊断仅做只读文件检查）。"));
+    QCommandLineOption langOption(
+        QStringList{QStringLiteral("lang")},
+        QCoreApplication::translate(
+            "SettingsCli", "界面语言：auto、zh_CN 或 en_US（默认 auto：T9_LANG、系统 locale，回退 zh_CN）。"),
+        QStringLiteral("auto|zh_CN|en_US"), QStringLiteral("auto"));
 
     parser.addOption(screenshotOption);
     parser.addOption(pageOption);
     parser.addOption(offlineOption);
+    parser.addOption(langOption);
     parser.process(app);
+
+    bool languageOk = false;
+    t9::i18n::canonicalLanguageTag(parser.value(langOption), &languageOk);
+    if (!languageOk) {
+        QTextStream(stderr) << QCoreApplication::translate(
+                                   "SettingsCli", "无效的 --lang 值：%1（仅支持 auto、zh_CN、en_US）")
+                                   .arg(parser.value(langOption)).toUtf8().constData()
+                            << "\n";
+        return 2;
+    }
 
     const QString page = parser.value(pageOption);
     static const QStringList pageNames{QStringLiteral("status"), QStringLiteral("t9"),
-                                       QStringLiteral("diagnose"), QStringLiteral("about")};
+                                       QStringLiteral("skin"), QStringLiteral("diagnose"),
+                                       QStringLiteral("about")};
     if (!pageNames.contains(page)) {
-        QTextStream(stderr) << "未知页面：" << page.toUtf8().constData()
-                            << "（可选：status、t9、diagnose、about）\n";
+        QTextStream(stderr) << QCoreApplication::translate(
+                                   "SettingsCli",
+                                   "未知页面：%1（可选：status、t9、skin、diagnose、about）")
+                                   .arg(page).toUtf8().constData()
+                            << "\n";
         return 2;
     }
 
     const bool screenshot = parser.isSet(screenshotOption);
     const bool offline = parser.isSet(offlineOption) || screenshot;
-    const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     const t9::XdgPaths paths(environment);
 
     t9::SettingsWindow window(paths, environment, offline);
+    // 组合根：外壳保持通用，具体页面由入口按导航顺序注册。
+    window.registerPage(QStringLiteral("status"),
+                        QCoreApplication::translate("SettingsCli", "状态概览"),
+                        new t9::StatusPage(paths, offline));
+    window.registerPage(QStringLiteral("t9"), QCoreApplication::translate("SettingsCli", "T9 设置"),
+                        new t9::T9SettingsPage(paths, offline));
+    window.registerPage(QStringLiteral("skin"), QCoreApplication::translate("SettingsCli", "皮肤"),
+                        new t9::SkinPage(paths, offline));
+    window.registerPage(QStringLiteral("diagnose"),
+                        QCoreApplication::translate("SettingsCli", "诊断与修复"),
+                        new t9::DiagnosePage(paths, offline));
+    window.registerPage(QStringLiteral("about"),
+                        QCoreApplication::translate("SettingsCli", "关于"),
+                        new t9::AboutPage(paths, offline));
     if (!window.selectPage(page)) {
-        QTextStream(stderr) << "无法切换到页面：" << page.toUtf8().constData() << "\n";
+        QTextStream(stderr) << QCoreApplication::translate("SettingsCli", "无法切换到页面：%1")
+                                   .arg(page).toUtf8().constData()
+                            << "\n";
         return 2;
     }
 
     if (screenshot) {
         const QString path = parser.value(screenshotOption);
         if (path.isEmpty()) {
-            QTextStream(stderr) << "--screenshot 需要输出 PNG 路径\n";
+            QTextStream(stderr) << QCoreApplication::translate(
+                                       "SettingsCli", "--screenshot 需要输出 PNG 路径\n");
             return 2;
         }
         window.show();
@@ -77,7 +150,9 @@ int main(int argc, char *argv[])
         QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
         const QPixmap pixmap = window.grab();
         if (pixmap.isNull() || !pixmap.save(path, "PNG")) {
-            QTextStream(stderr) << "无法保存截图：" << path.toUtf8().constData() << "\n";
+            QTextStream(stderr) << QCoreApplication::translate("SettingsCli", "无法保存截图：%1")
+                                       .arg(path).toUtf8().constData()
+                                << "\n";
             return 1;
         }
         return 0;
