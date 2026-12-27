@@ -37,7 +37,6 @@ private:
 
     XdgPaths paths_;
     bool offline_ = false;
-    bool busy_ = false;
     Environment environment_;
 
     Dtk::Widget::DLabel *offlineNote_ = nullptr;

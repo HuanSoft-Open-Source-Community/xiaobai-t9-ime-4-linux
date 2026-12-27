@@ -4,6 +4,8 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <unistd.h>
+
 namespace t9 {
 
 namespace {
@@ -113,6 +115,28 @@ QString XdgPaths::transactionsDir() const
         return QString();
     }
     return stateHome_ + QStringLiteral("/t9linux/transactions");
+}
+
+QString XdgPaths::deployLockFilePath() const
+{
+    if (stateHome_.isEmpty()) {
+        return QString();
+    }
+    return stateHome_ + QStringLiteral("/t9linux/deploy.lock");
+}
+
+QString XdgPaths::settingsInstanceLockFilePath() const
+{
+    const QString runtimeDir = trimTrailingSlash(env_.value(QStringLiteral("XDG_RUNTIME_DIR")));
+    if (isAbsoluteClean(runtimeDir)) {
+        const QByteArray uid = QFile::encodeName(QString::number(::getuid()));
+        if (!uid.isEmpty()) {
+            return runtimeDir + QStringLiteral("/t9-settings/") + QString::fromLocal8Bit(uid.constData())
+                    + QStringLiteral(".lock");
+        }
+    }
+    return deployLockFilePath().isEmpty() ? QString()
+                                          : stateHome_ + QStringLiteral("/t9linux/settings-instance.lock");
 }
 
 QString XdgPaths::resolveSystemPath(const QString &absolutePath) const

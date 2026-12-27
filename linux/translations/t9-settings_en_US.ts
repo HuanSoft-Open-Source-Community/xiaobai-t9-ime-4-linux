@@ -1009,10 +1009,6 @@ Hint: %1</translation>
         <translation>T9 managed settings removed (%1)</translation>
     </message>
     <message>
-        <source>未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效</source>
-        <translation>Other user patch content was not removed; restored values take effect after the next Rime deployment or fcitx reload</translation>
-    </message>
-    <message>
         <source>修复</source>
         <translation>Repair</translation>
     </message>
@@ -1049,16 +1045,58 @@ Hint: %1</translation>
         <translation>Deployed Rime Lua runtime %1 and restarted %2</translation>
     </message>
     <message>
-        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</source>
-        <translation>Deployed Rime Lua runtime %1, but restarting %2 failed: %3</translation>
-    </message>
-    <message>
-        <source>已部署 Rime Lua 运行库 %1，重启 %2 后生效</source>
-        <translation>Deployed Rime Lua runtime %1; takes effect after restarting %2</translation>
-    </message>
-    <message>
         <source>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</source>
         <translation>Deployed Rime Lua runtime %1; %2 is not running, so it takes effect on next start</translation>
+    </message>
+    <message>
+        <source>停止 %1 失败，已取消部署以避免 userdb 锁冲突：%2</source>
+        <translation>Failed to stop %1; deployment canceled to avoid a userdb lock conflict: %2</translation>
+    </message>
+    <message>
+        <source>停止 %1 后等待守护进程退出超时，已取消部署以避免 userdb 锁冲突</source>
+        <translation>Timed out waiting for the daemon to exit after stopping %1; deployment canceled to avoid a userdb lock conflict</translation>
+    </message>
+    <message>
+        <source>部署失败，已重新启动 %1</source>
+        <translation>Deployment failed; %1 was restarted</translation>
+    </message>
+    <message>
+        <source>部署失败，且重新启动 %1 失败：%2</source>
+        <translation>Deployment failed, and restarting %1 also failed: %2</translation>
+    </message>
+    <message>
+        <source>Rime 部署成功，但启动 %1 失败：%2
+%3</source>
+        <translation>Rime deployed successfully, but starting %1 failed: %2
+%3</translation>
+    </message>
+    <message>
+        <source>；已重新启动 %1</source>
+        <translation>; %1 was restarted</translation>
+    </message>
+    <message>
+        <source>已通过停止→部署→启动使 fcitx4 读取新配置，无需额外重载</source>
+        <translation>Stop, deploy, and start were used to make fcitx4 load the new configuration; no extra reload is needed</translation>
+    </message>
+    <message>
+        <source>部署/重载失败，配置已保留但未生效，可重试或手动重启 fcitx</source>
+        <translation>Deployment/reload failed; the configuration was kept but has not taken effect. Retry or restart fcitx manually</translation>
+    </message>
+    <message>
+        <source>未删除用户其他补丁内容</source>
+        <translation>Other user patch content was not removed</translation>
+    </message>
+    <message>
+        <source>恢复后的值在下次部署/重载 fcitx 后生效</source>
+        <translation>Restored values take effect after the next Rime deployment or fcitx reload</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但部署互斥锁被占用，未能重启 %2，需手动重启 fcitx：%3</source>
+        <translation>Deployed Rime Lua runtime %1, but the deployment mutex was held and %2 could not be restarted; restart fcitx manually: %3</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败，需手动重启 fcitx：%3</source>
+        <translation>Deployed Rime Lua runtime %1, but restarting %2 failed; restart fcitx manually: %3</translation>
     </message>
 </context>
 <context>
@@ -2699,6 +2737,22 @@ Managed files: xiaobai_simp.custom.yaml, default.custom.yaml, bmzs.txt</translat
     <message>
         <source>每页候选数</source>
         <translation>Candidates per page</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
+        <translation>No supported input method framework (fcitx4 / fcitx5) detected</translation>
+    </message>
+    <message>
+        <source>[失败] 写入 T9 设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</source>
+        <translation>[Failed] An exception occurred while writing T9 settings; the configuration was kept but has not taken effect. Retry or restart fcitx manually.</translation>
+    </message>
+    <message>
+        <source>[失败] 恢复默认设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</source>
+        <translation>[Failed] An exception occurred while restoring default settings; the configuration was kept but has not taken effect. Retry or restart fcitx manually.</translation>
+    </message>
+    <message>
+        <source>[失败] 读取设置失败，请检查用户 Rime 目录。</source>
+        <translation>[Failed] Failed to load settings; check the user Rime directory.</translation>
     </message>
 </context>
 <context>

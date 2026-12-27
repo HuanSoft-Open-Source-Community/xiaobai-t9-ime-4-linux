@@ -3,17 +3,25 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QDir>
 #include <QPixmap>
 #include <QProcessEnvironment>
 #include <QStringList>
 #include <QTextStream>
+
+#include <cstdio>
 
 #include <DApplication>
 
 #include "about_page.h"
 #include "diagnose_page.h"
 #include "mainwindow.h"
+#include "settings_instance_activation.h"
 #include "skin_page.h"
 #include "status_page.h"
 #include "t9_settings_page.h"
@@ -120,6 +128,31 @@ int main(int argc, char *argv[])
     const bool screenshot = parser.isSet(screenshotOption);
     const bool offline = parser.isSet(offlineOption) || screenshot;
     const t9::XdgPaths paths(environment);
+    const bool singleInstanceEnabled = !screenshot
+                                       && !t9::settings_instance::isIsolatedTestEnvironment(environment);
+    // 仅交互模式参与单实例；--screenshot 及 CTest 隔离夹具不参与竞争。
+    QLocalServer *activationServer = nullptr;
+    if (singleInstanceEnabled) {
+        QString instanceError;
+        const auto status = t9::settings_instance::acquire(
+            t9::settings_instance::lockFilePath(environment), &activationServer, &instanceError);
+        if (status == t9::settings_instance::AcquireResult::ActivatedExisting) {
+            // 第二实例已成功请求既有窗口激活，正常退出（退出码 0）。
+            return 0;
+        }
+        if (!instanceError.isEmpty())
+            QTextStream(stderr) << instanceError.toUtf8().constData() << "\n";
+    }
+    if (qEnvironmentVariableIsSet("T9_TEST_ACTIVATE_PID")
+        && !qEnvironmentVariable("T9_TEST_ACTIVATE_PID").isEmpty()) {
+        const QString srvName = t9::settings_instance::activationServerName(t9::settings_instance::lockFilePath(environment));
+        const bool activated = t9::settings_instance::sendActivation(srvName);
+        if (activated) {
+            std::printf("%s\n", "ACTIVATED_EXISTING");
+            std::fflush(stdout);
+            return 0;
+        }
+    }
 
     t9::SettingsWindow window(paths, environment, offline);
     // 组合根：外壳保持通用，具体页面由入口按导航顺序注册。
@@ -165,5 +198,17 @@ int main(int argc, char *argv[])
     }
 
     window.show();
+    if (activationServer) {
+        QObject::connect(activationServer, &QLocalServer::newConnection, &app, [&window, activationServer]() {
+            while (QLocalSocket *socket = activationServer->nextPendingConnection()) {
+                socket->readAll();
+                socket->disconnectFromServer();
+                socket->deleteLater();
+            }
+            window.show();
+            window.raise();
+            window.activateWindow();
+        });
+    }
     return app.exec();
 }

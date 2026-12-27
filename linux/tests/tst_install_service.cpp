@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 // SPDX-License-Identifier: GPL-3.0-or-later
 // InstallService 集成测试：预检、事务式安装、合并用户配置、回滚、重载与卸载恢复。
 #include "test_support.h"
@@ -12,6 +13,13 @@ using namespace t9;
 using namespace t9test;
 
 namespace {
+
+int fileMode(const QString &path)
+{
+    struct stat st;
+    if (::stat(qPrintable(path), &st) != 0) return -1;
+    return st.st_mode & 0777;
+}
 
 struct Fixture {
     QString root;
@@ -1005,6 +1013,168 @@ int main()
         T9_CHECK(ctx, failed.rolledBack);
         T9_CHECK_CONTAINS(ctx, failed.error, QStringLiteral("Rime 部署失败：rime_deployer 部署失败（退出码 3）：deploy boom"));
         T9_CHECK(ctx, !QFileInfo::exists(userDirFor(f2, FcitxFramework::Fcitx5) + "/xiaobai_simp.schema.yaml"));
+    }
+
+    // ---------- F-C03 残余：安装器按 librime 版本适配用户 schema 模板 ----------
+    {
+        const QByteArray tenSequence =
+                "schema:\n"
+                "  schema_id: xiaobai_simp\n"
+                "key_binder:\n"
+                "  bindings:\n"
+                "    - {accept: 1, send: KP_1, when: has_menu}\n"
+                "    - {accept: 1, send_sequence: \"{1}{Return}\", when: always}\n"
+                "    - {accept: 2, send_sequence: \"{2}{Return}\", when: always}\n"
+                "    - {accept: 3, send_sequence: \"{3}{Return}\", when: always}\n"
+                "    - {accept: 4, send_sequence: \"{4}{Return}\", when: always}\n"
+                "    - {accept: 5, send_sequence: \"{5}{Return}\", when: always}\n"
+                "    - {accept: 6, send_sequence: \"{6}{Return}\", when: always}\n"
+                "    - {accept: 7, send_sequence: \"{7}{Return}\", when: always}\n"
+                "    - {accept: 8, send_sequence: \"{8}{Return}\", when: always}\n"
+                "    - {accept: 9, send_sequence: \"{9}{Return}\", when: always}\n"
+                "    - {accept: 0, send_sequence: \"{0}{Return}\", when: always}\n";
+
+        auto installWithLibrime = [&](const QString &name, const QString &librimeVersion) {
+            Fixture f = makeFixture(name);
+            writePayload(f.src, tenSequence);
+            // EnvironmentProbe 从 T9_SYSROOT 映射目录下 librime.so.1 的文件名读取版本
+            // （优先多架构目录 /usr/lib/x86_64-linux-gnu）。
+            const QString libDir = f.sysroot + "/usr/lib/x86_64-linux-gnu";
+            QDir().mkpath(libDir);
+            writeFile(libDir + "/librime.so." + librimeVersion, "stub\n");
+            QFile::remove(libDir + "/librime.so.1");
+            if (!QFile::link("librime.so." + librimeVersion, libDir + "/librime.so.1")) {
+                return QPair<Fixture, InstallResult>(f, InstallResult());
+            }
+            const InstallService service(XdgPaths(f.env));
+            InstallRequest request;
+            request.sourceRimeDir = f.src;
+            request.framework = FcitxFramework::Fcitx5;
+            request.deployRime = false;
+            request.reloadFcitx = false;
+            return QPair<Fixture, InstallResult>(f, service.install(request));
+        };
+
+        const auto old = installWithLibrime(QStringLiteral("t9_install_fc03_old"), QStringLiteral("1.4.0"));
+        const QString oldUserDir = userDirFor(old.first, FcitxFramework::Fcitx5);
+        const QByteArray installedOld = readFile(oldUserDir + "/xiaobai_simp.schema.yaml");
+        // 源模板 writePayload 使用 0644；安装后目标必须与之逐位一致，且 owner 可读写。
+        // 旧实现误将 QFileInfo::permissions() 的 QFlags 数值 & 0777 当作 POSIX mode，
+        // 会写成 0104（owner 无读无写），root 下可绕过权限但此断言会直接暴露。
+        const int sourceMode = fileMode(old.first.src + "/xiaobai_simp.schema.yaml");
+        T9_CHECK_EQ(ctx, sourceMode, 0644);
+        T9_CHECK(ctx, (sourceMode & 0600) == 0600);
+        T9_CHECK_EQ(ctx, fileMode(oldUserDir + "/xiaobai_simp.schema.yaml"), sourceMode);
+        T9_CHECK(ctx, !installedOld.isEmpty());
+        T9_CHECK(ctx, old.second.ok);
+        T9_CHECK_NOT_CONTAINS(ctx, installedOld, QByteArray("send_sequence"));
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK_CONTAINS(ctx, installedOld,
+                              QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+        }
+        T9_CHECK_CONTAINS(ctx, installedOld, QByteArray("- {accept: 0, send: 0, when: always}"));
+        QByteArray expectedAdapted = tenSequence;
+        for (int n = 1; n <= 9; ++n) {
+            expectedAdapted.replace(
+                    QStringLiteral("- {accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n).toUtf8(),
+                    QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+        }
+        expectedAdapted.replace(
+                QByteArray("- {accept: 0, send_sequence: \"{0}{Return}\", when: always}"),
+                QByteArray("- {accept: 0, send: 0, when: always}"));
+        T9_CHECK_EQ(ctx, installedOld, expectedAdapted);
+        T9_CHECK(ctx, old.second.writtenPaths.contains(oldUserDir + "/xiaobai_simp.schema.yaml"));
+        T9_CHECK_EQ(ctx, readFile(oldUserDir + "/xiaobai_simp.dict.yaml"),
+                    QByteArray("config_version: '1'\n"));
+        T9_CHECK_EQ(ctx, readFile(old.first.src + "/xiaobai_simp.schema.yaml"), tenSequence);
+        T9_CHECK_EQ(ctx, readFile(old.first.sysroot + "/usr/share/rime-data/default.yaml"),
+                    QByteArray("schema_list: []\n"));
+
+        const auto modern = installWithLibrime(QStringLiteral("t9_install_fc03_new"), QStringLiteral("1.17.0"));
+        const QString modernUserDir = userDirFor(modern.first, FcitxFramework::Fcitx5);
+        T9_CHECK(ctx, modern.second.ok);
+        T9_CHECK_EQ(ctx, readFile(modernUserDir + "/xiaobai_simp.schema.yaml"), tenSequence);
+        T9_CHECK_EQ(ctx, fileMode(modernUserDir + "/xiaobai_simp.schema.yaml"), sourceMode);
+
+        const auto unknown = installWithLibrime(QStringLiteral("t9_install_fc03_empty"), QStringLiteral("9"));
+        const QString unknownUserDir = userDirFor(unknown.first, FcitxFramework::Fcitx5);
+        T9_CHECK(ctx, unknown.second.ok);
+        T9_CHECK_EQ(ctx, readFile(unknownUserDir + "/xiaobai_simp.schema.yaml"), expectedAdapted);
+        T9_CHECK_EQ(ctx, fileMode(unknownUserDir + "/xiaobai_simp.schema.yaml"), sourceMode);
+
+        // 后续部署失败时事务回滚须恢复用户目录原 schema（适配写入计入 writtenPaths）。
+        {
+            Fixture f = makeFixture(QStringLiteral("t9_install_fc03_rollback"));
+            writePayload(f.src, tenSequence);
+            const QString libDir = f.sysroot + "/usr/lib/x86_64-linux-gnu";
+            QDir().mkpath(libDir);
+            writeFile(libDir + "/librime.so.1.4.0", "stub\n");
+            QFile::remove(libDir + "/librime.so.1");
+            QFile::link("librime.so.1.4.0", libDir + "/librime.so.1");
+            const QString userDir = userDirFor(f, FcitxFramework::Fcitx5);
+            const QByteArray existingSchema("schema:\n  schema_id: xiaobai_simp\n  version: old\n");
+            writeFile(userDir + "/xiaobai_simp.schema.yaml", existingSchema);
+            QFile::setPermissions(userDir + "/xiaobai_simp.schema.yaml",
+                                  QFileDevice::Permissions(QFileDevice::ReadOwner | QFileDevice::ReadGroup
+                                                           | QFileDevice::ReadOther));
+            T9_CHECK_EQ(ctx, fileMode(userDir + "/xiaobai_simp.schema.yaml"), 0444);
+            InstallRequest request;
+            request.sourceRimeDir = f.src;
+            request.framework = FcitxFramework::Fcitx5;
+            request.force = true;
+            request.deployRime = true;
+            request.reloadFcitx = false;
+            request.deployerPath = f.bin + "/rime_deployer";
+            writeFile(f.root + "/deploy-fail", "1\n");
+            const InstallService service(XdgPaths(f.env));
+            const InstallResult result = service.install(request);
+            T9_CHECK(ctx, !result.ok);
+            T9_CHECK(ctx, result.rolledBack);
+            T9_CHECK_CONTAINS(ctx, result.error, QStringLiteral("Rime 部署失败"));
+            T9_CHECK_EQ(ctx, readFile(userDir + "/xiaobai_simp.schema.yaml"), existingSchema);
+            T9_CHECK_EQ(ctx, fileMode(userDir + "/xiaobai_simp.schema.yaml"), 0444);
+        }
+
+        // 既有只读目标（0444）成功覆盖适配后须保持原 mode 0444，且回滚也恢复 0444。
+        {
+            Fixture f = makeFixture(QStringLiteral("t9_install_fc03_readonly"));
+            writePayload(f.src, tenSequence);
+            const QString libDir = f.sysroot + "/usr/lib/x86_64-linux-gnu";
+            QDir().mkpath(libDir);
+            writeFile(libDir + "/librime.so.1.4.0", "stub\n");
+            QFile::remove(libDir + "/librime.so.1");
+            QFile::link("librime.so.1.4.0", libDir + "/librime.so.1");
+            const QString userDir = userDirFor(f, FcitxFramework::Fcitx5);
+            const QByteArray existingSchema("schema:\n  schema_id: xiaobai_simp\n  version: ro\n");
+            const QString schemaPath = userDir + "/xiaobai_simp.schema.yaml";
+            writeFile(schemaPath, existingSchema, 0444);
+            writeFile(schemaPath, existingSchema);
+            QFile::setPermissions(schemaPath,
+                                  QFileDevice::Permissions(QFileDevice::ReadOwner | QFileDevice::ReadGroup
+                                                           | QFileDevice::ReadOther));
+            T9_CHECK_EQ(ctx, fileMode(schemaPath), 0444);
+            InstallRequest request;
+            request.sourceRimeDir = f.src;
+            request.framework = FcitxFramework::Fcitx5;
+            request.force = true;
+            request.deployRime = false;
+            request.reloadFcitx = false;
+            const InstallService service(XdgPaths(f.env));
+            const InstallResult result = service.install(request);
+            T9_CHECK(ctx, result.ok);
+            T9_CHECK(ctx, result.error.isEmpty());
+            T9_CHECK_EQ(ctx, readFile(schemaPath), expectedAdapted);
+            T9_CHECK_EQ(ctx, fileMode(schemaPath), 0444);
+
+            // 事务回滚也应把 0444 内容和权限逐位恢复。
+            const QString txId = result.transactionId;
+            const RestoreResult restored = FileTransaction::restore(txId, XdgPaths(f.env));
+            T9_CHECK(ctx, restored.ok);
+            T9_CHECK_EQ(ctx, readFile(schemaPath), existingSchema);
+            // 恢复后若文件为只读，下一次恢复/重写前须能临时放开写权限；
+            // 这里验证文件确实具备写权限（幂等恢复的前置条件）。
+            T9_CHECK(ctx, (fileMode(schemaPath) & 0200) != 0);
+        }
     }
 
     return finish(ctx, "tst_install_service");

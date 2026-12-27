@@ -735,5 +735,32 @@ int main(int argc, char **argv)
                               QStringLiteral("-r"));
     }
 
+    // ---------- F-C03 共享版本判据与 SettingsStore 绑定一致性 ----------
+    {
+        T9Settings s = T9Settings::defaults();
+        const QStringList oldLines = SettingsStore::bindingsLines(s, QStringLiteral("1.4.0"));
+        const QStringList emptyLines = SettingsStore::bindingsLines(s, QString());
+        const QStringList modernLines = SettingsStore::bindingsLines(s, QStringLiteral("1.17.0"));
+
+        T9_CHECK_EQ(ctx, oldLines, emptyLines);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.4.0")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QString()), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.5.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.17.0")), true);
+        T9_CHECK_EQ(ctx, oldLines.filter(QStringLiteral("send_sequence:")).size(), 0);
+        T9_CHECK_EQ(ctx, modernLines.filter(QStringLiteral("send_sequence:")).size(), 10);
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, oldLines.contains(
+                    QStringLiteral("{accept: %1, send: %1, when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, oldLines.contains(QStringLiteral("{accept: 0, send: 0, when: always}")));
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, modernLines.contains(
+                    QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, modernLines.contains(
+                QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}")));
+    }
+
     return finish(ctx, "tst_settings_core");
 }

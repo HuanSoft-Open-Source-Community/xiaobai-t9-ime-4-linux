@@ -61,6 +61,9 @@ private:
     XdgPaths paths_;
     Environment environment_;
     bool offline_ = false;
+    /// 最近一次 loadFromDisk() 的真实结果（供 reload() 按实际结果提示）。
+    bool lastLoadOk_ = true;
+    QString lastLoadError_;
 
     // 输入与候选
     Dtk::Widget::DSwitchButton *learningBox_ = nullptr;

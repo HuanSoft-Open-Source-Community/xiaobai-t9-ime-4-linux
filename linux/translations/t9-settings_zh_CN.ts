@@ -1009,10 +1009,6 @@
         <translation>已移除 T9 受管设置（%1）</translation>
     </message>
     <message>
-        <source>未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效</source>
-        <translation>未删除用户其他补丁内容；恢复后的值在下次部署/重载 fcitx 后生效</translation>
-    </message>
-    <message>
         <source>修复</source>
         <translation>修复</translation>
     </message>
@@ -1049,16 +1045,58 @@
         <translation>已部署 Rime Lua 运行库 %1 并重启 %2</translation>
     </message>
     <message>
-        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</source>
-        <translation>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</translation>
-    </message>
-    <message>
-        <source>已部署 Rime Lua 运行库 %1，重启 %2 后生效</source>
-        <translation>已部署 Rime Lua 运行库 %1，重启 %2 后生效</translation>
-    </message>
-    <message>
         <source>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</source>
         <translation>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</translation>
+    </message>
+    <message>
+        <source>停止 %1 失败，已取消部署以避免 userdb 锁冲突：%2</source>
+        <translation>停止 %1 失败，已取消部署以避免 userdb 锁冲突：%2</translation>
+    </message>
+    <message>
+        <source>停止 %1 后等待守护进程退出超时，已取消部署以避免 userdb 锁冲突</source>
+        <translation>停止 %1 后等待守护进程退出超时，已取消部署以避免 userdb 锁冲突</translation>
+    </message>
+    <message>
+        <source>部署失败，已重新启动 %1</source>
+        <translation>部署失败，已重新启动 %1</translation>
+    </message>
+    <message>
+        <source>部署失败，且重新启动 %1 失败：%2</source>
+        <translation>部署失败，且重新启动 %1 失败：%2</translation>
+    </message>
+    <message>
+        <source>Rime 部署成功，但启动 %1 失败：%2
+%3</source>
+        <translation>Rime 部署成功，但启动 %1 失败：%2
+%3</translation>
+    </message>
+    <message>
+        <source>；已重新启动 %1</source>
+        <translation>；已重新启动 %1</translation>
+    </message>
+    <message>
+        <source>已通过停止→部署→启动使 fcitx4 读取新配置，无需额外重载</source>
+        <translation>已通过停止→部署→启动使 fcitx4 读取新配置，无需额外重载</translation>
+    </message>
+    <message>
+        <source>部署/重载失败，配置已保留但未生效，可重试或手动重启 fcitx</source>
+        <translation>部署/重载失败，配置已保留但未生效，可重试或手动重启 fcitx</translation>
+    </message>
+    <message>
+        <source>未删除用户其他补丁内容</source>
+        <translation>未删除用户其他补丁内容</translation>
+    </message>
+    <message>
+        <source>恢复后的值在下次部署/重载 fcitx 后生效</source>
+        <translation>恢复后的值在下次部署/重载 fcitx 后生效</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但部署互斥锁被占用，未能重启 %2，需手动重启 fcitx：%3</source>
+        <translation>已部署 Rime Lua 运行库 %1，但部署互斥锁被占用，未能重启 %2，需手动重启 fcitx：%3</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败，需手动重启 fcitx：%3</source>
+        <translation>已部署 Rime Lua 运行库 %1，但重启 %2 失败，需手动重启 fcitx：%3</translation>
     </message>
 </context>
 <context>
@@ -2699,6 +2737,22 @@ fcitx4 仅提供代码级兼容，未实机验证</translation>
     <message>
         <source>每页候选数</source>
         <translation>每页候选数</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
+        <translation>未识别到受支持的输入法框架（fcitx4 / fcitx5）</translation>
+    </message>
+    <message>
+        <source>[失败] 写入 T9 设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</source>
+        <translation>[失败] 写入 T9 设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</translation>
+    </message>
+    <message>
+        <source>[失败] 恢复默认设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</source>
+        <translation>[失败] 恢复默认设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。</translation>
+    </message>
+    <message>
+        <source>[失败] 读取设置失败，请检查用户 Rime 目录。</source>
+        <translation>[失败] 读取设置失败，请检查用户 Rime 目录。</translation>
     </message>
 </context>
 <context>

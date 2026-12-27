@@ -6,15 +6,19 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <sys/stat.h>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QThread>
 
 #include "t9linux/profile_merge.h"
 #include "t9linux/rime_deployer.h"
+#include "t9linux/rime_patch.h"
 
 namespace t9 {
+
 
 namespace {
 
@@ -707,6 +711,16 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         }
     }
 
+    // 契约 §2.2/§3.1：安装器整条链路（写入+部署+重载/重启）与设置服务/启动脚本
+    // 共用同一把 DeployMutex，避免并发触发 fcitx-rime 争抢 userdb/LOCK。
+    DeployMutex deployMutex(paths_.deployLockFilePath());
+    QString deployMutexError;
+    if (!deployMutex.tryLock(resolved.deployTimeoutMs > 0 ? qMin(resolved.deployTimeoutMs, 30000) : 30000,
+                             &deployMutexError)) {
+        result.error = QStringLiteral("部署互斥锁获取失败，已取消安装：%1").arg(deployMutexError);
+        return result;
+    }
+
     FileTransaction tx(paths_, transactionLabel());
     QString txError;
     if (!tx.begin(&txError)) {
@@ -726,11 +740,51 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
     };
 
     const QString userDir = result.rimeUserDir;
+    const QString schemaFileName = QStringLiteral("%1.schema.yaml").arg(payload.schema);
     for (const QString &rel : payload.files) {
         const QString sourcePath = payload.sourceDir + QLatin1Char('/') + rel;
         const QString targetPath = userDir + QLatin1Char('/') + rel;
         QString copyError;
-        if (!tx.copyFile(sourcePath, targetPath, &copyError)) {
+        if (QFileInfo(rel).fileName() == schemaFileName) {
+            // 按 EnvironmentProbe 探测到的 librime 版本适配用户 schema 模板：
+            // <1.5/未知时把 10 条 send_sequence 转为 send: N；>=1.5 逐字节复制上游模板。
+            // 源 scheme/ 与系统 /usr/share/rime-data 均不被修改。
+            QFile sourceFile(sourcePath);
+            if (!sourceFile.open(QIODevice::ReadOnly)) {
+                return abortWithRollback(QStringLiteral("读取方案文件失败（%1）：%2")
+                                                 .arg(rel, sourceFile.errorString()));
+            }
+            QByteArray adapted = sourceFile.readAll();
+            sourceFile.close();
+            QString adaptError;
+            if (!adaptSchemaBindingsForLibrime(adapted, environment.rime.librimeVersion,
+                                               &adapted, &adaptError)) {
+                return abortWithRollback(QStringLiteral("适配方案文件失败（%1）：%2").arg(rel, adaptError));
+            }
+            // 用 ::stat().st_mode & 0777 读取 POSIX 权限位：
+            // QFileInfo::permissions() 返回 QFlags 标志位，直接 & 0777 在
+            // Qt5.11（0644→0o3104→0o104）与 Qt6（0644→0o3146→0o146）均会得到错误 mode。
+            struct stat sourceStat;
+            const int sourceMode = (::stat(qPrintable(sourcePath), &sourceStat) == 0)
+                                   ? (sourceStat.st_mode & 0777) : 0644;
+            // 覆盖时沿用目标原有权限（mode<0 由 FileTransaction 记录并恢复原 mode）；
+            // 新目标沿用源模板权限。必须先由 recordOriginal 备份原文件与原始 mode，
+            // 再临时恢复写权限，避免事务记录到被篡改后的 mode。
+            const QFileInfo preInfo(targetPath);
+            struct stat preStat;
+            const int originalMode = (preInfo.isFile() && ::stat(qPrintable(targetPath), &preStat) == 0)
+                                     ? (preStat.st_mode & 0777) : -1;
+            const int effectiveMode = preInfo.isFile() ? originalMode : sourceMode;
+            FileTransaction::AdjustPermissions adjust;
+            if (preInfo.isFile() && !(originalMode & 0200)) {
+                // 临时写权限的恢复由 FileTransaction::writeFile 在 recordOriginal 之后完成，
+                // 保证事务记录的是原始 mode（如 0444），成功/回滚均按原 mode 还原。
+                adjust = FileTransaction::AdjustPermissions::OnWriteFailure;
+            }
+            if (!tx.writeFile(targetPath, adapted, effectiveMode, &copyError, adjust)) {
+                return abortWithRollback(QStringLiteral("写入方案文件失败（%1）：%2").arg(rel, copyError));
+            }
+        } else if (!tx.copyFile(sourcePath, targetPath, &copyError)) {
             return abortWithRollback(QStringLiteral("复制方案文件失败（%1）：%2").arg(rel, copyError));
         }
     }
@@ -807,6 +861,10 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         deployRequest.userDataDir = userDir;
         deployRequest.deployerPath = resolved.deployerPath;
         deployRequest.timeoutMs = resolved.deployTimeoutMs;
+        // 外层 installWithRunner 已持有同一把 DeployMutex（覆盖整个「写入+部署+重载」窗口）；
+        // 这里传入专用哨兵路径，使内层 deployWithRunner 的锁为同实例重入（仅增递归计数），
+        // 不再另开一把独立实例竞争外层已持有的锁。
+        deployRequest.lockFilePath = QStringLiteral("__held_by_install_outer_mutex__");
         result.deploy = RimeDeployer::deployWithRunner(deployRequest, runner, paths_.environment());
         result.deployed = result.deploy.success;
         result.warnings.append(result.deploy.warnings);
@@ -836,7 +894,7 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         }
         if (running && result.rimeRuntimeChanged && resolved.framework == FcitxFramework::Fcitx4) {
             // fcitx4 只有重新加载进程才会使用新的用户库（librime.so.1 / fcitx-rime.so），
-            // 配置重载（-r）不会重新 dlopen，因此退出后重新启动。
+            // 配置重载（-r）不会重新 dlopen，因此严格按「停止→等待退出→启动」顺序执行。
             const Command exitCommand = controller.exitCommand();
             if (!exitCommand.isValid()) {
                 result.warnings.append(QStringLiteral("未找到 %1 的退出命令，无法重启以加载 Rime Lua 运行库")
@@ -847,6 +905,19 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
                     result.warnings.append(QStringLiteral("停止 fcitx 以加载 Rime Lua 运行库失败：%1")
                                                    .arg(exitResult.summary()));
                 } else {
+                    bool exited = false;
+                    for (int i = 0; i < 30; ++i) {
+                        if (!controller.isRunning(nullptr, 1000)) {
+                            exited = true;
+                            break;
+                        }
+                        QThread::msleep(100);
+                    }
+                    if (!exited) {
+                        result.warnings.append(QStringLiteral("等待旧 fcitx4 进程退出超时，已取消启动以避免 userdb 锁冲突"));
+                        result.ok = true;
+                        return result;
+                    }
                     const Command startCommand = controller.startCommand();
                     if (!startCommand.isValid()) {
                         result.warnings.append(QStringLiteral("未找到 %1 的启动命令，Rime Lua 运行库将在下次启动时生效")
@@ -953,6 +1024,12 @@ UninstallResult InstallService::uninstall(const QString &transactionId,
         return result;
     }
 
+    DeployMutex deployMutex(paths_.deployLockFilePath());
+    QString deployMutexError;
+    if (!deployMutex.tryLock(30000, &deployMutexError)) {
+        result.error = QStringLiteral("部署互斥锁获取失败，已取消卸载后重载/重新部署：%1").arg(deployMutexError);
+        return result;
+    }
     FcitxController controller(framework, paths_);
     const QString userDir = paths_.rimeUserDir(framework);
 
@@ -960,6 +1037,8 @@ UninstallResult InstallService::uninstall(const QString &transactionId,
         RimeDeployRequest deployRequest;
         deployRequest.userDataDir = userDir;
         deployRequest.deployerPath = environment.rime.rimeDeployerPath;
+        // 卸载流程外层已持有 DeployMutex（覆盖重载/重新部署全窗口），内层复用同一把锁。
+        deployRequest.lockFilePath = QStringLiteral("__held_by_install_outer_mutex__");
         const RimeDeployResult deployResult = RimeDeployer::deploy(deployRequest, paths_.environment());
         result.warnings.append(deployResult.warnings);
         if (deployResult.success) {

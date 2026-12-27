@@ -31,6 +31,24 @@ struct RimeSchemaListAnalysis {
     QString error;
 };
 
+/// librime 版本判据（单一共享实现）：>=1.5 支持 key_binder 的 send_sequence；
+/// 空、未知或版本解析失败一律返回 false（按 UOS 20 librime 1.4.0 退化处理）。
+/// 语义与 SettingsStore::bindingsLines 及安装器 schema 适配共用，禁止重复实现。
+bool rimeSupportsSendSequence(const QString &librimeVersion);
+
+/// 按 librime 版本适配用户目录中的 schema 文件 key_binder/bindings：
+/// - 判据为 true 时原样返回（>=1.5 保持上游模板字节不变）；
+/// - 判据为 false 时，仅将 key_binder/bindings 区块内精确的 10 条
+///   `{accept: N, send_sequence: "{N}{Return}", when: always}`（N=1..9 后 0）
+///   替换为 `{accept: N, send: N, when: always}`，保留缩进、换行风格、注释与其余字节；
+/// - 0 条匹配视为已适配，原样通过；部分缺失或替换后仍残留 send_sequence 时
+///   返回 false 且不写出半成品（*adapted 保持输入不变）。
+/// 不修改源文件/共享目录，纯内存转换。
+bool adaptSchemaBindingsForLibrime(const QByteArray &source,
+                                   const QString &librimeVersion,
+                                   QByteArray *adapted,
+                                   QString *error = nullptr);
+
 class RimeCustomPatch {
 public:
     /// 将 entries 安全合并入已有的 default.custom.yaml 内容：

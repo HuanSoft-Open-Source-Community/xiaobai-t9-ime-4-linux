@@ -2,7 +2,7 @@
 
 `t9-installer` 是“小白 T9”在 Linux 上的原生安装向导，使用 DTK 原生 Widgets 与 C++ 实现。它把 `scheme/` Rime 方案、Onboard T9 用户布局、fcitx 用户配置与 Rime 部署串成一次可回滚的事务，**只写入当前用户目录**，绝不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
 
-- 已验证环境（alpha1-2，2026-12-25）：主树 Deepin 25（Qt 6.8.0 / DTK 6.7.52、fcitx5）`.tmp/t0-uos-rime/deepin/build` 干净构建、CTest 28/28（7028 checks：C++ 6764 + wrapper 264）；UOS 20 真机（192.168.4.14）`~/t9-uos/t0-uos-rime/final-build-on` 干净构建、CTest 28/28（7189 checks：C++ 6925 + wrapper 264），并完成 Rime 部署事务全链路验证（T0 修复：缺失态 `--check` 报 4 缺失 schema + 3 缺失包、官方源 apt 仅新增 `librime-data-bopomofo/cangjie5/terra-pinyin`、`rime_deployer --build` exit 0、`bopomofo_tw` 由 `librime-data-bopomofo` 包落地）；真桌面单条 DTK 标题栏与四页+高级选项 6 开关实测（t17 收尾，见 `docs/verification.md` §13）；已知问题 F1（UOS DTK5 `DPalette::TextLively` 近白，环境检查页状态列“通过”与结论行可读性低，`linux/installer/src/installer_window.cpp:128,859`）非本轮回归，保留登记，详见 `docs/verification.md` §13.3、§15。历史 t5/t6/t17 记录见 §11。
+- 已验证环境（当前轮次 t27/t26）：主树 Deepin 25（Qt 6.8.0 / DTK 6.7.52、fcitx5、librime 1.17）`.tmp/uos-control-center-audit/verify/deepin-build-fc03-r3` 全新构建、CTest 28/28（7220 checks：C++ 6956 + wrapper 264）；UOS 20 原机 172.16.83.128（Qt 5.11.3 / DTK 5.6.x / fcitx4 / librime 1.4.0）Ninja `TRANSLATIONS=ON` 构建 127/127 目标、CTest 28/28（7329 checks：C++ 7065 + wrapper 264），真实产品链路确认安装器按 librime 版本适配用户 `xiaobai_simp.schema.yaml`（1.4.0 为 10 条 `send:N`、0 条 `send_sequence`、mode 644，零 invalid key binding）；历史 F1（UOS DTK5 `DPalette::TextLively` 近白）已由本轮 F-C08 消除，真机对比度 5.57–19.77:1，详见 `docs/verification.md` §17。历史 alpha1-2 / t17 记录见 §11、`docs/verification.md` §15、§13.3。
 - 本文档描述的行为均可在 `linux/installer/` 源码与 `tst_installer_core` / `tst_installer_offscreen` / `tst_install_tree` 测试中核对；上游工具审计与接口实测见 `docs/tool-mapping.md`，公共核心库见 `docs/core-library.md`。
 
 ## 1. 目录与模块
@@ -119,7 +119,7 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 8. **部署 Rime**（可选）：`rime_deployer --build <用户 Rime 目录> <共享数据目录>`（共享目录须含 `default.yaml`，否则诊断阻塞）。日志分类：`duplicate word definition` 与 `Encode failure` 记为**非致命警告**；出现 `E` 级错误、schema 加载失败或非零退出码视为**真实失败**。
 9. **重载输入法**（可选）：先确认输入法守护进程正在运行（判定规则见第 6 节），运行中才执行 `fcitx5-remote -r` / `fcitx-remote -r`；未运行或无法确认则跳过重载并写入结果。
 
-**失败回滚**：第 2–9 步任一步失败，安装器回滚当前事务并返回失败原因；提交前不会留下半安装状态（注意：若 `rime_deployer` 失败，它可能在用户 Rime 目录留下 `build/` 构建产物，回滚不会删除该目录，结果警告中会提示）。**卸载/回滚**：`--uninstall [--transaction <ID>] --yes` 或 GUI 选择事务后，通过 `InstallService::uninstall()` 恢复该事务记录的所有用户目录文件（新增文件删除、覆盖文件还原、权限/符号链接按备份恢复），恢复前为当前状态再创建一个备份事务，恢复后按需重新部署并重载输入法。默认回滚最近一次已提交的安装事务。
+**提交后失败不自动回滚**：第 2–9 步提交前由 `FileTransaction` 保证原子性、不会留下半安装状态；提交后的 Rime 部署/重载失败时保留已保存的三个文件，返回 `out.ok=false`，结果文案区分「已保存/未生效」并提示可重试或手动重启 fcitx（`rime_deployer` 可能在用户 Rime 目录留下 `build/` 构建产物，不会自动删除）。同一批次「部署并重载」在 fcitx4 下经 `fcitx-remote -e` → 轮询 `isRunning` 为 false（30×100ms）→ `rime_deployer --build` → `fcitx -d` 完成，不额外调用 `fcitx-remote -r`（避免 59ms 二次重建）；结果文案同时说明 Rime 已重新部署且 fcitx 已重启读取新配置，单独“重载”按钮仍走 `runReload()`。整个部署→重载窗口持有 `DeployMutex`（`$XDG_STATE_HOME/t9linux/deploy.lock`，跨进程/跨线程，不锁 `userdb`/`LOCK`），普通命令超时 30000ms、部署 180000ms。**卸载/回滚**：`--uninstall [--transaction <ID>] --yes` 或 GUI 选择事务后，通过 `InstallService::uninstall()` 恢复该事务记录的所有用户目录文件（新增文件删除、覆盖文件还原、权限/符号链接按备份恢复），恢复前为当前状态再创建一个备份事务，恢复后按需重新部署并重载输入法。默认回滚最近一次已提交的安装事务。
 
 ## 6. 输入法框架适配
 
@@ -172,7 +172,7 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 
 ## 10. 兼容性与已知限制
 
-- 主树在 Deepin 25（Qt 6.8.0 / DTK 6.7.52、fcitx5）alpha1-2 全量实测通过（28/28 CTest、7028 checks，`.tmp/t0-uos-rime/deepin/build`）；Qt5/DTK5（Qt 5.11.3 / DTK 5.6.16 / glibc 2.28）在 UOS 20（`master-uos-v20` 工作树 `.tmp/uos-v20`，真机 192.168.4.14，远端 `~/t9-uos/t0-uos-rime/final-build-on`）完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` 干净构建、CTest 28/28（7189 checks）、真实只读 `--check`、真机 Rime 部署事务全链路验证（T0）与真桌面四页/高级选项/标题栏核验（t17 收尾），见 `docs/verification.md` §3、§13.3、§15。已知问题 F1（UOS DTK5 `DPalette::TextLively` 近白，环境检查页状态/结论行可读性低）非本轮回归，本轮不修源码、保留 UOS 截图；建议后续轮次修复后复测重拍。主树界面/诊断仍将 fcitx4 标为“未验证/仅代码级适配”（主树无 fcitx4 运行环境）；UOS 20 工作树已清理这些文案。主树与 UOS 工作树均未执行 git 提交。
+- 本轮审计修复后，主树在 Deepin 25（Qt6/DTK6/fcitx5）最终字节构建通过 28/28 CTest（7220 checks，`.tmp/uos-control-center-audit/verify/deepin-build-fc03-r3`）；Qt5/DTK5（Qt 5.11.3 / DTK 5.6.x / glibc 2.28）在 UOS 20 原机 172.16.83.128（`.tmp/uos-v20` 工作树）完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` Ninja 全量构建（127/127 目标）、CTest 28/28（7329 checks）、真实只读 `--check`、F-C08 对比度复测（F1 已消除）、F-C13 第二实例激活与 F-C14 `StartupWMClass` 核验与 F-C03 安装器按版本适配用户 schema 模板（1.4.0 零 invalid key binding），见 `docs/verification.md` §17。历史 alpha1-2 真机 192.168.4.14 与 t17 收尾记录见 `docs/verification.md` §13.3、§15。主树界面/诊断中历史遗留的“fcitx4 未实机验证”旧文案属于 qm/源码外待清理项，本轮未改源码；UOS 20 工作树已按 fcitx4 栈验收。当前包版本仍冻结为 alpha1-3（§2.10），未执行 git 提交。
 - fcitx4 的 profile 路径/格式与重载命令按公共核心库设计实现；双树 `FcitxController::isRunning` 已按真实 `fcitx-remote` 语义统一（退出 0 且输出 `0`/`1`/`2` 均运行中，`0`=未激活/关闭），UOS 20 原机 172.16.83.128 已完成真实 DDE 拉起、重载与 status0 夹具复核，见 `docs/verification.md` §16.1、§16.3。
 - 安装器不替换 fcitx5 侧的 Rime 引擎：fcitx5-rime、librime、Lua 插件与 `rime_deployer` 依赖宿主安装；为 fcitx4（UOS 20）随包分发 Rime Lua 运行库（`linux/vendor/rime-lua/`：librime 1.4.0、librime-lua、Lua 5.3.6、fcitx-rime 0.3.2），仅部署到用户 `$XDG_CONFIG_HOME/fcitx/lib`，不修改系统库；方案源与 Onboard 资源缺失时诊断阻塞并提示用 `--scheme-dir`/`--resources-dir` 指定。
 - GUI 的“打开控制中心”依赖 `t9-settings` 已构建/安装；安装器不自动启动 onboard（由用户在控制中心主动操作，符合安全约束）。

@@ -119,6 +119,8 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     repairBtn_->setObjectName(QStringLiteral("diagnoseRepairButton"));
     repairBtn_->setAccessibleName(tr("执行所选修复"));
     repairBtn_->setEnabled(false);
+    registerBusyButton(recheckBtn_);
+    registerBusyButton(repairBtn_);
     topRow->addWidget(summaryLabel_, 1);
     topRow->addWidget(recheckBtn_);
     topRow->addWidget(repairBtn_);
@@ -191,8 +193,11 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     root->addWidget(resultLabel_);
 
     connect(recheckBtn_, &Dtk::Widget::DPushButton::clicked, this, [this]() {
-        if (onMessage)
-            onMessage(tr("正在重新检查…"), true);
+        if (isBusy())
+            return;
+        PageBusyGuard guard(this, tr("正在重新检查…"));
+        if (!guard.active())
+            return;
         if (onEnvironmentChanged)
             onEnvironmentChanged();
         else
@@ -360,7 +365,7 @@ bool DiagnosePage::confirmRepair(const QString &checkTitle, const QString &actio
 
 void DiagnosePage::runSelectedRepair()
 {
-    if (offline_ || busy_)
+    if (offline_ || isBusy())
         return;
     const int row = list_->currentIndex().isValid() ? list_->currentIndex().row() : -1;
     if (row < 0 || row >= report_.items.size())
@@ -376,18 +381,19 @@ void DiagnosePage::runSelectedRepair()
         return;
     }
 
-    busy_ = true;
-    if (onMessage)
-        onMessage(tr("正在执行修复：%1…").arg(label), true);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    SettingsService service(paths_, environment_);
-    const OperationResult result = service.repair(item.repairAction);
-    QApplication::restoreOverrideCursor();
-    busy_ = false;
+    PageBusyGuard guard(this, tr("正在执行修复：%1…").arg(label));
+    if (!guard.active())
+        return;
+    OperationResult result;
+    try {
+        SettingsService service(paths_, environment_);
+        result = service.repair(item.repairAction);
+    } catch (...) {
+        throw;
+    }
 
     const QString text = diagnoseResultText(result.title, result.ok, result.detail, result.warnings);
-    resultLabel_->setForegroundRole(result.ok ? DPalette::TextLively : DPalette::TextWarning);
+    resultLabel_->setForegroundRole(result.ok ? DPalette::TextTitle : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)
@@ -396,6 +402,7 @@ void DiagnosePage::runSelectedRepair()
         onEnvironmentChanged();
     else
         refresh();
+    updateRepairButton();
 }
 
 } // namespace t9

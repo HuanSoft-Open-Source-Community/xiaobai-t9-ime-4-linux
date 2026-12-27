@@ -600,8 +600,12 @@ void SkinPage::setupUi()
         grid->addWidget(state, i + 1, 4);
         roleState_[static_cast<size_t>(i)] = state;
 
-        connect(combo, &QComboBox::currentIndexChanged, this,
-                [this, i](int index) { onRoleModeChanged(i, index); });
+        // DTK5 的 DComboBox 同时继承 QComboBox 与 DObject，两者均声明 currentIndexChanged，
+        // 直接写 &QComboBox::currentIndexChanged 在 Qt5/DTK5 下无法推导 sender 信号类型；
+        // 用 static_cast 明确到 QComboBox::currentIndexChanged(int)（Qt5.11+/Qt6 均可用）。
+        connect(static_cast<QComboBox *>(combo),
+                static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+                this, [this, i](int index) { onRoleModeChanged(i, index); });
         connect(pngBtn, &QPushButton::clicked, this, [this, i]() { chooseRolePng(i); });
         connect(resetBtn, &QPushButton::clicked, this, [this, i]() { resetRole(i); });
     }
@@ -936,7 +940,7 @@ void SkinPage::rebuildList()
             item->setEditable(false);
             if ((!library_.activeTheme.trimmed().isEmpty() && preset.id == library_.activeTheme)
                 || (!library_.activeDarkTheme.trimmed().isEmpty() && preset.id == library_.activeDarkTheme)) {
-                item->setTextColorRole(DPalette::TextLively);
+                item->setTextColorRole(DPalette::TextTitle);
             }
             if (model) {
                 model->appendRow(item);
@@ -975,7 +979,7 @@ void SkinPage::rebuildList()
             item->setFontSize(DFontSizeManager::T8);
             item->setEditable(false);
             if (entry.active || entry.activeDark) {
-                item->setTextColorRole(DPalette::TextLively);
+                item->setTextColorRole(DPalette::TextTitle);
             }
             if (!entry.complete && !entry.error.isEmpty()) {
                 item->setToolTip(entry.error);
