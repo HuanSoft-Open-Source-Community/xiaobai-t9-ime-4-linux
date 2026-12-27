@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心离屏 UI 测试：DTK 原生外壳（页面注册/切换/状态栏）、状态页、诊断页、关于页、
 // 离线模式禁用与源码静态约束。T9 设置页由 tst_t9_settings_page 单独覆盖，此处用测试桩
 // 页面验证“集成器挂载自定义页面”的注册机制。
@@ -523,7 +523,7 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK_EQ(ctx, labelText(&window, "statusLayout"), QStringLiteral("已安装（xiaobai-t9）"));
     T9_CHECK_EQ(ctx, labelText(&window, "statusScheme"),
                 QStringLiteral("未启用（用户目录尚无 default.custom.yaml）"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("小白 T9 0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("小白 T9 0.1.0.0~alpha1"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("Qt"));
     T9_CHECK(ctx, !widgetVisible(&window, "statusOfflineNote"));
     T9_CHECK(ctx, !widgetVisible(&window, "statusResult"));
@@ -634,13 +634,13 @@ void testAboutOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, page != nullptr);
     T9_CHECK(ctx, page && !page->isOffline());
 
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("Qt"));
     T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutAppId"),
                 QStringLiteral("cn.org.huansoft.xiaobai-t9-ime"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("MIT"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GPL-3.0-or-later"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GNU GPL v3"));
     T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("部署安装器")));
     T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("不迁移")));
@@ -654,8 +654,10 @@ void testAboutOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     const QString upstreamUrl = AboutPage::upstreamUrl();
     T9_CHECK(ctx, homeUrl.startsWith(QStringLiteral("https://")));
     T9_CHECK(ctx, upstreamUrl.startsWith(QStringLiteral("https://")));
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), homeUrl);
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), upstreamUrl);
+    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
+    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
+    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), homeUrl);
+    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(), upstreamUrl);
     T9_CHECK_EQ(ctx, home ? home->accessibleName() : QString(), QStringLiteral("打开项目官网"));
     T9_CHECK_EQ(ctx, upstream ? upstream->accessibleName() : QString(),
                 QStringLiteral("打开上游仓库"));
@@ -985,7 +987,7 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     pump();
     auto *aboutPage = static_cast<AboutPage *>(window.findChild<QWidget *>(QStringLiteral("aboutPage")));
     T9_CHECK(ctx, aboutPage && aboutPage->isOffline());
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
     T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutAppId"),
@@ -994,8 +996,11 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     auto *upstream = findButton(&window, "aboutUpstreamButton");
     T9_CHECK(ctx, home && !home->isEnabled());
     T9_CHECK(ctx, upstream && !upstream->isEnabled());
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), AboutPage::homepageUrl());
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), AboutPage::upstreamUrl());
+    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
+    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
+    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), AboutPage::homepageUrl());
+    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(),
+                AboutPage::upstreamUrl());
     T9_CHECK_EQ(ctx, home ? home->toolTip() : QString(), QStringLiteral("离线模式下禁用外部链接"));
     T9_CHECK_EQ(ctx, upstream ? upstream->toolTip() : QString(),
                 QStringLiteral("离线模式下禁用外部链接"));

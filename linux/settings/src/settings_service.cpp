@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_service.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -12,6 +13,7 @@
 #include "t9linux/process.h"
 #include "t9linux/rime_deployer.h"
 #include "t9linux/rime_patch.h"
+#include "t9linux/rime_runtime.h"
 #include "t9linux/transaction.h"
 
 namespace t9 {
@@ -541,9 +543,63 @@ OperationResult SettingsService::repair(const QString &action)
     if (action == QLatin1String("start-onboard")) {
         return startOnboard();
     }
+    if (action == QLatin1String("install-rime-runtime")) {
+        return installRimeRuntime();
+    }
     OperationResult out;
     out.title = tr("修复");
     out.detail = tr("未知的修复动作：%1").arg(action);
+    return out;
+}
+
+OperationResult SettingsService::installRimeRuntime()
+{
+    OperationResult out;
+    out.title = tr("部署 Rime Lua 运行库");
+    if (environment_.activeFramework != FcitxFramework::Fcitx4) {
+        out.detail = tr("当前输入法框架不需要随包 Rime Lua 运行库（仅 fcitx4 使用）");
+        return out;
+    }
+    const RimeRuntimeBundle bundle = RimeRuntime::resolveBundle(
+            QCoreApplication::applicationDirPath(), QString(), paths_.systemRoot());
+    if (!bundle.valid) {
+        out.detail = bundle.present
+                ? tr("随包 Rime Lua 运行库无效：%1").arg(bundle.detail)
+                : tr("未找到随包 Rime Lua 运行库：%1").arg(bundle.detail);
+        return out;
+    }
+    const RimeRuntimeResult result = RimeRuntime::deployBundled(paths_, bundle, false);
+    out.warnings = result.warnings;
+    if (!result.ok) {
+        out.detail = tr("部署 Rime Lua 运行库失败：%1").arg(result.error);
+        return out;
+    }
+    if (!result.changed) {
+        out.ok = true;
+        out.detail = tr("Rime Lua 运行库已是最新（%1）").arg(bundle.version);
+        return out;
+    }
+    FcitxController controller(environment_.activeFramework, paths_);
+    QString runningError;
+    if (fcitxRunningNow(&runningError)) {
+        const ProcessResult process = controller.restart(5000, 5000);
+        if (process.success()) {
+            out.ok = true;
+            out.detail = tr("已部署 Rime Lua 运行库 %1 并重启 %2")
+                             .arg(bundle.version, controller.displayName());
+        } else {
+            out.warnings.append(tr("已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3")
+                                        .arg(bundle.version, controller.displayName(),
+                                             processFailureDetail(process,
+                                                                  tr("退出码 %1").arg(process.exitCode))));
+            out.detail = tr("已部署 Rime Lua 运行库 %1，重启 %2 后生效")
+                             .arg(bundle.version, controller.displayName());
+        }
+    } else {
+        out.ok = true;
+        out.detail = tr("已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效")
+                         .arg(bundle.version, controller.displayName());
+    }
     return out;
 }
 

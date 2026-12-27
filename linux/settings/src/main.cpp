@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 控制中心入口。支持 --page 起始页与 --screenshot PNG 离屏截图。
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -20,6 +20,7 @@
 #include "t9linux/app_identity.h"
 #include "t9linux/i18n.h"
 #include "t9linux/version.h"
+#include "t9linux/window_chrome.h"
 #include "t9linux/xdg_paths.h"
 
 namespace {
@@ -43,8 +44,12 @@ QString requestedLanguageFromArguments(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
-    Dtk::Widget::DApplication app(argc, argv);
     const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    // DTK5（UOS 20）：在 DApplication 构造前按需启用 DXCB，使 DTK 标题栏替换系统标题栏；
+    // 显式 offscreen/minimal/wayland 平台保持原样。DTK6/Deepin 25 无需处理。
+    t9::window_chrome::loadDxcbIfEligible(environment);
+
+    Dtk::Widget::DApplication app(argc, argv);
     const t9::i18n::TranslationResult translation = t9::i18n::installTranslator(
         &app, t9::app_identity::settingsExecutableName(), requestedLanguageFromArguments(argc, argv),
         environment);
@@ -55,7 +60,8 @@ int main(int argc, char *argv[])
     app.setOrganizationName(QStringLiteral("xiaobai-t9"));
     app.setApplicationVersion(QString::fromLatin1(T9_LINUX_VERSION));
     app.setDesktopFileName(t9::app_identity::settingsDesktopFileId());
-    app.setWindowIcon(QIcon::fromTheme(t9::app_identity::settingsIconName()));
+    app.setWindowIcon(t9::app_identity::applicationIcon(
+        t9::app_identity::settingsIconName(), t9::i18n::runtimeApplicationDirectory()));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(

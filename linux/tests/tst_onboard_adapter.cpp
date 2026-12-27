@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // OnboardAdapter 单元测试：布局发现/优先级/校验、t9-onboard 包装器优先与回退、
 // 启动与 gsettings 命令构造、D-Bus 不可用降级。
 #include "test_support.h"

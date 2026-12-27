@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 事务式文件修改：备份、原子写入、失败回滚、提交与卸载恢复。
 #pragma once
 

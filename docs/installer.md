@@ -1,8 +1,8 @@
 # 一键部署安装工具（t9-installer）
 
-`t9-installer` 是“小白 T9”在 Linux 上的原生安装向导，使用 DTK/Qt Widgets 与 C++ 实现。它把 `scheme/` Rime 方案、Onboard T9 用户布局、fcitx 用户配置与 Rime 部署串成一次可回滚的事务，**只写入当前用户目录**，绝不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
+`t9-installer` 是“小白 T9”在 Linux 上的原生安装向导，使用 DTK 原生 Widgets 与 C++ 实现。它把 `scheme/` Rime 方案、Onboard T9 用户布局、fcitx 用户配置与 Rime 部署串成一次可回滚的事务，**只写入当前用户目录**，绝不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
 
-- 已验证环境：主树为 Deepin 25（Qt 6 / DTK 6、fcitx5）；Qt5/DTK5 与 fcitx4 另在 UOS 20 最终复验工作树（`master-uos-v20`，`.tmp/uos-v20`）实测：`T9_BUILD_SETTINGS=ON` 构建 119/119 步、CTest 26/26、6506 checks（见 `docs/verification.md` §7、§10.4）。
+- 已验证环境（alpha1-2，2026-12-25）：主树 Deepin 25（Qt 6.8.0 / DTK 6.7.52、fcitx5）`.tmp/t0-uos-rime/deepin/build` 干净构建、CTest 28/28（7028 checks：C++ 6764 + wrapper 264）；UOS 20 真机（192.168.4.14）`~/t9-uos/t0-uos-rime/final-build-on` 干净构建、CTest 28/28（7189 checks：C++ 6925 + wrapper 264），并完成 Rime 部署事务全链路验证（T0 修复：缺失态 `--check` 报 4 缺失 schema + 3 缺失包、官方源 apt 仅新增 `librime-data-bopomofo/cangjie5/terra-pinyin`、`rime_deployer --build` exit 0、`bopomofo_tw` 由 `librime-data-bopomofo` 包落地）；真桌面单条 DTK 标题栏与四页+高级选项 6 开关实测（t17 收尾，见 `docs/verification.md` §13）；已知问题 F1（UOS DTK5 `DPalette::TextLively` 近白，环境检查页状态列“通过”与结论行可读性低，`linux/installer/src/installer_window.cpp:128,859`）非本轮回归，保留登记，详见 `docs/verification.md` §13.3、§15。历史 t5/t6/t17 记录见 §11。
 - 本文档描述的行为均可在 `linux/installer/` 源码与 `tst_installer_core` / `tst_installer_offscreen` / `tst_install_tree` 测试中核对；上游工具审计与接口实测见 `docs/tool-mapping.md`，公共核心库见 `docs/core-library.md`。
 
 ## 1. 目录与模块
@@ -13,13 +13,13 @@ linux/installer/
 ├── src/
 │   ├── installer_options.{h,cpp}   # 命令行/离屏入口参数解析（含 --lang）与帮助文本
 │   ├── installer_core.{h,cpp}      # 非 GUI 业务核心：资源定位、诊断项、请求构造、无显示模式
-│   ├── installer_window.{h,cpp}    # 原生 DTK 主窗口（DTabBar 4 页签 + 底部状态栏）
+│   ├── installer_window.{h,cpp}    # 原生 DTK 主窗口（window_chrome 统一标题栏、DTabBar 4 页签 + 底部状态栏）
 │   └── main.cpp                    # 入口：GUI / --check / --install / --uninstall / --deps-plan / --install-deps / --screenshot / --self-test
 └── tests/
     ├── installer_fixture.h         # 隔离 XDG + sysroot + 假 fcitx/rime_deployer/onboard/pkexec/apt-get 夹具
-    ├── tst_installer_core.cpp      # 核心逻辑单元/流程测试（302 项检查）
-    ├── tst_installer_offscreen.cpp # 真正启动 t9-installer 的离屏端到端测试（84 项检查，含 en_US 翻译覆盖）
-    └── tst_install_tree.cpp        # cmake --install 前缀隔离测试：从安装树在源码树外运行 t9-installer/t9-settings，并校验翻译/图标/三个桌面入口与 t9-onboard（123 项检查）
+│   ├── tst_installer_core.cpp      # 核心逻辑单元/流程测试（主树 322 项检查；UOS 工作树 404）
+│   ├── tst_installer_offscreen.cpp # 真正启动 t9-installer 的离屏端到端测试（主树 101 项检查；UOS 工作树 108，含 en_US 翻译覆盖）
+│   └── tst_install_tree.cpp        # cmake --install 前缀隔离测试：从安装树在源码树外运行 t9-installer/t9-settings，并校验翻译/图标/三个桌面入口与 t9-onboard（主树 137 项检查；TRANSLATIONS=OFF 时 :336-357 期望 en_US 输出英文的既有失败见 §10）
 ```
 
 `t9installer_core` 是仅依赖 Qt Core 与 `libt9linux` 的静态库，GUI 与无显示模式共用同一套诊断、请求构造与安装/卸载逻辑；`t9-installer` 链接 `t9installer_core`、`Qt::Widgets` 与 `DTK::Widget`（顶层 `linux/CMakeLists.txt` 统一选择 DTK6/Qt6 或 DTK5/Qt5）。工程不使用 Qt 的 moc/uic/rcc，全部信号连接为 C++ lambda / 成员函数指针，便于双工具链编译。
@@ -53,14 +53,14 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 
 ## 3. 图形界面
 
-主窗口继承 `Dtk::Widget::DMainWindow`（标题栏 `DTitlebar`：标题取 `app_identity::installerDisplayName()`、图标取 `installerIconName()`，隐藏标题栏菜单与主题切换菜单）。界面不使用自定义 QSS，按 DTK 原生规范组装：导航为 `DTabBar` + `QStackedWidget` 的 4 个页签；页面标题、结论、说明与提示分别使用 `DFontSizeManager` 的 T4/T5/T8/T9 角色及 `DPalette` 文字角色（TextTitle/TextWarning/TextTips/TextLively）；诊断与事务表格用 `DListView`，安装面板用 `DFrame`，高级选项折叠在 `DDrawer`，控件用 `DComboBox`、`DLineEdit`、`DPushButton`、`DSuggestButton`，确认框统一为 `DDialog`（图标随操作类型，默认按钮为“否”）。窗口默认 940×760（与 4 页离屏截图及 `docs/images/installer-page*.png` 一致）、最小 900×640；底部状态栏（`DLabel`）显示最近一次检查/操作的摘要，右下角为“打开控制中心”。
+主窗口继承 `Dtk::Widget::DMainWindow`，标题栏经 `t9::window_chrome::configureTitlebar(this, appTitle, t9::app_identity::applicationIcon(t9::app_identity::installerIconName(), t9::i18n::runtimeApplicationDirectory()))` 统一配置（`appTitle` 为 `t9::app_identity::installerDisplayName()`；函数签名 `configureTitlebar(Dtk::Widget::DMainWindow *window, const QString &title, const QIcon &icon)`，见 `linux/include/t9linux/window_chrome.h`，调用点见 `linux/installer/src/installer_window.cpp`）：标题居中、应用图标（前缀 `<appDir>/../share/icons` 主题查找失败回退 SVG）、菜单键可见（关于本机/退出）而主题子菜单隐藏；`DTitlebar::setEmbedMode(false)` 只在 DXCB 平台或 `offscreen`/`minimal` 下调用，普通 `xcb` 保持默认嵌入由窗口管理器绘制标题栏，避免叠加双标题栏。程序入口在构造 `DApplication` 前调用 `window_chrome::loadDxcbIfEligible()`：DTK5 仅在 `QT_QPA_PLATFORM` 为空或主平台为 `xcb` 时加载 `libdxcb.so`（UOS 20 因此走 DXCB 单标题栏），DTK6 不调用；详见 `docs/verification.md` §13.1。界面不使用自定义 QSS，全部使用 DTK 原生控件：导航为 `DTabBar` + `QStackedWidget` 的 4 个页签；页面标题、结论、说明与提示分别使用 `DFontSizeManager` 的 T4/T5/T8/T9 角色及 `DPalette` 文字角色（TextTitle/TextWarning/TextTips/TextLively）；诊断项与事务列表用 `DListView` + `DStandardItem` + 显式 `DStyledItemDelegate`（圆角项），每项以主文本、副标题 `DViewItemAction` 与右侧状态/文件数动作组合，状态颜色取 `DPalette` 的 `TextLively`/`TextWarning`/`TextTips`，完整说明与建议放 tooltip 与可访问描述；安装面板用 `DFrame`，高级选项折叠在 `DDrawer`（标题为可点击的 `DCommandLinkButton`“高级选项”），页面内容置于 `QScrollArea` 内，展开高级选项后可在 940×760 下滚动；控件用 `DComboBox`、`DLineEdit`、`DSwitchButton`（6 个高级动作开关配 `DLabel` 标题）、`DPushButton`、`DSuggestButton`，卸载/回滚按钮为 `DWarningButton`，诊断日志为只读 `DTextEdit`（保留等宽字体并关闭语音/翻译增强入口）；确认框统一为 `DDialog`（图标随操作类型，默认按钮为“否”）。窗口构建时显式 `resize(940, 760)`（与 4 页离屏截图及 `docs/images/installer-page{0-check,1-options,2-rollback,3-diagnostics}.png` 一致）、最小 900×640；底部状态栏（`DLabel`）显示最近一次检查/操作的摘要，右下角为“打开控制中心”。
 
 | 页签 | 内容与操作 |
 | --- | --- |
-| 环境检查 | 顶部结论行（状态图标 + “环境满足安装条件”/“有 N 项阻塞项，请先处理”）；只读诊断表（检查项 / 结果 / 说明，状态列为主题图标 + 文字，悬停提示完整详情与建议）；表格下方列出提醒/阻塞项的建议要点；右侧为“重新检查”与“下一步：安装”（存在阻塞项时禁用）；仅当存在缺失依赖时出现“安装缺失依赖…”。 |
-| 安装 | “输入法框架”选择（自动（推荐）/ fcitx5 / fcitx4（未验证））；“将执行”摘要随当前勾选动态列出（启用 Rime 方案、配置 fcitx 用户 profile 并启用小白 T9、执行首次 Rime 部署、部署后重载输入法、安装 Onboard T9 屏幕键盘布局）及目标路径（用户 Rime 目录、fcitx profile、Onboard 布局、系统目录只读声明）；“高级选项”折叠区（`DDrawer`）内为方案源与 Onboard 资源目录（可浏览）、6 个动作开关（启用方案、配置 fcitx profile、执行 rime_deployer 部署、部署后重载输入法、安装 Onboard T9 布局、覆盖安装）；右侧“开始安装”（未就绪时禁用）。 |
-| 卸载与回滚 | 列出 `$XDG_STATE_HOME/t9linux/transactions/` 中已提交的安装事务（标签 `t9linux-install`，列：事务 / 时间 / 文件数），选中后显示“将恢复事务 …：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。”与“卸载并回滚”。 |
-| 诊断日志 | 只读显示完整环境检查文本与本次会话的操作日志（安装/卸载/依赖命令输出）；“复制诊断信息”写入剪贴板。 |
+| 环境检查 | 顶部结论行（状态图标 + “环境满足安装条件”/“有 N 项阻塞项，请先处理”）；`DListView` 诊断项（主文本标题、副标题说明与右侧级别动作，按级别用 `DPalette` 着色，悬停提示完整详情与建议）；列表下方列出提醒/阻塞项的建议要点；右侧为“重新检查”与“下一步：安装”（存在阻塞项时禁用）；仅当存在缺失依赖时出现“安装缺失依赖…”。 |
+| 安装 | “输入法框架”选择（自动（推荐）/ fcitx5 / fcitx4（UOS 20 原机已验证））；“将执行”摘要随当前勾选动态列出（启用 Rime 方案、配置 fcitx 用户 profile 并启用小白 T9、执行首次 Rime 部署、部署后重载输入法、安装 Onboard T9 屏幕键盘布局、fcitx4 下部署随包 Rime Lua 运行库）及目标路径（用户 Rime 目录、fcitx profile、Onboard 布局、用户 fcitx4 库目录、系统目录只读声明）；`QScrollArea` 内为“高级选项”（`DCommandLinkButton` 展开的 `DDrawer`）——方案源与 Onboard 资源目录（可浏览）、6 个 `DSwitchButton` 动作开关（启用方案、配置 fcitx profile、执行 rime_deployer 部署、部署后重载输入法、安装 Onboard T9 布局、覆盖安装）；右侧“开始安装”（未就绪时禁用）。 |
+| 卸载与回滚 | `DListView` 列出 `$XDG_STATE_HOME/t9linux/transactions/` 中已提交的安装事务（标签 `t9linux-install`，每行事务 ID/时间与右侧文件数），无事务时居中显示“安装事务列表为空”；选中后显示“将恢复事务 …：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。”与 `DWarningButton`“卸载并回滚”。 |
+| 诊断日志 | 只读 `DTextEdit`（等宽字体、关闭语音/翻译增强入口）显示完整环境检查文本与本次会话的操作日志（安装/卸载/依赖命令输出）；“复制诊断信息”写入剪贴板。 |
 
 交互约束：
 
@@ -68,7 +68,7 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 - 安装、卸载、依赖安装都会先弹出 `DDialog` 确认框，列出将写入的目录、框架与动作；默认按钮为“否”。
 - 安装/卸载成功后自动刷新诊断、切到“诊断日志”并显示结果摘要；失败时弹出日志。
 - 安装器只负责安装生命周期（环境与依赖预检/依赖安装、方案与 Onboard 布局安装升级与修复、fcitx profile 配置与方案启用、首次 Rime 部署与 fcitx 重载、事务回滚/卸载、安装就绪诊断）；不提供 T9 行为设置、皮肤设置、运行期输入法切换或启动 Onboard 等控制中心职责，安装完成后通过“打开控制中心”移交 `t9-settings`。未找到控制中心时在状态栏提示。
-- 界面文案全部经 Qt 翻译（`Q_DECLARE_TR_FUNCTIONS` 上下文 `InstallerWindow`、`InstallerCore`、`InstallerCli`、`InstallerMain`、`AppIdentity`），随 `--lang` / `T9_LANG` / 系统语言切换（含参数错误与 `--help` 用法文本）；窗口图标、标题栏图标与对话框图标使用应用身份图标 `cn.org.huansoft.xiaobai-t9-ime.installer`（`.desktop` 与 SVG 由安装规则落到标准 XDG 目录，独立安装前缀的 `<appDir>/../share/icons` 也会加入图标主题搜索路径）。
+- 界面文案全部经 Qt 翻译（`Q_DECLARE_TR_FUNCTIONS` 上下文 `InstallerWindow`、`InstallerCore`、`InstallerCli`、`InstallerMain`、`AppIdentity`），随 `--lang` / `T9_LANG` / 系统语言切换（含参数错误与 `--help` 用法文本）；窗口图标、标题栏图标与对话框图标使用应用身份图标 `cn.org.huansoft.xiaobai-t9-ime.installer`（`.desktop` 与 SVG 由安装规则落到标准 XDG 目录；CMake 同时把 `share/icons`（含 3 个 SVG）复制到 `<build>/share/icons` 与安装前缀，`<appDir>/../share/icons` 加入图标主题搜索路径，`app_identity::applicationIcon()` 先 `QIcon::fromTheme` 再回退 `<appDir>/../share/icons/hicolor/scalable/apps/<name>.svg`）。构建树与安装前缀均可通过前缀主题/SVG 回退解析图标，真桌面（Deepin 25 与 UOS 20，t2/t3/t7）均正常显示蓝色安装器图标；离屏平台下 DTK 标题栏不绘制应用图标与窗口按钮属 `offscreen` 渲染限制，不作为交付截图；控件使用 DTK 原生回退绘制。
 
 ## 4. 环境检查与诊断项
 
@@ -77,14 +77,14 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 | 类别 | 检查项 ID | 判定要点 |
 | --- | --- | --- |
 | 运行环境 | `system`、`glibc` | OS/内核/架构、glibc、Qt 与 DTK 版本；glibc 低于基线给提醒 |
-| 输入法框架 | `framework`、`framework-other`、`framework-selection` | 识别 fcitx5 / fcitx4 的安装与运行状态；自动选择优先 fcitx5；仅 fcitx4 时自动选择 fcitx4 并提示“未在真机验证”；两者皆无或显式指定不可用框架为阻塞 |
-| Rime 方案 | `rime-user-dir`、`rime-shared`、`rime-deployer`、`rime-runtime`、`rime-lua`、`opencc`、`scheme-source`、`scheme-enabled` | 用户 Rime 目录（不存在为提醒，安装时创建）；共享数据目录（只读，`default.yaml` 缺失为阻塞）；`rime_deployer`（缺失阻塞）；`librime.so.1`（缺失提醒）；Lua 插件 `rime-plugins/librime-lua.so`（缺失阻塞）；`/usr/share/opencc/t2s.json`（缺失提醒）；方案源目录与 `manifest.json` 校验；用户 `default.custom.yaml` 是否已启用 `xiaobai_simp` |
+| 输入法框架 | `framework`、`framework-other`、`framework-selection` | 识别 fcitx5 / fcitx4 的安装与运行状态；自动选择优先 fcitx5；仅 fcitx4 时自动选择 fcitx4 并按真实 `fcitx-remote` 语义判运行中（UOS 20 原机已验证）；两者皆无或显式指定不可用框架为阻塞 |
+| Rime 方案 | `rime-user-dir`、`rime-shared`、`rime-deployer`、`rime-runtime`、`rime-lua`、`opencc`、`scheme-source`、`scheme-enabled` | 用户 Rime 目录（不存在为提醒，安装时创建）；共享数据目录（只读，`default.yaml` 缺失为阻塞）；`rime_deployer`（缺失阻塞）；`librime.so.1`（缺失提醒）；Lua 插件 `rime-plugins/librime-lua.so`（缺失阻塞；fcitx4 下若随包 Rime Lua 运行库可用或已部署到用户目录则通过，并提示将部署/已部署位置）；`/usr/share/opencc/t2s.json`（缺失提醒）；方案源目录与 `manifest.json` 校验；用户 `default.custom.yaml` 是否已启用 `xiaobai_simp`；未启用时提示“方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；有效方案清单：%3”（共享 `default.yaml` 不可解析时回退“安装时将追加 schema_list/+ 以启用方案”） |
 | Onboard | `onboard-installed`、`onboard-resources`、`onboard-user-dir`、`onboard-layout-state` | onboard 可执行文件（缺失提醒）；`xiaobai-t9.onboard` + `xiaobai-t9.svg` 资源（缺失阻塞）；用户布局目录；`$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 是否已安装 |
-| 当前输入法 | `current-input-method` | 通过 `fcitx5-remote -n` / `fcitx-remote -n` 查询当前输入法（仅在识别到框架且运行中时执行命令；未运行时记录“输入法守护进程未运行，无法读取当前输入法”） |
+| 当前输入法 | `current-input-method` | fcitx5 通过 `fcitx5-remote -n` 查询当前输入法；fcitx4 的 `fcitx-remote` 不支持 `-n`，按设计跳过并给出说明（仅在识别到框架且运行中时执行命令；未运行时记录“输入法守护进程未运行，无法读取当前输入法”） |
 | 事务 | `transactions` | 已提交安装事务数量与最近事务 |
 | 依赖 | `dependencies` | 缺失的官方包清单（见下）与 `pkexec + 包管理器` 安装命令是否可构造 |
 
-缺失依赖映射（仅在对应组件缺失时计入 `missingPackages`，顺序固定）：
+缺失依赖映射（仅在对应组件缺失时计入 `missingPackages`，顺序固定）：框架/运行库包按 `computeMissingPackages()` 固定顺序；Rime 方案包按 `missingPackageSuggestions()` 双路径生成——显式 `missingSchemaIds` 或自动分析共享目录（`analyzeSharedSchemaList()` 列出 `schema_list` 中实际缺失 schema 文件的项），按发行版映射（`osPrettyName` 大小写不敏感）：**UOS/UnionTech → `librime-data-*`、Deepin → `rime-data-*`**，其它/空发行版不映射；映射表：`bopomofo`/`bopomofo_tw` → `bopomofo` 包、`cangjie5` → `cangjie5` 包、`terra_pinyin` → `terra-pinyin` 包、`stroke` → `stroke` 包、`luna_pinyin`/`luna_pinyin_simp`/`luna_pinyin_fluency`/`luna_pinyin_tw`/`luna_quanpin` → `luna-pinyin` 包（UOS 树 `packageForEnvironment()` 再把 `rime-data-*` 转为 `librime-data-*`）；未知 schema（如 `wubi`/`pinyin_simp`）跳过不产生方案包；`appendUnique` 去重；**仅作为建议列出，不自动安装**（安装命令仍须用户确认后经 `pkexec` 执行）。
 
 | 缺失项 | 包名 |
 | --- | --- |
@@ -100,50 +100,53 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 | `essay.txt` | `rime-essay` |
 | OpenCC 配置 | `libopencc-data` |
 | onboard | `onboard` |
+| Rime 方案包（UOS，按缺失 schema 自动映射） | `librime-data-bopomofo` / `librime-data-cangjie5` / `librime-data-terra-pinyin` / `librime-data-stroke` / `librime-data-luna-pinyin` |
+| Rime 方案包（Deepin，按缺失 schema 自动映射） | `rime-data-bopomofo` / `rime-data-cangjie5` / `rime-data-terra-pinyin` / `rime-data-stroke` / `rime-data-luna-pinyin` |
 
-诊断项随环境条件出现或省略（未识别到框架时省略 Rime 组与 `current-input-method`；已存在安装事务时才出现相应提示内容），在真实隔离冒烟环境为 17 项（通过 10、提醒 3、阻塞 0、信息 4）。按 `docs/tool-mapping.md` 的审计结论，**不检查、不安装** `fcitx5-predict` 类预测插件与 `t9s2t` 语音资产（首版范围外）。缺失依赖非空且可构造命令时 `dependencies` 为提醒；命令不可构造（缺 `pkexec`、无支持的包管理器或无法确定包名）时为阻塞。
+诊断项随环境条件出现或省略（未识别到框架时省略 Rime 组与 `current-input-method`；已存在安装事务时才出现相应提示内容），在真实隔离冒烟环境为 17 项（通过 12、提醒 1、阻塞 0、信息 4；UOS 20 带随包 Rime Lua 运行库的隔离检查为通过 9、提醒 4、阻塞 0、信息 4）。按 `docs/tool-mapping.md` 的审计结论，**不检查、不安装** `fcitx5-predict` 类预测插件与 `t9s2t` 语音资产（首版范围外）。缺失依赖非空且可构造命令时 `dependencies` 为提醒；命令不可构造（缺 `pkexec`、无支持的包管理器或无法确定包名）时为阻塞。
 
 ## 5. 安装、备份与回滚事务
 
 `--install` 与 GUI“开始安装”都通过 `InstallService::preflight()` + `install()` 执行：
 
 1. **前置校验**：解析框架（`auto`/`fcitx5`/`fcitx4`）、校验方案源（`manifest.json`、schema 合法性、清单文件存在且非符号链接）、校验 Onboard 资源（`xiaobai-t9.onboard` 与 `xiaobai-t9.svg`）、检查冲突文件（未勾选“覆盖安装”时已存在的方案文件/布局文件视为冲突并拒绝）、生成步骤计划。
-2. **启用 Rime 方案**（可选）：合并用户 Rime 目录 `default.custom.yaml` 的 `patch:` 块，仅追加 `schema_list/+`（保留用户已有配置与注释），不触碰 `/usr/share/rime-data`。
+2. **启用 Rime 方案**（可选）：按共享目录实际存在的 `<id>.schema.yaml` 生成/合并用户 Rime 目录 `default.custom.yaml` 的**显式 `schema_list`**（保留可用共享项、用户可用项与注释/其它 patch 键，确保 `xiaobai_simp`，幂等；移除旧 `schema_list/+` 追加语义；共享 `default.yaml` 不可解析时回退旧 `schema_list/+` 追加行为），不触碰 `/usr/share/rime-data`。
 3. **配置 fcitx**（可选）：按所选框架写入用户 profile（见第 6 节），将 `rime` 设为当前输入法并保留用户其他输入法与分组。
 4. **复制方案文件**：将方案源文件写入用户 Rime 目录（`$XDG_DATA_HOME/fcitx5/rime` 或 `$XDG_CONFIG_HOME/fcitx/rime`）。
 5. **安装 Onboard 布局**（可选）：写入 `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`，不写 `/usr/share/onboard`。
-6. **提交事务**：`FileTransaction` 在首次触碰任何路径前备份原文件（新增/覆盖/删除/权限/符号链接），清单位于 `$XDG_STATE_HOME/t9linux/transactions/<id>/manifest.json`，标签 `t9linux-install`。
-7. **部署 Rime**（可选）：`rime_deployer --build <用户 Rime 目录> <共享数据目录>`（共享目录须含 `default.yaml`，否则诊断阻塞）。日志分类：`duplicate word definition` 与 `Encode failure` 记为**非致命警告**；出现 `E` 级错误、schema 加载失败或非零退出码视为**真实失败**。
-8. **重载输入法**（可选）：先确认输入法守护进程正在运行（判定规则见第 6 节），运行中才执行 `fcitx5-remote -r` / `fcitx-remote -r`；未运行或无法确认则跳过重载并写入结果。
+6. **部署 Rime Lua 运行库**（仅 fcitx4，随包运行库可用时）：将 `fcitx-rime.so` 与 `librime.so.1` 写入用户 `$XDG_CONFIG_HOME/fcitx/lib`（仅用户目录、原子替换、不覆盖非 T9 管理文件），并写入安装标记 `$XDG_DATA_HOME/t9linux/rime-lua/installed.json`。
+7. **提交事务**：`FileTransaction` 在首次触碰任何路径前备份原文件（新增/覆盖/删除/权限/符号链接），清单位于 `$XDG_STATE_HOME/t9linux/transactions/<id>/manifest.json`，标签 `t9linux-install`。
+8. **部署 Rime**（可选）：`rime_deployer --build <用户 Rime 目录> <共享数据目录>`（共享目录须含 `default.yaml`，否则诊断阻塞）。日志分类：`duplicate word definition` 与 `Encode failure` 记为**非致命警告**；出现 `E` 级错误、schema 加载失败或非零退出码视为**真实失败**。
+9. **重载输入法**（可选）：先确认输入法守护进程正在运行（判定规则见第 6 节），运行中才执行 `fcitx5-remote -r` / `fcitx-remote -r`；未运行或无法确认则跳过重载并写入结果。
 
-**失败回滚**：第 2–8 步任一步失败，安装器回滚当前事务并返回失败原因；提交前不会留下半安装状态（注意：若 `rime_deployer` 失败，它可能在用户 Rime 目录留下 `build/` 构建产物，回滚不会删除该目录，结果警告中会提示）。**卸载/回滚**：`--uninstall [--transaction <ID>] --yes` 或 GUI 选择事务后，通过 `InstallService::uninstall()` 恢复该事务记录的所有用户目录文件（新增文件删除、覆盖文件还原、权限/符号链接按备份恢复），恢复前为当前状态再创建一个备份事务，恢复后按需重新部署并重载输入法。默认回滚最近一次已提交的安装事务。
+**失败回滚**：第 2–9 步任一步失败，安装器回滚当前事务并返回失败原因；提交前不会留下半安装状态（注意：若 `rime_deployer` 失败，它可能在用户 Rime 目录留下 `build/` 构建产物，回滚不会删除该目录，结果警告中会提示）。**卸载/回滚**：`--uninstall [--transaction <ID>] --yes` 或 GUI 选择事务后，通过 `InstallService::uninstall()` 恢复该事务记录的所有用户目录文件（新增文件删除、覆盖文件还原、权限/符号链接按备份恢复），恢复前为当前状态再创建一个备份事务，恢复后按需重新部署并重载输入法。默认回滚最近一次已提交的安装事务。
 
 ## 6. 输入法框架适配
 
-下表描述主树当前实现（主树无 fcitx4 运行环境，界面与诊断按“未验证”提示）；UOS 20 最终复验工作树已在 UOS 上完成 fcitx4 真实只读 `--check` 并清理这些文案，见 `docs/verification.md` §7、§10.4。
+下表描述两树当前实现：fcitx4 状态判定已按真实 `fcitx-remote` 语义统一（退出 0 且输出 `0`/`1`/`2` 均运行中），UOS 20 原机 172.16.83.128 已完成真实 DDE 拉起、重载与 status0 夹具复核；主树 Deepin 25 无 fcitx4 运行环境，命令构造与判定由单元测试覆盖，见 `docs/verification.md` §16.1、§16.3。
 
 | 项 | fcitx5（已验证） | fcitx4（主树仅代码级设计；UOS 20 最终复验已验证） |
 | --- | --- | --- |
 | 用户 Rime 目录 | `$XDG_DATA_HOME/fcitx5/rime` | `$XDG_CONFIG_HOME/fcitx/rime` |
 | 用户 profile | `$XDG_CONFIG_HOME/fcitx5/profile` | `$XDG_CONFIG_HOME/fcitx/profile` |
 | profile 写入 | 解析 `[Profile]` / `[Groups/0]`，启用 `rime` 并设为默认，保留用户组与其他输入法 | 同左（公共核心库 `profile_merge` 实现，未在 fcitx4 真机验证） |
-| 重载 / 查询 | `fcitx5-remote --check`、`fcitx5-remote -n`、`fcitx5-remote -r` | `fcitx-remote`（无参数查状态）、`fcitx-remote -n`、`fcitx-remote -r` |
-| 状态 | 自动检测 + 显式选择；缺失或未运行给提醒/阻塞 | 仅检测/提示，界面标注“未验证” |
+| 重载 / 查询 | `fcitx5-remote --check`、`fcitx5-remote -n`、`fcitx5-remote -r` | `fcitx-remote`（无参数查状态）、`fcitx-remote -r`；当前输入法查询跳过（不支持 `-n`） |
+| 状态 | 自动检测 + 显式选择；缺失或未运行给提醒/阻塞 | UOS 20 原机自动选择并标记已验证；缺失或未运行给提醒/阻塞 |
 
 运行状态判定（`FcitxController::isRunning`）：
 
 - fcitx5：执行 `fcitx5-remote --check`（使用 `XdgPaths` 环境：`T9_SYSROOT` 映射、`PATH`、`HOME`/`XDG_*`）；命令无法执行、超时或非 0 退出码不视为运行中。退出码 0 时按输出判定：`0`/`2` 需“会话总线可连”或“发现匹配的 fcitx5 进程”之一；空输出需二者之一；`1` 需二者同时成立（真实 `fcitx5-remote --check` 在会话总线可达但无 fcitx5 进程时曾输出 `1`，仅凭退出码会误判）；其他输出不视为运行中并记录原因。证据不足时 `isRunning` 返回 `false` 并带说明。
-- fcitx4（代码级兼容，未真机验证）：`fcitx-remote` 退出 0 且输出 `1`/`2` 视为运行中，`0` 视为未运行，空/未知输出给出无法确认原因。
+- fcitx4（UOS 20 原机已验证；其他环境按同一规则判定）：`fcitx-remote` 退出 0 且 stdout 为 `0`/`1`/`2` 均表示守护进程运行中（`0`=未激活/关闭，不是未运行；`1`=未激活，`2`=激活），仅非 0 退出码表示未运行；退出 0 但空/未知输出给出无法确认原因。
 - `FcitxController::reload()` 自身在调用 `-r` 前先检查运行状态，未运行/无法确认时返回失败且不执行重载；`InstallService::install` 与 `uninstall`、`SettingsService::runReload`/`reloadFcitx` 在调用前还会再次确认（二次确认），避免两次确认之间状态变化。
 
-安装器不修改 `/usr/share/rime-data/default.yaml` 或 `/usr/share/rime-data` 下任何文件（`FileTransaction::isProtectedPath` 显式拦截）；Rime 方案启用只通过用户目录 `default.custom.yaml` 的 custom patch 生效。fcitx5-rime D-Bus 接口（`org.fcitx.Fcitx.Rime1`）与 `fcitx5-remote` 的实测语义见 `docs/tool-mapping.md`。
+安装器不修改 `/usr/share/rime-data/default.yaml` 或 `/usr/share/rime-data` 下任何文件（`FileTransaction::isProtectedPath` 显式拦截）；Rime 方案启用只通过用户目录 `default.custom.yaml` 的 custom patch 生效：按共享目录实际可用 schema 生成/合并显式 `schema_list`（保留可用共享项、用户可用项与注释/其它 patch 键，确保 `xiaobai_simp`，幂等），不再使用 `schema_list/+` 追加语义（仅共享 `default.yaml` 不可解析时回退）。fcitx5-rime D-Bus 接口（`org.fcitx.Fcitx.Rime1`）与 `fcitx5-remote` 的实测语义见 `docs/tool-mapping.md`。
 
 ## 7. 依赖安装入口
 
 - `--deps-plan [--json]` 或 GUI 的“安装缺失依赖…”只构造并展示 `pkexec <包管理器> install -y [--no-install-recommends] <官方包...>` 命令：环境探测按 `apt-get` → `apt` → `dnf` → `yum` 顺序选择首个可用的包管理器，仅在 `apt-get`/`apt` 时附加 `--no-install-recommends`，以 `pkexec` 提权，**不自动执行**；无缺失依赖时命令为空且视为无需执行。
 - `--install-deps --yes` 或 GUI 确认框（列出缺失包与完整命令，默认“否”）后才会调用 `pkexec`；输出写入“诊断日志”页。依赖安装只安装官方软件包，不用于任何按键映射或系统 Rime 配置修改。
 - 缺少 `pkexec` 或无法确定包管理器时，诊断给阻塞项并说明原因。
-- 建议包名按 Debian/Deepin 系（`apt-get`/`apt`）命名；`dnf`/`yum` 仅支持命令构造，对应发行版的包名未验证。
+- 建议包名按 Debian/Deepin/UOS 系（`apt-get`/`apt`）命名：Rime 方案包按发行版映射 UOS → `librime-data-*`、Deepin → `rime-data-*`（`luna_pinyin` 系列/stroke/bopomofo/bopomofo_tw/cangjie5/terra_pinyin，见第 4 节），仅建议不自动安装；`dnf`/`yum` 仅支持命令构造，对应发行版的包名未验证。
 
 ## 8. 命令行与离屏入口
 
@@ -169,9 +172,9 @@ QT_QPA_PLATFORM=offscreen ./linux/build/installer/t9-installer --screenshot .tmp
 
 ## 10. 兼容性与已知限制
 
-- 主树仅在 Deepin 25（Qt 6.8 / DTK 6.7.52、fcitx5）全量实测通过；Qt5/DTK5（Qt 5.11.3 / DTK 5.6.16 / glibc 2.28）已在 UOS 20 最终复验（`master-uos-v20` 工作树 `.tmp/uos-v20`，t19）中完成 `T9_BUILD_SETTINGS=ON` 干净构建（119/119 步）、CTest 26/26（6506 checks）与真实只读 `--check`，见 `docs/verification.md` §7、§10.4（主树 t16 已完成干净重建、全量测试与最终 `.deb` 复验）。主树界面/诊断仍将 fcitx4 标为“未验证/仅代码级适配”（主树无 fcitx4 运行环境）；UOS 20 最终复验工作树已清理这些文案。主树与 UOS 工作树均未执行 git 提交。
-- fcitx4 的 profile 路径/格式与重载命令按公共核心库设计实现；主树界面与诊断明确提示“未在真机验证”，UOS 20 最终复验工作树已完成真实只读 `--check`（选中 fcitx4、`selectionValid=true`、缺失仅 `librime-data-stroke`）并清理这些文案，见 `docs/verification.md` §7、§10.4。
-- 安装器不打包/编译/替换 Rime 引擎，依赖宿主已安装的 fcitx5-rime、librime、Lua 插件与 `rime_deployer`；方案源与 Onboard 资源缺失时诊断阻塞并提示用 `--scheme-dir`/`--resources-dir` 指定。
+- 主树在 Deepin 25（Qt 6.8.0 / DTK 6.7.52、fcitx5）alpha1-2 全量实测通过（28/28 CTest、7028 checks，`.tmp/t0-uos-rime/deepin/build`）；Qt5/DTK5（Qt 5.11.3 / DTK 5.6.16 / glibc 2.28）在 UOS 20（`master-uos-v20` 工作树 `.tmp/uos-v20`，真机 192.168.4.14，远端 `~/t9-uos/t0-uos-rime/final-build-on`）完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` 干净构建、CTest 28/28（7189 checks）、真实只读 `--check`、真机 Rime 部署事务全链路验证（T0）与真桌面四页/高级选项/标题栏核验（t17 收尾），见 `docs/verification.md` §3、§13.3、§15。已知问题 F1（UOS DTK5 `DPalette::TextLively` 近白，环境检查页状态/结论行可读性低）非本轮回归，本轮不修源码、保留 UOS 截图；建议后续轮次修复后复测重拍。主树界面/诊断仍将 fcitx4 标为“未验证/仅代码级适配”（主树无 fcitx4 运行环境）；UOS 20 工作树已清理这些文案。主树与 UOS 工作树均未执行 git 提交。
+- fcitx4 的 profile 路径/格式与重载命令按公共核心库设计实现；双树 `FcitxController::isRunning` 已按真实 `fcitx-remote` 语义统一（退出 0 且输出 `0`/`1`/`2` 均运行中，`0`=未激活/关闭），UOS 20 原机 172.16.83.128 已完成真实 DDE 拉起、重载与 status0 夹具复核，见 `docs/verification.md` §16.1、§16.3。
+- 安装器不替换 fcitx5 侧的 Rime 引擎：fcitx5-rime、librime、Lua 插件与 `rime_deployer` 依赖宿主安装；为 fcitx4（UOS 20）随包分发 Rime Lua 运行库（`linux/vendor/rime-lua/`：librime 1.4.0、librime-lua、Lua 5.3.6、fcitx-rime 0.3.2），仅部署到用户 `$XDG_CONFIG_HOME/fcitx/lib`，不修改系统库；方案源与 Onboard 资源缺失时诊断阻塞并提示用 `--scheme-dir`/`--resources-dir` 指定。
 - GUI 的“打开控制中心”依赖 `t9-settings` 已构建/安装；安装器不自动启动 onboard（由用户在控制中心主动操作，符合安全约束）。
 - 安装/卸载的 GUI 交互通过确认框完成；无显示/离屏自动化覆盖参数解析、诊断、安装/卸载/依赖计划与真实窗口自检，但确认框点击路径由代码审查与 `--self-test` 的按钮状态联动覆盖。
 
@@ -186,15 +189,19 @@ cmake --build linux/build --target t9-installer tst_installer_core tst_installer
 ctest --test-dir linux/build -R 'installer' --output-on-failure
 ```
 
-- `tst_installer_core`（302 项检查）：命令行解析与冲突选项、方案 manifest 校验、显式/环境变量/安装前缀资源定位（不依赖 cwd/源码树）、就绪/阻塞/缺失依赖诊断、fcitx4 自动选择与未验证提示、安装请求构造、`--check` 文本/JSON、`--install` 完整流程（用户 Rime 目录、`default.custom.yaml`、onboard 用户布局、profile、rime_deployer `--build`、`fcitx5-remote -r`、系统 `default.yaml` 不变）、未加 `--yes` 拒绝、`--uninstall` 恢复、`--deps-plan`/`--install-deps`（含无 pkexec 与命令构造失败）。
-- `tst_installer_offscreen`（84 项检查）：启动真实 `t9-installer` 可执行文件，验证 `--help`/`--version`/`--check --json`/文本检查/未加 `--yes` 拒绝/`--deps-plan --json`/4 页离屏截图/`--self-test`/隔离 XDG 下 `--install --yes --json`/安装后 `scheme-enabled` 通过/`--uninstall --yes --json` 恢复/未知选项退出 2；启用翻译构建时（`T9_TEST_TRANSLATIONS_EXPECTED`，测试经 `T9_I18N_DIR` 指向构建目录 `.qm`）另验证 `--lang en_US` 下 `--help`、`--check`、`--self-test --screenshot` 与参数错误（未知选项）均输出英文。夹具使用假 `fcitx5`、`fcitx5-remote`、`rime_deployer`、`onboard`、`pkexec`、`apt-get` 与 sysroot 映射的只读系统数据，**不触碰宿主系统**。
-- `tst_install_tree`（123 项检查）：对统一构建目录执行 `cmake --install ... --prefix <隔离前缀>`，确认 `bin/t9-installer`、`bin/t9-settings`、`bin/t9-onboard`、`share/t9linux/scheme/`（完整复制 `scheme/` 的 22 个文件；`manifest.json` 列 22 项，跳过 `default.custom.yaml` 模板后 21 个负载逐项校验为普通文件非符号链接）、`share/t9linux/onboard/{xiaobai-t9.onboard,xiaobai-t9.svg}`、`share/t9linux/i18n/` 4 个 `.qm`、`share/icons/hicolor/scalable/apps/cn.org.huansoft.xiaobai-t9-ime.{installer,settings,keyboard}.svg` 与 `share/applications/cn.org.huansoft.xiaobai-t9-ime.{installer,settings,keyboard}.desktop`（含 `Exec`/`Icon`/`X-Deepin-AppID` 与 `Name[zh_CN]`/`Name[en_US]` 对齐校验；安装器/控制中心 `Exec=t9-installer`/`t9-settings`，软键盘入口 `Exec=t9-onboard --layout xiaobai-t9 --size 380x413`）落盘；随后在源码树外运行安装后的 `t9-installer --check --json`（`ready=true`、`resources.schemeDir/resourcesDir` 指向前缀 `share/t9linux/...` 且为首选候选、`scheme.fileCount=21`、`framework.selected=fcitx5`、未创建事务目录）与安装后的 `t9-settings --screenshot`（生成 PNG）。翻译运行时加载与 zh_CN/en_US 切换由 `tst_i18n` 覆盖。
-- 离屏截图由测试生成在 `$T9_TEST_TMP/installer-offscreen/screenshots/`（默认 `linux/build/test-tmp/...`，已被 `.gitignore` 忽略）：`page0.png`（环境检查）、`page1.png`（安装）、`page2.png`（卸载与回滚）、`page3.png`（诊断日志）、`selftest.png`。交付截图（`docs/images/installer-page0..3.png`，940×760，DTK 原生界面）于 2026-12-22 由 t8 在隔离 XDG 夹具 `.tmp/t8-doc`（`T9_SYSROOT=/run/host/rootfs`、显式 `--scheme-dir`/`--resources-dir`、`offscreen`、假 `rime_deployer`/`fcitx5-remote`/`onboard`/`gsettings`）重新生成并逐张目检（**代理目检，非人工验收**）：环境检查页 17 项（通过 12、提醒 1、阻塞 0、信息 4）、结论行与建议要点；安装页“将执行”摘要、目标路径与“高级选项”折叠区、按钮不裁切；卸载与回滚页显示已提交事务（25 个路径）、时间与文件数；诊断日志页显示完整清单、“方案源文件…文件数: 21”与操作按钮；4 个 `DTabBar` 页签、状态栏与“打开控制中心”按钮布局正常。历史 t3 记录（21 个文件/19 个负载的旧方案清单）仅作历史，已由本轮截图替换。
+- `tst_installer_core`（主树 322 项检查；UOS 工作树 404）：命令行解析与冲突选项、方案 manifest 校验、显式/环境变量/安装前缀资源定位（不依赖 cwd/源码树）、就绪/阻塞/缺失依赖诊断、fcitx4 自动选择与运行状态判定、安装请求构造、`--check` 文本/JSON、`--install` 完整流程（用户 Rime 目录、`default.custom.yaml` 显式 `schema_list` 合并、onboard 用户布局、profile、rime_deployer `--build`、`fcitx5-remote -r`、系统 `default.yaml` 不变）、未加 `--yes` 拒绝、`--uninstall` 恢复、`--deps-plan`/`--install-deps`（含无 pkexec 与命令构造失败）。
+- `tst_installer_offscreen`（主树 101 项检查；UOS 工作树 108）：启动真实 `t9-installer` 可执行文件，验证 `--help`/`--version`/`--check --json`/文本检查/未加 `--yes` 拒绝/`--deps-plan --json`/4 页离屏截图（含 PNG 尺寸 940×760 断言）/`--self-test`（含“标题栏显示标题内容”“高级选项开关渲染正常（6 项）”）/隔离 XDG 下 `--install --yes --json`/安装后 `scheme-enabled` 通过/`--uninstall --yes --json` 恢复/未知选项退出 2；启用翻译构建时（`T9_TEST_TRANSLATIONS_EXPECTED`，测试经 `T9_I18N_DIR` 指向构建目录 `.qm`）另验证 `--lang en_US` 下 `--help`、`--check`、`--self-test --screenshot` 与参数错误（未知选项）均输出英文。夹具使用假 `fcitx5`、`fcitx5-remote`、`rime_deployer`、`onboard`、`pkexec`、`apt-get` 与 sysroot 映射的只读系统数据，**不触碰宿主系统**。
+- `tst_install_tree`（137 项检查）：对统一构建目录执行 `cmake --install ... --prefix <隔离前缀>`，确认 `bin/t9-installer`、`bin/t9-settings`、`bin/t9-onboard`、`share/t9linux/scheme/`（完整复制 `scheme/` 的 22 个文件；`manifest.json` 列 22 项，跳过 `default.custom.yaml` 模板后 21 个负载逐项校验为普通文件非符号链接）、`share/t9linux/onboard/{xiaobai-t9.onboard,xiaobai-t9.svg}`、`share/t9linux/i18n/` 4 个 `.qm`、`lib/t9linux/rime-lua/` 随包运行库（manifest 与共享库）、`share/icons/hicolor/scalable/apps/cn.org.huansoft.xiaobai-t9-ime.{installer,settings,keyboard}.svg` 与 `share/applications/cn.org.huansoft.xiaobai-t9-ime.{installer,settings,keyboard}.desktop`（含 `Exec`/`Icon`/`X-Deepin-AppID` 与 `Name[zh_CN]`/`Name[en_US]` 对齐校验；安装器/控制中心 `Exec=t9-installer`/`t9-settings`，软键盘入口 `Exec=t9-onboard --layout xiaobai-t9 --size 380x413`）落盘；随后在源码树外运行安装后的 `t9-installer --check --json`（`ready=true`、`resources.schemeDir/resourcesDir` 指向前缀 `share/t9linux/...` 且为首选候选、`scheme.fileCount=21`、`framework.selected=fcitx5`、未创建事务目录）与安装后的 `t9-settings --screenshot`（生成 PNG）。翻译运行时加载与 zh_CN/en_US 切换由 `tst_i18n` 覆盖。
+- 离屏截图由测试生成在 `$T9_TEST_TMP/installer-offscreen/screenshots/`（默认 `linux/build/test-tmp/...`，已被 `.gitignore` 忽略）：`page0.png`（环境检查）、`page1.png`（安装）、`page2.png`（卸载与回滚）、`page3.png`（诊断日志）、`selftest.png`。交付截图（`docs/images/installer-page0-check.png`、`installer-page1-options.png`、`installer-page2-rollback.png`、`installer-page3-diagnostics.png`，940×760，DTK 原生界面）于 2026-12-24 由 t7 以 `.tmp/t20-build` 最终二进制（含 t5 R5 注释后重建）在 Deepin 25 真桌面（`DISPLAY=:0`、`QT_QPA_PLATFORM='dxcb;xcb'`、`QT_SCALE_FACTOR=0.8`）与隔离 XDG 夹具副本 `.tmp/t17-repair/fixtures/installer-doc`（复制自 `.tmp/t8-doc`，`T9_SYSROOT=/run/host/rootfs`、显式 `--scheme-dir`/`--resources-dir`、假 `rime_deployer`/`fcitx5-remote`/`onboard`/`gsettings`）重拍并逐张目检（**代理目检，非人工验收**）：单条 DTK 标题栏（蓝色安装器图标、居中标题、菜单键、最小化/最大化/关闭）、环境检查页 17 项（通过 12、提醒 1、阻塞 0、信息 4）、`DListView` 行与右侧状态；安装页“将执行”摘要、目标路径、`DCommandLinkButton` 高级选项折叠区（默认折叠）、按钮不裁切；卸载与回滚页显示已提交事务（25 个文件）；诊断日志页 `DTextEdit` 显示完整清单、“方案源文件…文件数: 21”与操作按钮；4 个 `DTabBar` 页签、状态栏与“打开控制中心”按钮布局正常。新截图哈希见 `docs/verification.md` §3.5 与 §13.2；UOS 20 真桌面的 4 张过渡图与 F1 见 `docs/verification.md` §13.3；历史 t2 offscreen/t3/t8 记录仅作历史。
 
-当前集成验证（t8，2026-12-22，Deepin 25 宿主工具链，沙箱内经 `.tmp/toolchain/bin/t9-*` 包装器构建 `.tmp/t8-build`）：全量 CTest **26/26** 通过（6257 checks，逐项见 `docs/verification.md` §3）；安装器相关：`tst_installer_core` 302、`tst_installer_offscreen` 84、`tst_install_tree` 123、`tst_package_layout` 151（打包布局）均 PASS。隔离 XDG 夹具 `.tmp/t8-doc` 中执行 `t9-installer --install --yes` 后事务清单为 25 个路径：21 个方案负载 + `default.custom.yaml` 合并 + 2 个 Onboard 布局 + fcitx5 `profile`；`scheme.fileCount=21`，诊断页显示“方案源文件…文件数: 21”。`scheme.manifest.json` 当前为 22 个条目（含 `default.custom.yaml` 模板），可安装方案负载为 21 个；界面“文件数: 21”指可安装负载数（不是带模板的清单条目数 22）。
+alpha1-2 验证（t1/t3/t4/t9/t11/t12，2026-12-25，`.tmp/t0-uos-rime/`）：主树 `.tmp/t0-uos-rime/deepin/build` 全新构建（Qt6/DTK6，TRANSLATIONS=ON，Unix Makefiles）退出 0，全量 CTest **28/28（7028 checks：C++ 6764 + wrapper 264）**；UOS 20 真机 `~/t9-uos/t0-uos-rime/final-build-on` 干净构建，全量 CTest **28/28（7189 checks：C++ 6925 + wrapper 264）**；`tst_installer_core` 主树 322 / UOS 404、`tst_dependency_installer` 主树 78 / UOS 82（t9 新增 UOS/Deepin 方案包映射与去重覆盖）、`tst_rime_patch` 197、`tst_install_service` 250、`tst_package_layout` 162（包版本断言 `0.1.0.0~alpha1-2`、运行时断言 `0.1.0.0~alpha1`）、`tst_window_platform` 42；UOS 真机安装事务全链路（缺失态 → 官方源补包 → 完整态 fresh HOME 9 项 schema_list + deployer 0 → 已有配置保留注释/额外键/移除 `schema_list/+` → 幂等与 `--force` 语义）；chroot 内 CTest 需 `setpriv --bounding-set=-dac_override` 降 DAC（否则 `tst_installer_core` :445/:446 权限断言失败）；`TRANSLATIONS=OFF` 时 `tst_i18n.cpp:172` 与 `tst_install_tree.cpp:336-357` 两项既有失败，最终打包/验收用 `TRANSLATIONS=ON`；t12 修复两树 `linux/settings/tests/tst_control_center_e2e.cpp:180-184` `#else` 分支缺 `const QString translationsDir;` 的既有编译缺陷（修复后两树 sha256 `b53e35da…`）。详见 `docs/verification.md` §15。
 
-最终集成复验（t16，2026-12-22，`.tmp/t16-build` 与 `.tmp/t16-deb`）：在 t8 + t13/t14/t15 全部交付后重新配置、构建并通过 **26/26 CTest（6257 checks）**，安装器相关 `tst_installer_core` 302、`tst_installer_offscreen` 84、`tst_install_tree` 123、`tst_package_layout` 151 结果不变；重新打包的 `.deb` 为 11,155,600 字节（sha256 `c03bc31d…bbe9ecb`，布局与校验见 `docs/verification.md` §10 与 `docs/packaging.md` §5）；用 t16 最终构建重跑 `.tmp/t8-doc` 夹具，4 张安装器截图与 `docs/images/installer-page{0..3}.png` 哈希一致，事务仍为 25 个路径、`scheme.fileCount=21`。t16 未改动 UOS 20 工作树，也未在 UOS 上打包或执行真实安装/卸载（同步清单见 `docs/verification.md` §10.2）。
+历史 t17 收尾验证（t1/t2/t3/t7，2026-12-24，已被 alpha1-2 取代）：主树 `.tmp/t20-build` 全量 CTest **28/28**（6885 checks，`tst_installer_core` 302、`tst_installer_offscreen` 101、`tst_install_tree` 137、`tst_package_layout` 162、`tst_window_platform` 42）；Deepin 25 真桌面运行两窗口，标题栏/菜单/窗口按钮、四页与高级选项 6 开关（5 ON/1 OFF）、`--self-test`（含标题栏与 6 开关断言）通过；UOS 20 远端 `~/t9-uos/t20-build` 全量 CTest 28/28（7056 checks；`tst_installer_core` 379、`tst_installer_offscreen` 108），真桌面（`QT_QPA_PLATFORM=xcb`、DXCB extents `1,1,1,1`）单条 DTK 标题栏（蓝色图标/居中标题/菜单/按钮）、四页+高级选项与三种 `--self-test` 模式通过；主树 9 张截图由 t7 在 Deepin 25 真桌面（DXCB）重拍，UOS 9 张保留 t3 真桌面重拍图与 F1（哈希 §3.5、§13.3）。
 
-历史记录（一次性临时目录已清理）：t17/t18 统一回归 16/16（2038 checks、45 文件安装前缀、`scheme.fileCount=19`）；t2 回归 18/18（2804 checks）；t3 回归 18/18（2818 checks，`.tmp/t3-ctest3.log`）。以上为当时方案 19 个负载、尚无皮肤/托盘/包装器时的历史数据，不再作为当前统计。
+历史：最终集成验证（t5，2026-12-23，Deepin 25 宿主工具链，沙箱内经 `.tmp/toolchain/bin/t9-*` 包装器构建 `.tmp/t5-deepin-build`）：全量 CTest 27 项通过（6843 checks，逐项见 `docs/verification.md` §3）；安装器相关 `tst_installer_core` 302、`tst_installer_offscreen` 101、`tst_install_tree` 137、`tst_package_layout` 162 均 PASS。隔离 XDG 夹具 `.tmp/t8-doc` 中执行 `t9-installer --install --yes` 后事务清单为 25 个路径：21 个方案负载 + `default.custom.yaml` 合并 + 2 个 Onboard 布局 + fcitx5 `profile`；`scheme.fileCount=21`，诊断页显示“方案源文件…文件数: 21”。`scheme.manifest.json` 当前为 22 个条目（含 `default.custom.yaml` 模板），可安装方案负载为 21 个；界面“文件数: 21”指可安装负载数（不是带模板的清单条目数 22）。
+
+UOS 20 历史复验（t6，2026-12-23，`.tmp/uos-v20`，Qt5/DTK5，已被 t17 取代）：干净构建 123 targets，全量 CTest 27 项通过（7014 checks；安装器相关 `tst_installer_core` 379、`tst_installer_offscreen` 108），当时真实桌面启动并目检四页与高级选项刷新；t11 随包 Rime Lua 运行库使 fcitx4 `--check` 为通过 9、提醒 4、阻塞 0，见 `docs/verification.md` §7。
+
+历史记录（一次性临时目录已清理）：t8/t16 的 26/26（6257 checks）、t17/t18 的 16/16（2038 checks）、t2 18/18（2804 checks）、t3 18/18（2818 checks）等均为当时时点的数据（旧方案 19 个负载、尚无皮肤/托盘/包装器或重构前界面），不再作为当前统计。
 
 统一构建、隔离 XDG 下安装真实 `rime_deployer` 部署到卸载恢复与失败回滚、以及交付版截图索引见 `docs/verification.md`。

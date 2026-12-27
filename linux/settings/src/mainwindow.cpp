@@ -1,11 +1,10 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 DTK 原生外壳实现。
 #include "mainwindow.h"
 
 #include <functional>
 
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QMargins>
@@ -22,7 +21,6 @@
 #include <QWidget>
 
 #include <DFontSizeManager>
-#include <DFrame>
 #include <DLabel>
 #include <DListView>
 #include <DPalette>
@@ -30,6 +28,8 @@
 #include <DTitlebar>
 
 #include "t9linux/app_identity.h"
+#include "t9linux/i18n.h"
+#include "t9linux/window_chrome.h"
 #include "tray_icon.h"
 
 using namespace Dtk::Widget;
@@ -45,29 +45,35 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
 {
     setObjectName(QStringLiteral("settingsWindow"));
     setWindowTitle(app_identity::settingsDisplayName());
-    setWindowIcon(QIcon::fromTheme(app_identity::settingsIconName()));
+    setWindowIcon(app_identity::applicationIcon(app_identity::settingsIconName(),
+                                                i18n::runtimeApplicationDirectory()));
     resize(1000, 780);
     setMinimumSize(860, 600);
 
-    if (Dtk::Widget::DTitlebar *bar = titlebar()) {
-        bar->setTitle(app_identity::settingsDisplayName());
-        bar->setIcon(QIcon::fromTheme(app_identity::settingsIconName()));
-        bar->setMenuVisible(false);
-        bar->setSwitchThemeMenuVisible(false);
-    }
+    // 统一 DTK 标准标题栏：图标、居中标题与可展开菜单键；仅在 DXCB 或离屏/最小平台
+    // 退出嵌入模式，普通 xcb 平台保持系统标题栏，避免双标题栏。
+    t9::window_chrome::configureTitlebar(
+        this, app_identity::settingsDisplayName(),
+        app_identity::applicationIcon(app_identity::settingsIconName(),
+                                     i18n::runtimeApplicationDirectory()));
 
     environment_ = EnvironmentProbe::detect({processEnvironment_, !offline_});
 
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("settingsChrome"));
-    auto *outer = new QHBoxLayout(central);
+    auto *outer = new QVBoxLayout(central);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
 
-    nav_ = new Dtk::Widget::DListView(central);
+    stack_ = new QStackedWidget(central);
+    stack_->setObjectName(QStringLiteral("settingsStack"));
+    outer->addWidget(stack_, 1);
+    setCentralWidget(central);
+
+    // 使用 DMainWindow 原生侧栏承载导航列表：与标题栏、窗口圆角和阴影保持同一套 DTK 原生布局。
+    nav_ = new Dtk::Widget::DListView(this);
     nav_->setObjectName(QStringLiteral("settingsNav"));
     nav_->setFrameShape(QFrame::NoFrame);
-    nav_->setFixedWidth(200);
     nav_->setSelectionMode(QAbstractItemView::SingleSelection);
     nav_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -78,16 +84,10 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
     nav_->setItemSpacing(2);
     nav_->setItemRadius(8);
     nav_->setAccessibleName(tr("控制中心导航"));
-    outer->addWidget(nav_);
-
-    auto *divider = new Dtk::Widget::DVerticalLine(central);
-    divider->setObjectName(QStringLiteral("settingsNavDivider"));
-    outer->addWidget(divider);
-
-    stack_ = new QStackedWidget(central);
-    stack_->setObjectName(QStringLiteral("settingsStack"));
-    outer->addWidget(stack_, 1);
-    setCentralWidget(central);
+    setSidebarWidget(nav_);
+    setSidebarWidth(200);
+    setSidebarVisible(true);
+    setSidebarExpanded(true);
 
     auto *bar = new QStatusBar(this);
     bar->setObjectName(QStringLiteral("settingsStatusBar"));

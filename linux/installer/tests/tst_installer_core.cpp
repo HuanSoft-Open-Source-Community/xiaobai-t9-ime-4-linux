@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 安装器核心单元测试：参数解析、资源校验、环境诊断、安装请求、非交互入口。
 // 全部在 T9_TEST_TMP 隔离夹具中运行，不访问宿主 fcitx/rime/onboard 配置。
 #include "installer_core.h"
@@ -328,6 +328,19 @@ void testDiagnosticsReady(Context &ctx)
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("opencc"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-source"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-enabled"), DiagStatus::Warning));
+    // 新语义诊断文案：按共享目录实际可用方案合并写入有效 schema_list，不修改共享目录。
+    {
+        const DiagItem *item = findDiag(report, QStringLiteral("scheme-enabled"));
+        T9_CHECK(ctx, item != nullptr);
+        if (item) {
+            T9_CHECK_CONTAINS(ctx, item->detail,
+                              QStringLiteral("安装时将按共享目录实际可用方案合并写入"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("的有效 schema_list"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("不修改 /usr/share/rime-data"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("有效方案清单：xiaobai_simp"));
+            T9_CHECK_NOT_CONTAINS(ctx, item->detail, QStringLiteral("schema_list/+"));
+        }
+    }
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-installed"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-resources"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-user-dir"), DiagStatus::Pass));
@@ -335,6 +348,12 @@ void testDiagnosticsReady(Context &ctx)
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("dependencies"), DiagStatus::Pass));
 
     // 用户 Rime 目录中的 custom patch 已有本方案时，scheme-enabled 为通过。
+    // 夹具共享 default.yaml 为 "schema_list: []\n"（可解析），此时有效清单即
+    // 安装时要启用的方案 xiaobai_simp；诊断按真实行为描述。
+    {
+        const DiagItem *item = findDiag(report, QStringLiteral("scheme-enabled"));
+        T9_CHECK(ctx, item != nullptr);
+    }
     writeFile(f.dataHome + "/fcitx5/rime/default.custom.yaml",
               "patch:\n  schema_list/+:\n    - schema: xiaobai_simp\n");
     const DiagnosticsReport enabled = buildDiagnostics(options);
@@ -491,6 +510,63 @@ void testDiagnosticsMissingDeps(Context &ctx)
     T9_CHECK(ctx, !noPkexec.dependencyCommandValid);
     T9_CHECK(ctx, !noPkexec.dependencyCommandError.isEmpty());
     T9_CHECK_CONTAINS(ctx, formatDiagnosticsText(noPkexec), QStringLiteral("无法生成"));
+}
+
+void testDiagnosticsMissingSchemas(Context &ctx)
+{
+    // 真实 UOS 20 缺失清单在共享代码里的表现：default.yaml 列出 8 个方案但
+    // bopomofo/bopomofo_tw/cangjie5/terra_pinyin 文件缺失（luna_pinyin/stroke 存在）。
+    // 缺失方案必须映射到发行版官方源方案包（主树环境为 Deepin/Debian：rime-data-*），
+    // 已存在的 luna_pinyin/stroke 不得误报。
+    // 说明：luna_pinyin_simp/luna_pinyin_fluency 是 luna_pinyin 同包别名，真实 UOS 20
+    // 共享目录同样缺这两个文件（librime-data-luna-pinyin 只装 luna_pinyin* 中的主文件
+    // 时 simp/fluency 文件不存在）；本夹具补齐其文件以聚焦 4 个真正缺失的方案。
+    InstallerFixture f = makeReadyFixture("installer-core-diag-schema");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/default.yaml"),
+              "schema_list:\n"
+              "  - schema: bopomofo\n"
+              "  - schema: bopomofo_tw\n"
+              "  - schema: cangjie5\n"
+              "  - schema: luna_pinyin\n"
+              "  - schema: luna_pinyin_simp\n"
+              "  - schema: luna_pinyin_fluency\n"
+              "  - schema: stroke\n"
+              "  - schema: terra_pinyin\n");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin.schema.yaml"),
+              "schema:\n  schema_id: luna_pinyin\n");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin_simp.schema.yaml"),
+              "schema:\n  schema_id: luna_pinyin_simp\n");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin_fluency.schema.yaml"),
+              "schema:\n  schema_id: luna_pinyin_fluency\n");
+    writeFile(sysrootPath(f, "/usr/share/rime-data/stroke.schema.yaml"),
+              "schema:\n  schema_id: stroke\n");
+
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    const DiagnosticsReport report = buildDiagnostics(options);
+
+    T9_CHECK(ctx, report.installReady());
+    const DiagItem *deps = findDiag(report, QStringLiteral("dependencies"));
+    T9_CHECK(ctx, deps != nullptr && deps->status == DiagStatus::Warning);
+    // 主树（Deepin/Debian）映射：bopomofo/bopomofo_tw/cangjie5/terra_pinyin 缺文件 →
+    // rime-data-bopomofo/rime-data-cangjie5/rime-data-terra-pinyin；luna_pinyin 与
+    // stroke 存在不误报。
+    T9_CHECK_EQ(ctx, report.missingPackages.join(QStringLiteral(",")),
+                QStringLiteral("rime-data-bopomofo,rime-data-cangjie5,rime-data-terra-pinyin"));
+    T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("rime-data-luna-pinyin")));
+    T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("rime-data-stroke")));
+    T9_CHECK(ctx, report.dependencyCommandValid);
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(0), f.bin + "/apt-get");
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(1), QStringLiteral("install"));
+    T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("rime-data-bopomofo")));
+    T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("rime-data-cangjie5")));
+    T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("rime-data-terra-pinyin")));
+    T9_CHECK_NOT_CONTAINS(ctx, report.dependencyCommand.arguments.join(QLatin1Char(' ')),
+                          QStringLiteral("rime-data-luna-pinyin"));
+    T9_CHECK_NOT_CONTAINS(ctx, report.dependencyCommand.arguments.join(QLatin1Char(' ')),
+                          QStringLiteral("rime-data-stroke"));
 }
 
 void testFrameworkSelection(Context &ctx)
@@ -824,6 +900,7 @@ int main(int argc, char **argv)
     testDiagnosticsReady(ctx);
     testDiagnosticsBlocking(ctx);
     testDiagnosticsMissingDeps(ctx);
+    testDiagnosticsMissingSchemas(ctx);
     testFrameworkSelection(ctx);
     testInstallRequest(ctx);
     testHeadlessCheck(ctx);

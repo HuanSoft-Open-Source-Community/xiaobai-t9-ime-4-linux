@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // fcitx 用户 profile 的安全合并（启用输入法，不破坏用户已有配置）。
 #pragma once
 

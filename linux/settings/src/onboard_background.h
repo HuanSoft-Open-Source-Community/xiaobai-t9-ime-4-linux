@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 软键盘背景图（Onboard）：路径解析、状态读取、PNG 校验与原子保存/清除。
 //
 // 背景图是 T9 应用级配置，固定保存在 $XDG_CONFIG_HOME/t9linux/onboard-background.png，

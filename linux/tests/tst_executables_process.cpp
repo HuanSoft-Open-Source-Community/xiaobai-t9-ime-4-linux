@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Executables 查找与 Process 执行封装单元测试（只使用测试目录下的假脚本，不触碰宿主系统）。
 #include "test_support.h"
 

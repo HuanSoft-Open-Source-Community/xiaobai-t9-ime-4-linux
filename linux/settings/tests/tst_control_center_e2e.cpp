@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 CLI 行为契约端到端测试。
 //
 // 直接启动构建出的 t9-settings 可执行文件，在隔离 XDG 目录、离屏平台与可回放夹具
@@ -181,6 +181,7 @@ int main()
     const QString translationsDir = QStringLiteral(T9_TEST_TRANSLATIONS_DIR);
     const bool haveTranslations = QDir(translationsDir).exists();
 #else
+    const QString translationsDir;
     const bool haveTranslations = false;
 #endif
     const QString fixtureDir = QStringLiteral(T9_CONTROL_CENTER_FIXTURE_DIR);
@@ -208,7 +209,7 @@ int main()
         const RunResult version = runSettings(env, root, {QStringLiteral("--version")});
         reportStartupFailure(version, "--version", ctx);
         T9_CHECK(ctx, version.finished && version.exitCode == 0);
-        T9_CHECK_CONTAINS(ctx, version.standardOutput, QStringLiteral("0.1.0.0~alpha2"));
+        T9_CHECK_CONTAINS(ctx, version.standardOutput, QStringLiteral("0.1.0.0~alpha1"));
 
         // 未知页面：退出码 2，中文错误提示列出完整页面清单。
         const RunResult unknownZh =

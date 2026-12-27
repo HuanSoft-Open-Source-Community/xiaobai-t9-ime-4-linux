@@ -502,10 +502,6 @@
         <translation>未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）</translation>
     </message>
     <message>
-        <source>安装 librime-plugin-lua</source>
-        <translation>安装 librime-plugin-lua</translation>
-    </message>
-    <message>
         <source>OpenCC 简繁转换</source>
         <translation>OpenCC 简繁转换</translation>
     </message>
@@ -568,14 +564,6 @@
     <message>
         <source>手动修复该文件（需为 flow mapping 的 patch 块）后重试</source>
         <translation>手动修复该文件（需为 flow mapping 的 patch 块）后重试</translation>
-    </message>
-    <message>
-        <source>方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）</source>
-        <translation>方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）</translation>
-    </message>
-    <message>
-        <source>安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+</source>
-        <translation>安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+</translation>
     </message>
     <message>
         <source>Onboard 键盘</source>
@@ -1087,6 +1075,34 @@
 %1
 </translation>
     </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</source>
+        <translation>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</translation>
+    </message>
+    <message>
+        <source>随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2</source>
+        <translation>随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2</translation>
+    </message>
+    <message>
+        <source>安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包</source>
+        <translation>安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包</translation>
+    </message>
+    <message>
+        <source>有效方案清单：%1</source>
+        <translation>有效方案清单：%1</translation>
+    </message>
+    <message>
+        <source>安装时将追加 schema_list/+ 以启用方案</source>
+        <translation>安装时将追加 schema_list/+ 以启用方案</translation>
+    </message>
+    <message>
+        <source>方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3</source>
+        <translation>方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3</translation>
+    </message>
+    <message>
+        <source>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</source>
+        <translation>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</translation>
+    </message>
 </context>
 <context>
     <name>InstallerMain</name>
@@ -1222,6 +1238,14 @@
         <translation>截图已保存：%1（%2×%3）
 </translation>
     </message>
+    <message>
+        <source>标题栏显示标题内容</source>
+        <translation>标题栏显示标题内容</translation>
+    </message>
+    <message>
+        <source>高级选项开关渲染正常（6 项）</source>
+        <translation>高级选项开关渲染正常（6 项）</translation>
+    </message>
 </context>
 <context>
     <name>InstallerWindow</name>
@@ -1252,18 +1276,6 @@
     <message>
         <source>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</source>
         <translation>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</translation>
-    </message>
-    <message>
-        <source>检查项</source>
-        <translation>检查项</translation>
-    </message>
-    <message>
-        <source>结果</source>
-        <translation>结果</translation>
-    </message>
-    <message>
-        <source>说明</source>
-        <translation>说明</translation>
     </message>
     <message>
         <source>安装缺失依赖…</source>
@@ -1348,18 +1360,6 @@
     <message>
         <source>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</source>
         <translation>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</translation>
-    </message>
-    <message>
-        <source>事务</source>
-        <translation>事务</translation>
-    </message>
-    <message>
-        <source>时间</source>
-        <translation>时间</translation>
-    </message>
-    <message>
-        <source>文件数</source>
-        <translation>文件数</translation>
     </message>
     <message>
         <source>卸载并回滚</source>
@@ -1788,6 +1788,54 @@
     <message>
         <source>卸载/回滚失败</source>
         <translation>卸载/回滚失败</translation>
+    </message>
+    <message>
+        <source>安装器页面</source>
+        <translation>安装器页面</translation>
+    </message>
+    <message>
+        <source>状态栏</source>
+        <translation>状态栏</translation>
+    </message>
+    <message>
+        <source>环境检查结果</source>
+        <translation>环境检查结果</translation>
+    </message>
+    <message>
+        <source>选择安装时使用的 fcitx 输入法框架</source>
+        <translation>选择安装时使用的 fcitx 输入法框架</translation>
+    </message>
+    <message>
+        <source>展开或收起高级安装选项</source>
+        <translation>展开或收起高级安装选项</translation>
+    </message>
+    <message>
+        <source>安装事务列表</source>
+        <translation>安装事务列表</translation>
+    </message>
+    <message>
+        <source>安装事务列表为空</source>
+        <translation>安装事务列表为空</translation>
+    </message>
+    <message>
+        <source>诊断日志内容</source>
+        <translation>诊断日志内容</translation>
+    </message>
+    <message>
+        <source>%1，%2：%3</source>
+        <translation>%1，%2：%3</translation>
+    </message>
+    <message>
+        <source>%1 个文件</source>
+        <translation>%1 个文件</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>成功或提示</source>
+        <translation>成功或提示</translation>
     </message>
 </context>
 </TS>

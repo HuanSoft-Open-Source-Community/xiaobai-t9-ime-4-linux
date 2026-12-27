@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 测试基础设施：不依赖外部测试框架；所有临时文件仅写入 T9_TEST_TMP 指定目录。
 #pragma once
 

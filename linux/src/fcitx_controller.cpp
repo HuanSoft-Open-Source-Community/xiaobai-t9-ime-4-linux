@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/fcitx_controller.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QThread>
 #include <QRegularExpression>
 
 #include <cerrno>
@@ -435,19 +436,19 @@ bool FcitxController::isRunning(QString *error, int timeoutMs) const
     }
     const QString output = result.stdoutText().trimmed();
     if (framework_ == FcitxFramework::Fcitx4) {
-        // fcitx4 兼容设计（未真机验证）：fcitx-remote 无参数按状态输出 0/1/2。
+        // fcitx4（UOS V20 已验证）：fcitx-remote 无参数退出 0 且输出 0/1/2 时，
+        // 均表示守护进程正在运行（0=未激活/关闭，1=未激活，2=激活）；
+        // 仅非 0 退出码表示未运行，此处不附加错误。
         if (result.exitCode != 0) {
             return false;
         }
-        if (output == QLatin1String("1") || output == QLatin1String("2")) {
+        if (output == QLatin1String("0") || output == QLatin1String("1")
+            || output == QLatin1String("2")) {
             return true;
-        }
-        if (output == QLatin1String("0")) {
-            return false;
         }
         if (error) {
             *error = output.isEmpty()
-                    ? QStringLiteral("无法确认 fcitx4 运行状态（fcitx-remote 无输出；fcitx4 兼容设计尚未真机验证）")
+                    ? QStringLiteral("无法确认 fcitx4 运行状态（fcitx-remote 无输出）")
                     : QStringLiteral("fcitx-remote 返回无法识别的状态输出：%1").arg(output.left(80));
         }
         return false;
@@ -534,6 +535,64 @@ ProcessResult FcitxController::activateInputMethod(const QString &imName, int ti
         return invalidCommandResult(QStringLiteral("未找到 %1").arg(remoteExecutable()));
     }
     return Process::run(command, timeoutMs);
+}
+
+Command FcitxController::exitCommand() const
+{
+    Command command;
+    if (framework_ == FcitxFramework::Unknown) {
+        return command;
+    }
+    const QString remote = Executables::find(remoteExecutable(), paths_.environment());
+    if (remote.isEmpty()) {
+        return command;
+    }
+    command.program = remote;
+    command.environment = paths_.environment();
+    command.arguments << QStringLiteral("-e");
+    return command;
+}
+
+ProcessResult FcitxController::exitDaemon(int timeoutMs) const
+{
+    if (framework_ == FcitxFramework::Unknown) {
+        return invalidCommandResult(QStringLiteral("未指定输入法框架（fcitx4/fcitx5）"));
+    }
+    QString runningError;
+    if (!isRunning(&runningError)) {
+        if (!runningError.isEmpty()) {
+            return invalidCommandResult(QStringLiteral("无法确认 %1 正在运行，已取消退出：%2")
+                                                .arg(displayName(), runningError));
+        }
+        ProcessResult notRunning;
+        notRunning.started = true;
+        notRunning.exitCode = 0;
+        return notRunning;
+    }
+    const Command command = exitCommand();
+    if (!command.isValid()) {
+        return invalidCommandResult(QStringLiteral("未找到 %1").arg(remoteExecutable()));
+    }
+    return Process::run(command, timeoutMs);
+}
+
+ProcessResult FcitxController::restart(int exitTimeoutMs, int startTimeoutMs) const
+{
+    if (framework_ == FcitxFramework::Unknown) {
+        return invalidCommandResult(QStringLiteral("未指定输入法框架（fcitx4/fcitx5）"));
+    }
+    const ProcessResult exitResult = exitDaemon(exitTimeoutMs);
+    if (!exitResult.success()) {
+        return exitResult;
+    }
+    // 等待旧进程退出（最多约 2 秒），避免新守护进程与旧实例竞争。
+    for (int i = 0; i < 20; ++i) {
+        if (!isRunning(nullptr, 1000)) {
+            break;
+        }
+        QThread::msleep(100);
+    }
+    return start(startTimeoutMs);
 }
 
 } // namespace t9

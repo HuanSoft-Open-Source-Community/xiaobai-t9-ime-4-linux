@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心“关于”页：展示版本、范围、许可证、项目链接与用户数据路径。
 #pragma once
 

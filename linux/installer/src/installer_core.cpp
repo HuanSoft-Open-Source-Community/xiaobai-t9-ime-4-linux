@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 - 安装器业务核心实现
 #include "installer_core.h"
 
@@ -237,7 +237,7 @@ QList<TransactionRecord> committedInstallTransactions(const XdgPaths &paths)
 }
 
 QStringList computeMissingPackages(const Environment &environment, bool strokeMissing, bool essayMissing,
-                                   bool openccMissing)
+                                   bool openccMissing, const QStringList &missingSchemaIds)
 {
     QStringList packages;
     auto add = [&packages](const QString &name) {
@@ -273,7 +273,9 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
     if (!environment.rime.rimeDeployerFound) {
         add(QStringLiteral("librime-bin"));
     }
-    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua"))) {
+    const bool luaFromBundledRuntime = environment.activeFramework == FcitxFramework::Fcitx4
+            && environment.rime.runtimeValid;
+    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua")) && !luaFromBundledRuntime) {
         add(QStringLiteral("librime-plugin-lua"));
     }
     if (environment.rime.rimeSharedDataDirs.isEmpty() || !environment.rime.rimeSharedDefaultFound) {
@@ -290,6 +292,26 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
     }
     if (!environment.onboard.installed) {
         add(QStringLiteral("onboard"));
+    }
+    // Rime 方案数据：共享 default.yaml 列出但缺文件的方案映射到发行版官方源包名。
+    for (const QString &schemaId : missingSchemaIds) {
+        QString package;
+        if (schemaId == QLatin1String("bopomofo") || schemaId == QLatin1String("bopomofo_tw")) {
+            package = QStringLiteral("rime-data-bopomofo");
+        } else if (schemaId == QLatin1String("cangjie5")) {
+            package = QStringLiteral("rime-data-cangjie5");
+        } else if (schemaId == QLatin1String("terra_pinyin")) {
+            package = QStringLiteral("rime-data-terra-pinyin");
+        } else if (schemaId == QLatin1String("stroke")) {
+            package = QStringLiteral("rime-data-stroke");
+        } else if (schemaId == QLatin1String("luna_pinyin") || schemaId == QLatin1String("luna_pinyin_simp")
+                   || schemaId == QLatin1String("luna_pinyin_fluency") || schemaId == QLatin1String("luna_pinyin_tw")
+                   || schemaId == QLatin1String("luna_quanpin")) {
+            package = QStringLiteral("rime-data-luna-pinyin");
+        } else {
+            continue;
+        }
+        add(package);
     }
     return packages;
 }
@@ -605,6 +627,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     probe.environment = options.environment;
     probe.detectRunning = options.detectRunning;
     probe.preferredFramework = options.preferredFramework;
+    probe.appDir = options.appDir;
     report.environment = EnvironmentProbe::detect(probe);
     const Environment &environment = report.environment;
     const XdgPaths paths(options.environment);
@@ -803,10 +826,18 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Pass,
             CoreStrings::tr("已发现 Lua 插件（插件目录：%1）")
                 .arg(environment.rime.rimePluginSearchDirs.join(CoreStrings::tr("、"))));
+    } else if (environment.activeFramework == FcitxFramework::Fcitx4 && environment.rime.rimeLuaReady) {
+        add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Pass,
+            CoreStrings::tr("系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）")
+                .arg(environment.rime.runtimeVersion, environment.rime.runtimeUserLibDir));
+    } else if (environment.activeFramework == FcitxFramework::Fcitx4 && environment.rime.runtimeValid) {
+        add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Pass,
+            CoreStrings::tr("随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2")
+                .arg(environment.rime.runtimeVersion, environment.rime.runtimeUserLibDir));
     } else {
         add(QStringLiteral("rime-lua"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Lua 插件"), DiagStatus::Blocking,
             CoreStrings::tr("未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）"),
-            CoreStrings::tr("安装 librime-plugin-lua"));
+            CoreStrings::tr("安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包"));
     }
     const QString openccPath = paths.resolveSystemPath(QStringLiteral("/usr/share/opencc/t2s.json"));
     const bool openccAvailable = QFileInfo(openccPath).isFile();
@@ -859,20 +890,45 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
                 DiagStatus::Pass,
                 CoreStrings::tr("方案 %1 已启用（%2）").arg(schemeId, customPath));
         } else {
+            // 按安装时的真实行为试算：基于共享 default.yaml 与实际存在的方案文件，
+            // 合并仅含可用方案的有效 schema_list 写入用户补丁（移除 schema_list/+）。
             QByteArray merged;
             bool changed = false;
             QString mergeError;
-            if (!RimeCustomPatch::enableSchema(existing, schemeId, &merged, &changed, &mergeError)) {
+            bool mergedOk = false;
+            QString mergedDetail;
+            const RimeSchemaListAnalysis analysis = RimeCustomPatch::analyzeSharedSchemaList(sharedDirs);
+            if (analysis.parsed) {
+                const QStringList userSchemas = RimeCustomPatch::listedSchemaIds(existing);
+                const QStringList effective = RimeCustomPatch::effectiveSchemaList(
+                        analysis.availableSchemas, userSchemas, sharedDirs, schemeId);
+                if (!RimeCustomPatch::mergeEffectiveSchemaList(existing, effective, &merged,
+                                                               &changed, &mergeError)) {
+                    mergedDetail = mergeError;
+                } else {
+                    mergedOk = true;
+                    mergedDetail = CoreStrings::tr("有效方案清单：%1").arg(effective.join(QStringLiteral("、")));
+                }
+            } else {
+                // 共享 default.yaml 不可分析时与安装器回退行为一致：追加 schema_list/+。
+                if (RimeCustomPatch::enableSchema(existing, schemeId, &merged, &changed, &mergeError)) {
+                    mergedOk = true;
+                    mergedDetail = CoreStrings::tr("安装时将追加 schema_list/+ 以启用方案");
+                } else {
+                    mergedDetail = mergeError;
+                }
+            }
+            if (!mergedOk) {
                 add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                     DiagStatus::Blocking,
-                    CoreStrings::tr("现有 %1 无法安全合并：%2").arg(customPath, mergeError),
+                    CoreStrings::tr("现有 %1 无法安全合并：%2").arg(customPath, mergedDetail),
                     CoreStrings::tr("手动修复该文件（需为 flow mapping 的 patch 块）后重试"));
             } else {
                 add(QStringLiteral("scheme-enabled"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("方案启用状态"),
                     DiagStatus::Warning,
-                    CoreStrings::tr("方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）")
-                        .arg(schemeId, customPath),
-                    CoreStrings::tr("安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+"));
+                    CoreStrings::tr("方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3")
+                        .arg(schemeId, customPath, mergedDetail),
+                    CoreStrings::tr("安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list"));
             }
         }
     }
@@ -967,7 +1023,13 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             essayMissing = false;
         }
     }
-    report.missingPackages = computeMissingPackages(environment, strokeMissing, essayMissing, !openccAvailable);
+    // 共享 default.yaml 列出但实际缺文件的方案（如 UOS 20 的 bopomofo/cangjie5/
+    // terra_pinyin）：按发行版映射到官方源方案包名，供依赖安装建议与诊断使用。
+    const QStringList missingSchemaIds =
+            RimeCustomPatch::analyzeSharedSchemaList(sharedDirs).missingSchemas;
+    report.missingPackages =
+            computeMissingPackages(environment, strokeMissing, essayMissing, !openccAvailable,
+                                   missingSchemaIds);
     if (!report.missingPackages.isEmpty()) {
         QString commandError;
         Command command;
@@ -1039,6 +1101,7 @@ bool buildInstallRequest(const DiagnosticsReport &report, const InstallOptions &
     result.force = options.force;
     result.installOnboard = options.installOnboard;
     result.onboardResourceDir = options.installOnboard ? report.resources.resourcesDir : QString();
+    result.installRimeRuntime = true;
     result.deployTimeoutMs = options.deployTimeoutMs;
     result.reloadTimeoutMs = options.reloadTimeoutMs;
     *request = InstallService::populateRequest(result, report.environment);
@@ -1163,6 +1226,8 @@ QJsonObject installRequestToJson(const InstallRequest &request)
     root.insert(QStringLiteral("force"), request.force);
     root.insert(QStringLiteral("installOnboard"), request.installOnboard);
     root.insert(QStringLiteral("onboardResourceDir"), request.onboardResourceDir);
+    root.insert(QStringLiteral("installRimeRuntime"), request.installRimeRuntime);
+    root.insert(QStringLiteral("rimeRuntimeDir"), request.rimeRuntimeDir);
     root.insert(QStringLiteral("deployerPath"), request.deployerPath);
     root.insert(QStringLiteral("deployTimeoutMs"), request.deployTimeoutMs);
     root.insert(QStringLiteral("reloadTimeoutMs"), request.reloadTimeoutMs);
@@ -1185,6 +1250,9 @@ QJsonObject installResultToJson(const InstallResult &result)
     root.insert(QStringLiteral("sharedDataDir"), result.sharedDataDir);
     root.insert(QStringLiteral("writtenPaths"), QJsonArray::fromStringList(result.writtenPaths));
     root.insert(QStringLiteral("onboardTargets"), QJsonArray::fromStringList(result.onboardTargets));
+    root.insert(QStringLiteral("rimeRuntimeDeployed"), result.rimeRuntimeDeployed);
+    root.insert(QStringLiteral("rimeRuntimeChanged"), result.rimeRuntimeChanged);
+    root.insert(QStringLiteral("rimeRuntimeTargets"), QJsonArray::fromStringList(result.rimeRuntimeTargets));
     root.insert(QStringLiteral("plan"), QJsonArray::fromStringList(result.plan));
     return root;
 }

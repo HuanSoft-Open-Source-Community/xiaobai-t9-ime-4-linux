@@ -1,7 +1,8 @@
-// SPDX-License-Identifier: MIT
-// Rime 用户级补丁（default.custom.yaml）的安全合并。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Rime 用户级补丁（default.custom.yaml）的安全合并与共享方案清单只读解析。
 //
-// 只处理用户目录中的 default.custom.yaml；绝不读写系统共享目录的 default.yaml。
+// 写入只处理用户目录中的 default.custom.yaml；共享目录的 default.yaml 仅只读解析，
+// 绝不修改共享数据目录。
 #pragma once
 
 #include <QByteArray>
@@ -19,6 +20,15 @@ struct RimePatchEntry {
 
     RimePatchEntry() = default;
     RimePatchEntry(const QString &k, const QString &v) : key(k), valueYaml(v) {}
+};
+
+/// 共享 default.yaml 中 schema_list 的只读分析结果。
+struct RimeSchemaListAnalysis {
+    bool parsed = false;             // default.yaml 存在且 schema_list 可解析
+    QStringList listedSchemas;       // schema_list 中列出的方案（保持原顺序）
+    QStringList availableSchemas;    // 共享数据目录内存在 <id>.schema.yaml 的方案
+    QStringList missingSchemas;      // 已列出但共享目录缺失 <id>.schema.yaml 的方案
+    QString error;
 };
 
 class RimeCustomPatch {
@@ -76,6 +86,47 @@ public:
                                   const QList<RimePatchEntry> &entries,
                                   QByteArray *merged,
                                   QString *error = nullptr);
+
+    /// 解析共享 default.yaml（只读）顶层 schema_list 中的方案 id。
+    /// 支持块列表（- schema: id / - id）与内联列表（[id, ...] / [{schema: id}]）；
+    /// 忽略注释与空行。无法识别结构时返回 false。
+    static bool parseSchemaList(const QByteArray &content,
+                                QStringList *schemaIds,
+                                QString *error = nullptr);
+
+    /// 只读分析共享数据目录的 default.yaml：
+    /// 列出 schema_list 方案、其中文件存在的可用方案与缺失方案。
+    /// 不修改任何共享文件。
+    static RimeSchemaListAnalysis analyzeSharedSchemaList(const QStringList &sharedDirs);
+
+    /// 检查方案文件 <dir>/<id>.schema.yaml 是否存在于任一给定目录。
+    static bool schemaFileExists(const QStringList &dirs, const QString &schemaId);
+
+    /// 从用户 default.custom.yaml 的 patch.schema_list 与 patch.schema_list/+
+    /// 中提取已列出的方案 id（按出现顺序去重；无法解析时返回空列表）。
+    static QStringList listedSchemaIds(const QByteArray &content);
+
+    /// 生成有效方案清单：
+    /// - sharedAvailable 为共享 default.yaml 中文件存在/可用的方案（保持顺序）；
+    /// - userSchemaIds 为用户补丁列出的方案，其中在 availableDirs 内存在文件
+    ///   （或等于 enableSchemaId，安装时将写入用户目录）的有效方案按用户顺序保留；
+    /// - 最后确保 enableSchemaId 出现（非空时）。
+    /// 结果仅含合法 schema id、无重复。
+    static QStringList effectiveSchemaList(const QStringList &sharedAvailable,
+                                           const QStringList &userSchemaIds,
+                                           const QStringList &availableDirs,
+                                           const QString &enableSchemaId);
+
+    /// 将有效清单安全写回用户 default.custom.yaml（显式 schema_list 覆盖）：
+    /// - 保留其它 patch 键、顶层键、注释与换行风格；
+    /// - 合并用户原有 schema_list / schema_list/+ 的有效项后移除 schema_list/+，
+    ///   避免旧 append 再叠加共享 default.yaml 中失效的方案；
+    /// - 幂等；不修改共享目录。
+    static bool mergeEffectiveSchemaList(const QByteArray &existing,
+                                         const QStringList &effectiveSchemas,
+                                         QByteArray *merged,
+                                         bool *changed = nullptr,
+                                         QString *error = nullptr);
 };
 
 } // namespace t9

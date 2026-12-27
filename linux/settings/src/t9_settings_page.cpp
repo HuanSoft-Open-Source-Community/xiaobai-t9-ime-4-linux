@@ -1,60 +1,144 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // T9 设置页实现：编辑 docs/rime-audit.md §5.7 的全部 T9 受管设置。
 // 所有写入委托 SettingsService（公共核心库事务），界面只负责展示与触发。
+// 界面全部使用 DTK 原生控件与 DPalette/DFontSizeManager 语义角色，不写 QSS、不自绘控件。
 #include "t9_settings_page.h"
 
 #include <QApplication>
+#include <QAbstractButton>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
 #include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPalette>
 #include <QPushButton>
-#include <QRadioButton>
-#include <QSpinBox>
 #include <QVBoxLayout>
 
+#include <DFontSizeManager>
+#include <DFrame>
+#include <DLabel>
+#include <DPalette>
 #include <DPushButton>
+#include <DSpinBox>
 #include <DSuggestButton>
+#include <DSwitchButton>
 
-#include "t9_check_box.h"
 #include "settings_service.h"
+
+using namespace Dtk::Widget;
 
 namespace t9 {
 namespace {
 
-QLabel *makeTitle(const QString &text)
+// 保留原有“已开启/已关闭”状态文字的可访问描述、动态属性与翻译上下文（T9CheckBox），
+// 使既有翻译条目与辅助技术读取方式继续有效；视觉状态由 DTK 原生控件与 DLabel 呈现。
+QString stateTextFor(bool checked)
 {
-    auto *label = new QLabel(text);
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * 1.5);
-    font.setBold(true);
-    label->setFont(font);
-    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    return label;
+    return checked ? QCoreApplication::translate("T9CheckBox", "已开启")
+                   : QCoreApplication::translate("T9CheckBox", "已关闭");
 }
 
-QLabel *makeBody(const QString &text)
+Dtk::Widget::DLabel *makeTitle(const QString &text)
 {
-    auto *label = new QLabel(text);
-    label->setWordWrap(true);
+    auto *label = new Dtk::Widget::DLabel(text);
+    label->setForegroundRole(DPalette::TextTitle);
+    DFontSizeManager::instance()->bind(label, DFontSizeManager::T4, QFont::DemiBold);
     label->setTextFormat(Qt::PlainText);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     return label;
 }
 
-QLabel *makeMuted(const QString &text)
+Dtk::Widget::DLabel *makeBody(const QString &text)
 {
-    QLabel *label = makeBody(text);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::Disabled, QPalette::WindowText));
-    label->setPalette(palette);
+    auto *label = new Dtk::Widget::DLabel(text);
+    label->setWordWrap(true);
+    label->setTextFormat(Qt::PlainText);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    DFontSizeManager::instance()->bind(label, DFontSizeManager::T8);
     return label;
+}
+
+Dtk::Widget::DLabel *makeMuted(const QString &text)
+{
+    Dtk::Widget::DLabel *label = makeBody(text);
+    label->setForegroundRole(DPalette::TextTips);
+    return label;
+}
+
+Dtk::Widget::DLabel *makeWarning(const QString &text)
+{
+    Dtk::Widget::DLabel *label = makeBody(text);
+    label->setForegroundRole(DPalette::TextWarning);
+    return label;
+}
+
+Dtk::Widget::DLabel *makeStateLabel(QWidget *parent)
+{
+    auto *label = new Dtk::Widget::DLabel(parent);
+    DFontSizeManager::instance()->bind(label, DFontSizeManager::T8);
+    label->setTextFormat(Qt::PlainText);
+    return label;
+}
+
+void syncStateIndicator(Dtk::Widget::DSwitchButton *box, Dtk::Widget::DLabel *stateLabel)
+{
+    const bool checked = box->isChecked();
+    const QString state = stateTextFor(checked);
+    box->setAccessibleDescription(state);
+    box->setProperty("t9StateText", state);
+    box->setProperty("t9Checked", checked);
+    if (stateLabel) {
+        stateLabel->setText(state);
+        stateLabel->setForegroundRole(checked ? DPalette::TextTitle : DPalette::TextTips);
+    }
+}
+
+/// 给 DTK 原生开关附带可见的“已开启/已关闭”状态标签，并同步可访问描述与属性。
+/// 开关本身由 DTK 样式绘制（键盘 Space 可切换），不进行任何自绘。
+void bindStateIndicator(Dtk::Widget::DSwitchButton *box, Dtk::Widget::DLabel *stateLabel = nullptr)
+{
+    QObject::connect(box, &QAbstractButton::toggled, box, [box, stateLabel](bool) {
+        syncStateIndicator(box, stateLabel);
+    });
+    syncStateIndicator(box, stateLabel);
+}
+
+/// 开关行标题：开关本身不绘制文字，由旁边的 DLabel 显示名称。
+Dtk::Widget::DLabel *makeSwitchTitle(const QString &text, QWidget *parent)
+{
+    auto *label = new Dtk::Widget::DLabel(text, parent);
+    label->setTextFormat(Qt::PlainText);
+    DFontSizeManager::instance()->bind(label, DFontSizeManager::T8);
+    return label;
+}
+
+/// 开关行：DTK 原生开关 + 名称标签 + 状态标签，放在表单左侧标签列；说明文字放在右侧字段列。
+struct CheckRow {
+    Dtk::Widget::DSwitchButton *box = nullptr;
+    QWidget *widget = nullptr;
+};
+
+CheckRow makeCheckRow(const QString &text, QWidget *parent)
+{
+    CheckRow row;
+    row.box = new Dtk::Widget::DSwitchButton(parent);
+    row.box->setText(text);
+    row.box->setAccessibleName(text);
+    auto *titleLabel = makeSwitchTitle(text, parent);
+    auto *stateLabel = makeStateLabel(parent);
+    bindStateIndicator(row.box, stateLabel);
+    row.widget = new QWidget(parent);
+    auto *layout = new QHBoxLayout(row.widget);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    layout->addWidget(row.box);
+    layout->addWidget(titleLabel);
+    layout->addWidget(stateLabel);
+    layout->addStretch(1);
+    return row;
 }
 
 /// 受管键清单：与 SettingsStore::managedSchemaKeys()/managedDefaultKeys() 及 bmzs.txt 保持一致。
@@ -79,14 +163,38 @@ QString resultText(const QString &title, bool ok, const QString &detail, const Q
     return text;
 }
 
-QFormLayout *makeForm(QWidget *parent)
+QFormLayout *makeForm()
 {
-    auto *form = new QFormLayout(parent);
+    auto *form = new QFormLayout;
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setHorizontalSpacing(16);
     form->setVerticalSpacing(10);
     return form;
+}
+
+/// DTK 面板：DFrame 圆角 + ItemBackground 背景 + T6 DemiBold 面板标题。
+struct Panel {
+    Dtk::Widget::DFrame *frame = nullptr;
+    QVBoxLayout *layout = nullptr;
+};
+
+Panel makePanel(const QString &title, QWidget *parent)
+{
+    Panel panel;
+    panel.frame = new Dtk::Widget::DFrame(parent);
+    panel.frame->setFrameRounded(true);
+    panel.frame->setBackgroundRole(DPalette::ItemBackground);
+    panel.layout = new QVBoxLayout(panel.frame);
+    panel.layout->setContentsMargins(16, 14, 16, 14);
+    panel.layout->setSpacing(10);
+
+    auto *titleLabel = new Dtk::Widget::DLabel(title, panel.frame);
+    titleLabel->setForegroundRole(DPalette::TextTitle);
+    DFontSizeManager::instance()->bind(titleLabel, DFontSizeManager::T6, QFont::DemiBold);
+    titleLabel->setTextFormat(Qt::PlainText);
+    panel.layout->addWidget(titleLabel);
+    return panel;
 }
 
 } // namespace
@@ -103,129 +211,191 @@ T9SettingsPage::T9SettingsPage(const XdgPaths &paths, bool offline, QWidget *par
         "管理 T9 全部受管设置；仅写入用户 Rime 目录的 custom patch 与 bmzs.txt，不修改共享方案文件。")));
 
     pathLabel_ = makeMuted(QString());
+    pathLabel_->setObjectName(QStringLiteral("t9PathLabel"));
     root->addWidget(pathLabel_);
 
     managedKeysLabel_ = makeMuted(managedKeysText());
+    managedKeysLabel_->setObjectName(QStringLiteral("t9ManagedKeys"));
     root->addWidget(managedKeysLabel_);
 
-    offlineNote_ = makeMuted(tr("离线模式：应用设置与恢复默认已禁用。"));
+    offlineNote_ = makeWarning(tr("离线模式：应用设置与恢复默认已禁用。"));
+    offlineNote_->setObjectName(QStringLiteral("t9OfflineNote"));
     offlineNote_->setVisible(offline_);
     root->addWidget(offlineNote_);
 
     // 输入与候选
-    inputGroup_ = new QGroupBox(tr("输入与候选"));
-    QFormLayout *inputForm = makeForm(inputGroup_);
-    learningBox_ = new T9CheckBox(tr("选词与改词记忆"));
-    combineBox_ = new T9CheckBox(tr("短语组合"));
-    spellingHintsBox_ = new T9CheckBox(tr("编码提示"));
-    completionBox_ = new T9CheckBox(tr("超四字联想"));
-    pageSizeSpin_ = new QSpinBox;
+    Panel inputPanel = makePanel(tr("输入与候选"), this);
+    inputGroup_ = inputPanel.frame;
+    inputGroup_->setObjectName(QStringLiteral("t9InputGroup"));
+    QFormLayout *inputForm = makeForm();
+    {
+        const CheckRow row = makeCheckRow(tr("选词与改词记忆"), inputGroup_);
+        learningBox_ = row.box;
+        inputForm->addRow(row.widget, makeMuted(tr("xiaobai/learning")));
+    }
+    {
+        const CheckRow row = makeCheckRow(tr("短语组合"), inputGroup_);
+        combineBox_ = row.box;
+        inputForm->addRow(row.widget, makeMuted(tr("xiaobai/combine")));
+    }
+    {
+        const CheckRow row = makeCheckRow(tr("编码提示"), inputGroup_);
+        spellingHintsBox_ = row.box;
+        inputForm->addRow(row.widget,
+                          makeMuted(tr("translator/spelling_hints：开启写 99，关闭写 0")));
+    }
+    {
+        const CheckRow row = makeCheckRow(tr("超四字联想"), inputGroup_);
+        completionBox_ = row.box;
+        inputForm->addRow(row.widget, makeMuted(tr("custom_phrase/enable_completion")));
+    }
+    pageSizeSpin_ = new Dtk::Widget::DSpinBox(inputGroup_);
     pageSizeSpin_->setObjectName(QStringLiteral("t9PageSizeSpin"));
     pageSizeSpin_->setRange(1, 9);
     pageSizeSpin_->setSuffix(tr(" 个 / 页"));
-    digitCodeBox_ = new T9CheckBox(tr("数字编码提示"));
-    inputForm->addRow(learningBox_, makeMuted(tr("xiaobai/learning")));
-    inputForm->addRow(combineBox_, makeMuted(tr("xiaobai/combine")));
-    inputForm->addRow(spellingHintsBox_, makeMuted(tr("translator/spelling_hints：开启写 99，关闭写 0")));
-    inputForm->addRow(completionBox_, makeMuted(tr("custom_phrase/enable_completion")));
+    pageSizeSpin_->setAccessibleName(tr("每页候选数"));
     inputForm->addRow(pageSizeSpin_, makeMuted(tr("menu/page_size：每页候选数，默认 9")));
-    inputForm->addRow(digitCodeBox_, makeMuted(tr("bmzs.txt：1 数字编码 / 0 拼音（无需重新部署）")));
+    {
+        const CheckRow row = makeCheckRow(tr("数字编码提示"), inputGroup_);
+        digitCodeBox_ = row.box;
+        inputForm->addRow(row.widget, makeMuted(tr("bmzs.txt：1 数字编码 / 0 拼音（无需重新部署）")));
+    }
+    inputPanel.layout->addLayout(inputForm);
     root->addWidget(inputGroup_);
 
     // 表情与联想
-    expressionGroup_ = new QGroupBox(tr("表情与联想"));
-    QFormLayout *expressionForm = makeForm(expressionGroup_);
-    emojiBox_ = new T9CheckBox(tr("emoji 联想"));
-    kaomojiBox_ = new T9CheckBox(tr("颜文字联想"));
-    expressionForm->addRow(emojiBox_, makeMuted(tr("xiaobai/emoji：默认开启")));
-    expressionForm->addRow(kaomojiBox_, makeMuted(tr("xiaobai/kaomoji：默认关闭")));
+    Panel expressionPanel = makePanel(tr("表情与联想"), this);
+    expressionGroup_ = expressionPanel.frame;
+    expressionGroup_->setObjectName(QStringLiteral("t9ExpressionGroup"));
+    QFormLayout *expressionForm = makeForm();
+    {
+        const CheckRow row = makeCheckRow(tr("emoji 联想"), expressionGroup_);
+        emojiBox_ = row.box;
+        expressionForm->addRow(row.widget, makeMuted(tr("xiaobai/emoji：默认开启")));
+    }
+    {
+        const CheckRow row = makeCheckRow(tr("颜文字联想"), expressionGroup_);
+        kaomojiBox_ = row.box;
+        expressionForm->addRow(row.widget, makeMuted(tr("xiaobai/kaomoji：默认关闭")));
+    }
+    expressionPanel.layout->addLayout(expressionForm);
     root->addWidget(expressionGroup_);
 
     fileStatusLabel_ = makeMuted(QString());
+    fileStatusLabel_->setObjectName(QStringLiteral("t9FileStatus"));
     root->addWidget(fileStatusLabel_);
 
     // 7 键与方向键
-    keysGroup_ = new QGroupBox(tr("7 键与方向键"));
-    QFormLayout *keysForm = makeForm(keysGroup_);
-    auto *delimiterRow = new QWidget;
+    Panel keysPanel = makePanel(tr("7 键与方向键"), this);
+    keysGroup_ = keysPanel.frame;
+    keysGroup_->setObjectName(QStringLiteral("t9KeysGroup"));
+    QFormLayout *keysForm = makeForm();
+    auto *delimiterRow = new QWidget(keysGroup_);
     auto *delimiterLayout = new QHBoxLayout(delimiterRow);
     delimiterLayout->setContentsMargins(0, 0, 0, 0);
     delimiterLayout->setSpacing(16);
-    delimiterSeparatorRadio_ = new QRadioButton(tr("分隔（默认）"));
+    delimiterSeparatorRadio_ = new Dtk::Widget::DRadioButton(tr("分隔（默认）"), delimiterRow);
     delimiterSeparatorRadio_->setObjectName(QStringLiteral("t9DelimiterSeparator"));
-    delimiterFilterRadio_ = new QRadioButton(tr("筛选"));
+    delimiterFilterRadio_ = new Dtk::Widget::DRadioButton(tr("筛选"), delimiterRow);
     delimiterFilterRadio_->setObjectName(QStringLiteral("t9DelimiterFilter"));
     delimiterSeparatorRadio_->setChecked(true);
     delimiterLayout->addWidget(delimiterSeparatorRadio_);
     delimiterLayout->addWidget(delimiterFilterRadio_);
     delimiterLayout->addStretch(1);
-    keysForm->addRow(new QLabel(tr("7 键")), delimiterRow);
+    keysForm->addRow(makeMuted(tr("7 键")), delimiterRow);
     keysForm->addRow(makeMuted(tr(
         "speller/delimiter 与 speller/algebra：分隔模式下 7 断开音节，筛选模式下 7 参与筛选。")));
 
-    auto *arrowRow = new QWidget;
+    auto *arrowRow = new QWidget(keysGroup_);
     auto *arrowLayout = new QHBoxLayout(arrowRow);
     arrowLayout->setContentsMargins(0, 0, 0, 0);
     arrowLayout->setSpacing(16);
-    arrowCursorRadio_ = new QRadioButton(tr("移动光标（默认）"));
+    arrowCursorRadio_ = new Dtk::Widget::DRadioButton(tr("移动光标（默认）"), arrowRow);
     arrowCursorRadio_->setObjectName(QStringLiteral("t9ArrowCursor"));
-    arrowPagingRadio_ = new QRadioButton(tr("候选翻页"));
+    arrowPagingRadio_ = new Dtk::Widget::DRadioButton(tr("候选翻页"), arrowRow);
     arrowPagingRadio_->setObjectName(QStringLiteral("t9ArrowPaging"));
     arrowCursorRadio_->setChecked(true);
     arrowLayout->addWidget(arrowCursorRadio_);
     arrowLayout->addWidget(arrowPagingRadio_);
     arrowLayout->addStretch(1);
-    keysForm->addRow(new QLabel(tr("方向键")), arrowRow);
+    keysForm->addRow(makeMuted(tr("方向键")), arrowRow);
     keysForm->addRow(makeMuted(tr("key_binder/bindings：仅替换 Left / Right 两条绑定的 send。")));
+    keysPanel.layout->addLayout(keysForm);
     root->addWidget(keysGroup_);
 
-    // 模糊音与多一码
-    fuzzyGroup_ = new QGroupBox(tr("模糊音与多一码"));
-    auto *fuzzyLayout = new QVBoxLayout(fuzzyGroup_);
-    fuzzyLayout->setSpacing(8);
-    QFormLayout *fuzzyForm = makeForm(fuzzyGroup_);
-    duoyimaBox_ = new T9CheckBox(tr("多一码"));
-    fuzzyForm->addRow(duoyimaBox_, makeMuted(tr("speller/algebra：多一码规则")));
-    fuzzyLayout->addLayout(fuzzyForm);
-    fuzzyLayout->addWidget(makeMuted(tr("19 组模糊音（speller/algebra；默认全部关闭，勾选即加入对应规则）")));
+    // 模糊音与多一码（单一 QVBoxLayout，避免历史上 QGroupBox 上的双布局问题）
+    Panel fuzzyPanel = makePanel(tr("模糊音与多一码"), this);
+    fuzzyGroup_ = fuzzyPanel.frame;
+    fuzzyGroup_->setObjectName(QStringLiteral("t9FuzzyGroup"));
+    QFormLayout *fuzzyForm = makeForm();
+    {
+        const CheckRow row = makeCheckRow(tr("多一码"), fuzzyGroup_);
+        duoyimaBox_ = row.box;
+        fuzzyForm->addRow(row.widget, makeMuted(tr("speller/algebra：多一码规则")));
+    }
+    fuzzyPanel.layout->addLayout(fuzzyForm);
+    fuzzyPanel.layout->addWidget(
+        makeMuted(tr("19 组模糊音（speller/algebra；默认全部关闭，勾选即加入对应规则）")));
     auto *fuzzyGrid = new QGridLayout;
     fuzzyGrid->setHorizontalSpacing(16);
     fuzzyGrid->setVerticalSpacing(6);
     const QList<T9FuzzyRule> &rules = t9FuzzyRules();
     for (int i = 0; i < kT9FuzzyRuleCount && i < rules.size(); ++i) {
-        auto *box = new T9CheckBox(QString::fromUtf8(rules.at(i).label));
+        auto *cell = new QWidget(fuzzyGroup_);
+        auto *cellLayout = new QHBoxLayout(cell);
+        cellLayout->setContentsMargins(0, 0, 0, 0);
+        cellLayout->setSpacing(8);
+        const QString ruleLabel = QString::fromUtf8(rules.at(i).label);
+        auto *box = new Dtk::Widget::DSwitchButton(cell);
+        box->setText(ruleLabel);
+        box->setAccessibleName(ruleLabel);
         box->setObjectName(QStringLiteral("t9FuzzyRule%1").arg(i));
         box->setToolTip(tr("写入规则：%1").arg(QString::fromUtf8(rules.at(i).rule)));
+        auto *titleLabel = makeSwitchTitle(ruleLabel, cell);
+        auto *stateLabel = makeStateLabel(cell);
+        bindStateIndicator(box, stateLabel);
+        cellLayout->addWidget(box);
+        cellLayout->addWidget(titleLabel);
+        cellLayout->addWidget(stateLabel);
+        cellLayout->addStretch(1);
         fuzzyBoxes_[static_cast<size_t>(i)] = box;
-        fuzzyGrid->addWidget(box, i / 2, i % 2);
+        fuzzyGrid->addWidget(cell, i / 2, i % 2);
     }
     fuzzyGrid->setColumnStretch(0, 1);
     fuzzyGrid->setColumnStretch(1, 1);
-    fuzzyLayout->addLayout(fuzzyGrid);
+    fuzzyPanel.layout->addLayout(fuzzyGrid);
     root->addWidget(fuzzyGroup_);
 
     // 应用行为
-    behaviorGroup_ = new QGroupBox(tr("应用行为"));
-    auto *behaviorLayout = new QVBoxLayout(behaviorGroup_);
-    behaviorLayout->setSpacing(6);
-    deployBox_ = new T9CheckBox(tr("应用后重新部署 Rime（rime_deployer --build）"));
-    reloadBox_ = new T9CheckBox(tr("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
-    deployBox_->setChecked(true);
-    reloadBox_->setChecked(true);
-    behaviorLayout->addWidget(deployBox_);
-    behaviorLayout->addWidget(reloadBox_);
-    behaviorLayout->addWidget(makeMuted(tr(
+    Panel behaviorPanel = makePanel(tr("应用行为"), this);
+    behaviorGroup_ = behaviorPanel.frame;
+    behaviorGroup_->setObjectName(QStringLiteral("t9BehaviorGroup"));
+    {
+        const CheckRow row = makeCheckRow(
+            tr("应用后重新部署 Rime（rime_deployer --build）"), behaviorGroup_);
+        deployBox_ = row.box;
+        deployBox_->setChecked(true);
+        behaviorPanel.layout->addWidget(row.widget);
+    }
+    {
+        const CheckRow row = makeCheckRow(
+            tr("应用后重载 fcitx（仅在 fcitx 正在运行时）"), behaviorGroup_);
+        reloadBox_ = row.box;
+        reloadBox_->setChecked(true);
+        behaviorPanel.layout->addWidget(row.widget);
+    }
+    behaviorPanel.layout->addWidget(makeMuted(tr(
         "部署或重载失败会如实报错，设置文件不会自动回滚；可修正后重试，或点击“恢复默认”。")));
     root->addWidget(behaviorGroup_);
 
     // 操作按钮
     auto *buttons = new QHBoxLayout;
     buttons->setSpacing(10);
-    applyBtn_ = new Dtk::Widget::DSuggestButton(tr("应用设置"));
+    applyBtn_ = new Dtk::Widget::DSuggestButton(tr("应用设置"), this);
     applyBtn_->setObjectName(QStringLiteral("t9ApplyButton"));
-    resetBtn_ = new Dtk::Widget::DPushButton(tr("恢复默认"));
+    resetBtn_ = new Dtk::Widget::DPushButton(tr("恢复默认"), this);
     resetBtn_->setObjectName(QStringLiteral("t9ResetButton"));
-    reloadBtn_ = new Dtk::Widget::DPushButton(tr("重新读取"));
+    reloadBtn_ = new Dtk::Widget::DPushButton(tr("重新读取"), this);
     reloadBtn_->setObjectName(QStringLiteral("t9ReloadButton"));
     buttons->addWidget(applyBtn_);
     buttons->addWidget(resetBtn_);
@@ -234,10 +404,12 @@ T9SettingsPage::T9SettingsPage(const XdgPaths &paths, bool offline, QWidget *par
     root->addLayout(buttons);
 
     resultLabel_ = makeBody(QString());
+    resultLabel_->setObjectName(QStringLiteral("t9ResultLabel"));
     resultLabel_->setVisible(false);
     root->addWidget(resultLabel_);
 
-    hintLabel_ = makeMuted(QString());
+    hintLabel_ = makeWarning(QString());
+    hintLabel_->setObjectName(QStringLiteral("t9HintLabel"));
     hintLabel_->setVisible(false);
     root->addWidget(hintLabel_);
 
@@ -461,6 +633,7 @@ void T9SettingsPage::reload()
 
 void T9SettingsPage::showResult(const QString &text, bool ok)
 {
+    resultLabel_->setForegroundRole(ok ? DPalette::TextLively : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)

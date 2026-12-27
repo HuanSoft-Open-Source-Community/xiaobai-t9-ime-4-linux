@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 - 命令行选项解析实现
 #include "installer_options.h"
 

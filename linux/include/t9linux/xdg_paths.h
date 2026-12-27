@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // XDG / HOME 路径解析与 fcitx 用户目录抽象。
 #pragma once
 

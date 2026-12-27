@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// GUI 进程共用的窗口平台初始化与 DTK 标题栏配置（仅被链接 DTK Widget 的可执行文件包含）。
+//
+// 使用顺序：
+//   1. 构造 Dtk::Widget::DApplication 之前调用 loadDxcbIfEligible()，使 DTK5（UOS 20）
+//      有 DXCB 时由 DTK 标题栏替换系统标题栏；显式离屏/最小/wayland 平台不启用 DXCB。
+//   2. 构造主窗口后调用 configureTitlebar()：设置标题、图标与菜单键，并仅在 DXCB
+//      或离屏/最小平台调用 setEmbedMode(false)，其余平台保持 DTK 默认嵌入模式，
+//      避免在普通 xcb/wayland 的系统标题栏之外重复绘制 DTK 标题栏。
+#pragma once
+
+#include <QGuiApplication>
+#include <QIcon>
+#include <QProcessEnvironment>
+#include <QString>
+
+#include <DApplication>
+#include <DMainWindow>
+#include <DTitlebar>
+#include <dtkcore_global.h>
+
+#include "t9linux/window_platform.h"
+
+namespace t9 {
+namespace window_chrome {
+
+/// DTK5：若当前平台允许且 DXCB 插件可用，则在 DApplication 构造前启用 DXCB。
+/// DTK6（Deepin 25）：DXCB 由平台插件默认提供，无需也不调用 loadDXcbPlugin()。
+/// 返回是否调用了 DTK5 的 loadDXcbPlugin() 且结果成功；其它情况 false。
+inline bool loadDxcbIfEligible(const QProcessEnvironment &environment = QProcessEnvironment::systemEnvironment())
+{
+#if defined(DTK_VERSION) && DTK_VERSION < DTK_VERSION_CHECK(6, 0, 0, 0)
+    if (!window_platform::dxcbPluginAllowed(environment)) {
+        return false;
+    }
+    return Dtk::Widget::DApplication::loadDXcbPlugin();
+#else
+    Q_UNUSED(environment);
+    return false;
+#endif
+}
+
+/// 当前窗口是否应由 DTK 绘制标题栏（仅 DXCB 或离屏/最小平台）。
+inline bool platformUsesNativeTitlebar()
+{
+    return window_platform::platformUsesNativeTitlebar(
+        Dtk::Widget::DApplication::isDXcbPlatform(), QGuiApplication::platformName());
+}
+
+/// 统一配置 DTK 标准标题栏：居中标题、左侧应用图标、可见窗体菜单键（实现显式调用
+/// setSwitchThemeMenuVisible(false) 隐藏主题切换子菜单，默认仅保留关于/退出等条目），
+/// 最小化/最大化/关闭由 DTitlebar 默认布局提供。embed 模式只在 DXCB 或
+/// 无系统标题栏的离屏/最小平台关闭；其它平台保留默认，绝不产生双标题栏。
+inline void configureTitlebar(Dtk::Widget::DMainWindow *window, const QString &title, const QIcon &icon)
+{
+    if (!window) {
+        return;
+    }
+    Dtk::Widget::DTitlebar *bar = window->titlebar();
+    if (!bar) {
+        return;
+    }
+    bar->setTitle(title);
+    if (!icon.isNull()) {
+        bar->setIcon(icon);
+    }
+    bar->setMenuVisible(true);
+    bar->setSwitchThemeMenuVisible(false);
+    if (platformUsesNativeTitlebar()) {
+        bar->setEmbedMode(false);
+    }
+}
+
+} // namespace window_chrome
+} // namespace t9

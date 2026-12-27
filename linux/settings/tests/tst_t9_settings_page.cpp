@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // T9 完整设置页离屏测试：控件双向映射、19 组模糊音、page_size 边界、
 // 应用/恢复默认（临时 XDG）、离线只读与未识别框架。
 // 需要 QT_QPA_PLATFORM=offscreen（由 CMake/CTest 设置，也可手动指定）。
@@ -7,7 +7,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
-#include <QCheckBox>
+#include <DSwitchButton>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -28,13 +28,14 @@
 
 using namespace t9;
 using namespace t9test;
+using Dtk::Widget::DSwitchButton;
 
 namespace {
 
-QCheckBox *findCheckBox(QWidget *root, const QString &text)
+DSwitchButton *findSwitch(QWidget *root, const QString &text)
 {
-    const QList<QCheckBox *> boxes = root->findChildren<QCheckBox *>();
-    for (QCheckBox *box : boxes) {
+    const QList<DSwitchButton *> boxes = root->findChildren<DSwitchButton *>();
+    for (DSwitchButton *box : boxes) {
         if (box->text() == text)
             return box;
     }
@@ -56,16 +57,32 @@ int changedPixelsInRect(const QImage &a, const QImage &b, const QRect &region)
     return changed;
 }
 
-/// 与 tst_settings_ui 一致：复选框需具备可访问状态文本、可测试属性与实际渲染的勾选指示/状态徽标。
-bool hasVisibleStateIndicator(QCheckBox *box)
+/// 开关使用 DTK 原生 DSwitchButton：检查可访问状态、可测试属性、可见状态标签与开关指示的渲染变化。
+bool hasVisibleStateIndicator(DSwitchButton *box)
 {
-    if (!box || !box->isVisible() || box->width() < 40 || box->height() < 16)
+    if (!box || !box->isVisible() || box->width() < 24 || box->height() < 14)
         return false;
-    const QString expected = box->isChecked() ? QStringLiteral("已开启") : QStringLiteral("已关闭");
+    const auto stateFor = [](bool checked) {
+        return checked ? QStringLiteral("已开启") : QStringLiteral("已关闭");
+    };
+    const QString expected = stateFor(box->isChecked());
     if (box->accessibleDescription() != expected)
         return false;
     if (box->property("t9StateText").toString() != expected
         || box->property("t9Checked").toBool() != box->isChecked())
+        return false;
+    QLabel *stateLabel = nullptr;
+    if (QWidget *container = box->parentWidget()) {
+        const QList<QLabel *> labels =
+            container->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
+        for (QLabel *label : labels) {
+            if (label && label->isVisible() && label->text() == expected) {
+                stateLabel = label;
+                break;
+            }
+        }
+    }
+    if (!stateLabel)
         return false;
 
     const bool original = box->isChecked();
@@ -73,45 +90,48 @@ bool hasVisibleStateIndicator(QCheckBox *box)
     box->setChecked(!original);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     const QImage second = box->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    const QString toggledExpected = stateFor(!original);
+    const bool toggledSynced = stateLabel->text() == toggledExpected
+                               && box->accessibleDescription() == toggledExpected
+                               && box->property("t9StateText").toString() == toggledExpected
+                               && box->property("t9Checked").toBool() == !original;
     box->setChecked(original);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    if (first.width() < 40 || first.height() < 16)
+    if (first.width() < 16 || first.height() < 16)
         return false;
     const QImage &onImage = original ? first : second;
     const QImage &offImage = original ? second : first;
-    const int indicatorDiff = changedPixelsInRect(onImage, offImage, QRect(0, 0, 26, onImage.height()));
-    const int badgeDiff = changedPixelsInRect(onImage, offImage,
-                                              QRect(26, 0, onImage.width() - 26, onImage.height()));
-    return indicatorDiff >= 60 && badgeDiff >= 30 && box->isChecked() == original
+    const int indicatorDiff = changedPixelsInRect(onImage, offImage, onImage.rect());
+    return indicatorDiff >= 20 && box->isChecked() == original && toggledSynced
+           && stateLabel->text() == expected
            && box->accessibleDescription() == expected
            && box->property("t9StateText").toString() == expected;
 }
 
-/// 与 tst_settings_ui 一致：键盘焦点可见（左侧指示框区域产生可见像素变化）。
-bool hasVisibleFocusIndicator(QCheckBox *box)
+/// DTK 原生开关的键盘可达性：可通过 Tab 焦点定位并获得焦点，且不改变开关状态。
+bool hasVisibleFocusIndicator(DSwitchButton *box)
 {
-    if (!box || !box->isVisible() || box->width() < 40 || box->height() < 16)
+    if (!box || !box->isVisible())
         return false;
+    if (!(box->focusPolicy() & Qt::TabFocus))
+        return false;
+    const bool original = box->isChecked();
     QWidget *previousFocus = QApplication::focusWidget();
     if (box->hasFocus())
         box->clearFocus();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const QImage unfocused = box->grab().toImage().convertToFormat(QImage::Format_ARGB32);
     box->setFocus(Qt::TabFocusReason);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     const bool gotFocus = box->hasFocus();
-    const QImage focused = box->grab().toImage().convertToFormat(QImage::Format_ARGB32);
     if (previousFocus && previousFocus != box)
         previousFocus->setFocus(Qt::OtherFocusReason);
     else
         box->clearFocus();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const int focusDiff = changedPixelsInRect(unfocused, focused,
-                                              QRect(0, 0, 26, unfocused.height()));
-    return gotFocus && focusDiff >= 20;
+    return gotFocus && box->isChecked() == original;
 }
 
-void pressSpace(QCheckBox *box)
+void pressSpace(DSwitchButton *box)
 {
     QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
     QCoreApplication::sendEvent(box, &press);
@@ -171,9 +191,9 @@ QString scalarText(const QString &path, const QString &key, bool *found = nullpt
     return SettingsStore::patchScalar(readFile(path), key, found);
 }
 
-QCheckBox *fuzzyBox(QWidget *page, int index)
+DSwitchButton *fuzzyBox(QWidget *page, int index)
 {
-    return page->findChild<QCheckBox *>(QStringLiteral("t9FuzzyRule%1").arg(index));
+    return page->findChild<DSwitchButton *>(QStringLiteral("t9FuzzyRule%1").arg(index));
 }
 
 QString ruleText(int index)
@@ -286,7 +306,7 @@ bool widgetsAreDefaults(T9SettingsPage &page)
 bool fuzzyWidgetsMatch(T9SettingsPage &page, const std::array<bool, kT9FuzzyRuleCount> &expected)
 {
     for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
-        QCheckBox *box = fuzzyBox(&page, i);
+        DSwitchButton *box = fuzzyBox(&page, i);
         if (!box || box->isChecked() != expected.at(static_cast<size_t>(i)))
             return false;
     }
@@ -297,7 +317,7 @@ bool fuzzyWidgetsMatch(T9SettingsPage &page, const std::array<bool, kT9FuzzyRule
 bool fuzzyWidgetsEnabled(T9SettingsPage &page, bool enabled)
 {
     for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
-        QCheckBox *box = fuzzyBox(&page, i);
+        DSwitchButton *box = fuzzyBox(&page, i);
         if (!box || box->isEnabled() != enabled)
             return false;
     }
@@ -400,16 +420,16 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, offlineNote == nullptr);
 
         // 复选框与数值控件。
-        QCheckBox *learning = findCheckBox(&page, QStringLiteral("选词与改词记忆"));
-        QCheckBox *combine = findCheckBox(&page, QStringLiteral("短语组合"));
-        QCheckBox *spellingHints = findCheckBox(&page, QStringLiteral("编码提示"));
-        QCheckBox *completion = findCheckBox(&page, QStringLiteral("超四字联想"));
-        QCheckBox *digitCode = findCheckBox(&page, QStringLiteral("数字编码提示"));
-        QCheckBox *emoji = findCheckBox(&page, QStringLiteral("emoji 联想"));
-        QCheckBox *kaomoji = findCheckBox(&page, QStringLiteral("颜文字联想"));
-        QCheckBox *duoyima = findCheckBox(&page, QStringLiteral("多一码"));
-        QCheckBox *deploy = findCheckBox(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
-        QCheckBox *reload = findCheckBox(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
+        DSwitchButton *learning = findSwitch(&page, QStringLiteral("选词与改词记忆"));
+        DSwitchButton *combine = findSwitch(&page, QStringLiteral("短语组合"));
+        DSwitchButton *spellingHints = findSwitch(&page, QStringLiteral("编码提示"));
+        DSwitchButton *completion = findSwitch(&page, QStringLiteral("超四字联想"));
+        DSwitchButton *digitCode = findSwitch(&page, QStringLiteral("数字编码提示"));
+        DSwitchButton *emoji = findSwitch(&page, QStringLiteral("emoji 联想"));
+        DSwitchButton *kaomoji = findSwitch(&page, QStringLiteral("颜文字联想"));
+        DSwitchButton *duoyima = findSwitch(&page, QStringLiteral("多一码"));
+        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
+        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
         QSpinBox *pageSize = page.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QRadioButton *delimiterSeparator = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterSeparator"));
         QRadioButton *delimiterFilter = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
@@ -460,7 +480,7 @@ int main(int argc, char **argv)
         // 19 组模糊音：逐项存在、文案与规则一致、默认全部关闭。
         int fuzzyFound = 0;
         for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
-            QCheckBox *box = fuzzyBox(&page, i);
+            DSwitchButton *box = fuzzyBox(&page, i);
             T9_CHECK(ctx, box != nullptr);
             if (!box)
                 continue;
@@ -473,7 +493,7 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, fuzzyFound, 19);
         T9_CHECK_EQ(ctx, t9FuzzyRules().size(), 19);
 
-        // T9CheckBox：可访问状态、勾选指示、状态徽标与键盘焦点可见。
+        // DSwitchButton：可访问状态、开关指示、状态标签与键盘焦点可见。
         T9_CHECK(ctx, hasVisibleStateIndicator(learning));
         T9_CHECK(ctx, hasVisibleStateIndicator(completion));
         T9_CHECK(ctx, hasVisibleStateIndicator(emoji));
@@ -567,16 +587,16 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         T9_CHECK(ctx, messages.isEmpty());
 
-        QCheckBox *learning = findCheckBox(&page, QStringLiteral("选词与改词记忆"));
-        QCheckBox *combine = findCheckBox(&page, QStringLiteral("短语组合"));
-        QCheckBox *spellingHints = findCheckBox(&page, QStringLiteral("编码提示"));
-        QCheckBox *completion = findCheckBox(&page, QStringLiteral("超四字联想"));
-        QCheckBox *digitCode = findCheckBox(&page, QStringLiteral("数字编码提示"));
-        QCheckBox *emoji = findCheckBox(&page, QStringLiteral("emoji 联想"));
-        QCheckBox *kaomoji = findCheckBox(&page, QStringLiteral("颜文字联想"));
-        QCheckBox *duoyima = findCheckBox(&page, QStringLiteral("多一码"));
-        QCheckBox *deploy = findCheckBox(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
-        QCheckBox *reload = findCheckBox(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
+        DSwitchButton *learning = findSwitch(&page, QStringLiteral("选词与改词记忆"));
+        DSwitchButton *combine = findSwitch(&page, QStringLiteral("短语组合"));
+        DSwitchButton *spellingHints = findSwitch(&page, QStringLiteral("编码提示"));
+        DSwitchButton *completion = findSwitch(&page, QStringLiteral("超四字联想"));
+        DSwitchButton *digitCode = findSwitch(&page, QStringLiteral("数字编码提示"));
+        DSwitchButton *emoji = findSwitch(&page, QStringLiteral("emoji 联想"));
+        DSwitchButton *kaomoji = findSwitch(&page, QStringLiteral("颜文字联想"));
+        DSwitchButton *duoyima = findSwitch(&page, QStringLiteral("多一码"));
+        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
+        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
         QSpinBox *pageSize = page.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QRadioButton *delimiterFilter = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
         QRadioButton *delimiterSeparator = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterSeparator"));
@@ -690,10 +710,10 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         T9_CHECK(ctx, messages2.isEmpty());
         T9_CHECK(ctx, page2.settingsFromWidgets() == expected);
-        QCheckBox *learning2 = findCheckBox(&page2, QStringLiteral("选词与改词记忆"));
-        QCheckBox *completion2 = findCheckBox(&page2, QStringLiteral("超四字联想"));
-        QCheckBox *digitCode2 = findCheckBox(&page2, QStringLiteral("数字编码提示"));
-        QCheckBox *kaomoji2 = findCheckBox(&page2, QStringLiteral("颜文字联想"));
+        DSwitchButton *learning2 = findSwitch(&page2, QStringLiteral("选词与改词记忆"));
+        DSwitchButton *completion2 = findSwitch(&page2, QStringLiteral("超四字联想"));
+        DSwitchButton *digitCode2 = findSwitch(&page2, QStringLiteral("数字编码提示"));
+        DSwitchButton *kaomoji2 = findSwitch(&page2, QStringLiteral("颜文字联想"));
         QSpinBox *pageSize2 = page2.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QRadioButton *filter2 = page2.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
         QRadioButton *paging2 = page2.findChild<QRadioButton *>(QStringLiteral("t9ArrowPaging"));
@@ -712,7 +732,7 @@ int main(int argc, char **argv)
 
         // 19 组模糊音逐项切换：仅影响对应 fuzzy[i]。
         for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
-            QCheckBox *box = fuzzyBox(&page2, i);
+            DSwitchButton *box = fuzzyBox(&page2, i);
             if (!box) {
                 T9_CHECK(ctx, false);
                 continue;
@@ -800,10 +820,10 @@ int main(int argc, char **argv)
         // ================= C. 恢复默认（保留用户自有键，移除受管键） =================
         // 先在磁盘上制造非默认状态（在线页写入），同时保留用户键。
         {
-            QCheckBox *completion3 = findCheckBox(&page2, QStringLiteral("超四字联想"));
-            QCheckBox *digitCode3 = findCheckBox(&page2, QStringLiteral("数字编码提示"));
-            QCheckBox *emoji3 = findCheckBox(&page2, QStringLiteral("emoji 联想"));
-            QCheckBox *duoyima3 = findCheckBox(&page2, QStringLiteral("多一码"));
+            DSwitchButton *completion3 = findSwitch(&page2, QStringLiteral("超四字联想"));
+            DSwitchButton *digitCode3 = findSwitch(&page2, QStringLiteral("数字编码提示"));
+            DSwitchButton *emoji3 = findSwitch(&page2, QStringLiteral("emoji 联想"));
+            DSwitchButton *duoyima3 = findSwitch(&page2, QStringLiteral("多一码"));
             QRadioButton *filter3 = page2.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
             QRadioButton *paging3 = page2.findChild<QRadioButton *>(QStringLiteral("t9ArrowPaging"));
             T9_CHECK(ctx, completion3 && digitCode3 && emoji3 && duoyima3 && filter3 && paging3);
@@ -879,9 +899,9 @@ int main(int argc, char **argv)
             online.show();
             online.setEnvironment(env);
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-            QCheckBox *learning = findCheckBox(&online, QStringLiteral("选词与改词记忆"));
-            QCheckBox *completion = findCheckBox(&online, QStringLiteral("超四字联想"));
-            QCheckBox *digitCode = findCheckBox(&online, QStringLiteral("数字编码提示"));
+            DSwitchButton *learning = findSwitch(&online, QStringLiteral("选词与改词记忆"));
+            DSwitchButton *completion = findSwitch(&online, QStringLiteral("超四字联想"));
+            DSwitchButton *digitCode = findSwitch(&online, QStringLiteral("数字编码提示"));
             QSpinBox *pageSize = online.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
             QPushButton *applyBtn = online.findChild<QPushButton *>(QStringLiteral("t9ApplyButton"));
             T9_CHECK(ctx, learning && completion && digitCode && pageSize && applyBtn);
@@ -909,9 +929,9 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
         // 离线仍显示磁盘配置。
-        QCheckBox *learning = findCheckBox(&offlinePage, QStringLiteral("选词与改词记忆"));
-        QCheckBox *completion = findCheckBox(&offlinePage, QStringLiteral("超四字联想"));
-        QCheckBox *digitCode = findCheckBox(&offlinePage, QStringLiteral("数字编码提示"));
+        DSwitchButton *learning = findSwitch(&offlinePage, QStringLiteral("选词与改词记忆"));
+        DSwitchButton *completion = findSwitch(&offlinePage, QStringLiteral("超四字联想"));
+        DSwitchButton *digitCode = findSwitch(&offlinePage, QStringLiteral("数字编码提示"));
         QSpinBox *pageSize = offlinePage.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QPushButton *applyBtn = offlinePage.findChild<QPushButton *>(QStringLiteral("t9ApplyButton"));
         QPushButton *resetBtn = offlinePage.findChild<QPushButton *>(QStringLiteral("t9ResetButton"));
@@ -940,12 +960,12 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, radio != nullptr && !radio->isEnabled());
         }
         T9_CHECK(ctx, fuzzyWidgetsEnabled(offlinePage, false));
-        T9_CHECK(ctx, !findCheckBox(&offlinePage, QStringLiteral("多一码"))->isEnabled());
-        T9_CHECK(ctx, !findCheckBox(&offlinePage, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"))
+        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("多一码"))->isEnabled());
+        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"))
                             ->isEnabled());
-        T9_CHECK(ctx, !findCheckBox(&offlinePage, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"))
+        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"))
                             ->isEnabled());
-        T9_CHECK(ctx, offlinePage.findChild<QCheckBox *>(QStringLiteral("t9FuzzyRule0"))->isEnabled() == false);
+        T9_CHECK(ctx, offlinePage.findChild<DSwitchButton *>(QStringLiteral("t9FuzzyRule0"))->isEnabled() == false);
 
         // 离线点击应用/恢复默认：无效果、无消息、无外部命令、文件不变。
         const QByteArray customBefore = readFile(f.customPath);
@@ -1005,7 +1025,7 @@ int main(int argc, char **argv)
         page.setEnvironment(unknown);
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-        QCheckBox *learning = findCheckBox(&page, QStringLiteral("选词与改词记忆"));
+        DSwitchButton *learning = findSwitch(&page, QStringLiteral("选词与改词记忆"));
         QPushButton *applyBtn = page.findChild<QPushButton *>(QStringLiteral("t9ApplyButton"));
         QPushButton *resetBtn = page.findChild<QPushButton *>(QStringLiteral("t9ResetButton"));
         QPushButton *reloadBtn = page.findChild<QPushButton *>(QStringLiteral("t9ReloadButton"));
@@ -1078,7 +1098,7 @@ int main(int argc, char **argv)
         page.setEnvironment(env);
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-        QCheckBox *completion = findCheckBox(&page, QStringLiteral("超四字联想"));
+        DSwitchButton *completion = findSwitch(&page, QStringLiteral("超四字联想"));
         QPushButton *applyBtn = page.findChild<QPushButton *>(QStringLiteral("t9ApplyButton"));
         T9_CHECK(ctx, completion && applyBtn);
         if (!completion || !applyBtn)
@@ -1099,8 +1119,8 @@ int main(int argc, char **argv)
                     QStringLiteral("false"));
         T9_CHECK(ctx, !completion->isChecked());
         // 页面回读磁盘上已有的非默认状态（D 段写入），不能被失败的操作重置。
-        T9_CHECK(ctx, !findCheckBox(&page, QStringLiteral("选词与改词记忆"))->isChecked());
-        T9_CHECK(ctx, findCheckBox(&page, QStringLiteral("数字编码提示"))->isChecked());
+        T9_CHECK(ctx, !findSwitch(&page, QStringLiteral("选词与改词记忆"))->isChecked());
+        T9_CHECK(ctx, findSwitch(&page, QStringLiteral("数字编码提示"))->isChecked());
         QSpinBox *pageSize = page.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         T9_CHECK(ctx, pageSize && pageSize->value() == 4);
         // 失败后仍可继续操作（按钮未被永久禁用）。

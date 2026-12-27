@@ -501,10 +501,6 @@ Notes:
         <translation>librime Lua addon not found (emoji, learning records and code hints depend on Lua)</translation>
     </message>
     <message>
-        <source>安装 librime-plugin-lua</source>
-        <translation>Install librime-plugin-lua</translation>
-    </message>
-    <message>
         <source>OpenCC 简繁转换</source>
         <translation>OpenCC simplified/traditional conversion</translation>
     </message>
@@ -567,14 +563,6 @@ Notes:
     <message>
         <source>手动修复该文件（需为 flow mapping 的 patch 块）后重试</source>
         <translation>Fix the file manually (it must be a flow mapping patch block) and retry</translation>
-    </message>
-    <message>
-        <source>方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）</source>
-        <translation>Schema %1 is not enabled yet; installation will enable it via patch/schema_list/+ in %2 (without modifying /usr/share/rime-data)</translation>
-    </message>
-    <message>
-        <source>安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+</source>
-        <translation>Handled automatically during installation, or manually append schema_list/+ in default.custom.yaml</translation>
     </message>
     <message>
         <source>Onboard 键盘</source>
@@ -1086,6 +1074,34 @@ Notes:
 %1
 </translation>
     </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</source>
+        <translation>The system librime lacks the Lua addon; the bundled Rime Lua runtime was deployed (%1, user directory %2)</translation>
+    </message>
+    <message>
+        <source>随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2</source>
+        <translation>Bundled Rime Lua runtime available (%1); it will be deployed to the user directory %2 on installation</translation>
+    </message>
+    <message>
+        <source>安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包</source>
+        <translation>Install librime-plugin-lua, or use an installation package that includes the bundled Rime Lua runtime</translation>
+    </message>
+    <message>
+        <source>有效方案清单：%1</source>
+        <translation>Effective scheme list: %1</translation>
+    </message>
+    <message>
+        <source>安装时将追加 schema_list/+ 以启用方案</source>
+        <translation>schema_list/+ will be appended during installation to enable the scheme</translation>
+    </message>
+    <message>
+        <source>方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3</source>
+        <translation>Scheme %1 is not enabled yet; during installation the effective schema_list will be merged into %2 based on the schemes actually available in the shared directory (without modifying /usr/share/rime-data); %3</translation>
+    </message>
+    <message>
+        <source>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</source>
+        <translation>Handled automatically during installation; you can also edit schema_list manually in default.custom.yaml</translation>
+    </message>
 </context>
 <context>
     <name>InstallerMain</name>
@@ -1221,6 +1237,14 @@ Notes:
         <translation>Screenshot saved: %1 (%2×%3)
 </translation>
     </message>
+    <message>
+        <source>标题栏显示标题内容</source>
+        <translation>Title bar shows title content</translation>
+    </message>
+    <message>
+        <source>高级选项开关渲染正常（6 项）</source>
+        <translation>Advanced option switches render correctly (6 items)</translation>
+    </message>
 </context>
 <context>
     <name>InstallerWindow</name>
@@ -1251,18 +1275,6 @@ Notes:
     <message>
         <source>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</source>
         <translation>Check the input method framework, system dependencies and installation resources; installation is available when nothing is blocking.</translation>
-    </message>
-    <message>
-        <source>检查项</source>
-        <translation>Item</translation>
-    </message>
-    <message>
-        <source>结果</source>
-        <translation>Result</translation>
-    </message>
-    <message>
-        <source>说明</source>
-        <translation>Details</translation>
     </message>
     <message>
         <source>安装缺失依赖…</source>
@@ -1347,18 +1359,6 @@ Notes:
     <message>
         <source>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</source>
         <translation>Select an installation transaction to remove its added files and restore overwritten files.</translation>
-    </message>
-    <message>
-        <source>事务</source>
-        <translation>Transaction</translation>
-    </message>
-    <message>
-        <source>时间</source>
-        <translation>Time</translation>
-    </message>
-    <message>
-        <source>文件数</source>
-        <translation>Files</translation>
     </message>
     <message>
         <source>卸载并回滚</source>
@@ -1787,6 +1787,54 @@ Error: %1</translation>
     <message>
         <source>卸载/回滚失败</source>
         <translation>Uninstall/Rollback Failed</translation>
+    </message>
+    <message>
+        <source>安装器页面</source>
+        <translation>Installer pages</translation>
+    </message>
+    <message>
+        <source>状态栏</source>
+        <translation>Status bar</translation>
+    </message>
+    <message>
+        <source>环境检查结果</source>
+        <translation>Environment check results</translation>
+    </message>
+    <message>
+        <source>选择安装时使用的 fcitx 输入法框架</source>
+        <translation>Select the fcitx input method framework to use during installation</translation>
+    </message>
+    <message>
+        <source>展开或收起高级安装选项</source>
+        <translation>Expand or collapse advanced installation options</translation>
+    </message>
+    <message>
+        <source>安装事务列表</source>
+        <translation>Installation transaction list</translation>
+    </message>
+    <message>
+        <source>安装事务列表为空</source>
+        <translation>Installation transaction list is empty</translation>
+    </message>
+    <message>
+        <source>诊断日志内容</source>
+        <translation>Diagnostic log contents</translation>
+    </message>
+    <message>
+        <source>%1，%2：%3</source>
+        <translation>%1, %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 个文件</source>
+        <translation>%1 file(s)</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <source>成功或提示</source>
+        <translation>Success or hint</translation>
     </message>
 </context>
 </TS>

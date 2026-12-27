@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Debian 打包与 /opt/apps 标准布局测试：
 //   - 核对 debian/ 元数据（包名/appid、构建依赖、安装清单、系统桌面入口/图标链接、版本、许可证与格式）；
 //   - 在 T9_TEST_TMP 内模拟 /opt/apps/<appid>/files 安装前缀并运行
@@ -353,9 +353,9 @@ int main(int argc, char **argv)
         }
 
         T9_CHECK_CONTAINS(ctx, versionHeader,
-                          QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha2\""));
+                          QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha1\""));
         T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("project(t9linux VERSION 0.1.0.0"));
-        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha2-1) ")));
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-3) ")));
         T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
 
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -364,9 +364,15 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: scheme/*"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-3+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: debian/*"));
-        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: MIT"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/rime-lua/librime-lua-1.4.0.patch"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-2+"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("GPL-3.0-or-later"));
         T9_CHECK_CONTAINS(ctx, copyright,
                           QStringLiteral("/usr/share/common-licenses/GPL-3"));
+        const QString rootLicense =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/LICENSE")));
+        T9_CHECK_CONTAINS(ctx, rootLicense, QStringLiteral("GNU GENERAL PUBLIC LICENSE"));
+        T9_CHECK_CONTAINS(ctx, rootLicense, QStringLiteral("Version 3, 29 June 2007"));
         T9_CHECK_EQ(ctx, format, QStringLiteral("3.0 (quilt)"));
     }
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心内置托盘：通过 StatusNotifierItem（SNI）在桌面托盘区注册图标，菜单通过
 // DBusMenu 导出。托盘并入控制中心进程，不新增第三个程序；无会话 D-Bus、无
 // StatusNotifierWatcher 或无 StatusNotifierHost 时静默降级，状态仍可通过 status() 读取。

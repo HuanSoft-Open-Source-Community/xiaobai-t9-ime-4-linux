@@ -1,18 +1,44 @@
-cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha2-1) unstable; urgency=medium
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-3) unstable; urgency=medium
 
-  * Expose the three desktop entries and icons through symlinks in
-    /usr/share/applications and /usr/share/icons/hicolor/scalable/apps so
-    Deepin 25 and UOS 20 launchers discover them.
-  * Rebuild acceptance alpha package as 0.1.0.0~alpha2-1.
+  * Fix UOS 20 control center falsely reporting an already running fcitx4 daemon
+    as not running: `fcitx-remote` with no arguments exits 0 with status 0/1/2
+    (0 = deactivated/closed, not stopped), so all three statuses now mean the
+    daemon is running; only a non-zero exit code means not running, and empty or
+    unrecognized output with exit code 0 still reports an unconfirmed / unknown
+    status error.
 
- -- 燕戏竹林 <cym666xx@163.com>  Wed, 23 Dec 2026 01:00:00 +0800
+ -- 燕戏竹林 <cym666xx@163.com>  Fri, 25 Dec 2026 00:00:00 +0800
+
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-2) unstable; urgency=medium
+
+  * T0 fix for UOS 20 Rime deployment: only schemas that actually exist on
+    disk are written into the effective schema_list, user configuration is
+    preserved, and xiaobai_simp is always included, so
+    rime_deployer --build no longer aborts when shared default.yaml lists
+    schemas whose files are absent.
+  * Map missing Rime schema packages per distribution: UOS
+    librime-data-bopomofo / librime-data-cangjie5 / librime-data-terra-pinyin
+    and the Deepin rime-data-* equivalents are detected and installed from
+    the official repositories instead of leaving schemas broken.
+  * The t17 single DTK title bar fix is already included in 0.1.0.0~alpha1-1
+    and remains unchanged in this build.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Thu, 24 Dec 2026 00:00:00 +0800
 
 cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-1) unstable; urgency=medium
 
-  * Alpha acceptance build: bump version to 0.1.0.0~alpha1 for Deepin 25 and
-    UOS 20 validation packages.
+  * Final alpha1 acceptance build for Deepin 25 (Qt 6 / DTK 6) and UOS 20
+    (Qt 5 / DTK 5): deliver the 0.1.0.0~alpha1 acceptance packages.
+  * Expose the three desktop entries and three icons through the six symlinks
+    in debian/links (entries/applications/*.desktop ->
+    /usr/share/applications/, entries/icons/hicolor/scalable/apps/*.svg ->
+    /usr/share/icons/hicolor/scalable/apps/) so Deepin 25 and UOS 20
+    launchers discover them.
+  * Include the single DTK title bar fix (t17): the settings and installer
+    windows show one native DTK title bar with icon, centered title,
+    About/Exit menu and window buttons.
 
- -- 燕戏竹林 <cym666xx@163.com>  Wed, 23 Dec 2026 00:40:00 +0800
+ -- 燕戏竹林 <cym666xx@163.com>  Thu, 24 Dec 2026 00:00:00 +0800
 
 cn.org.huansoft.xiaobai-t9-ime (0.1.0-1) unstable; urgency=medium
 

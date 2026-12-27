@@ -12,17 +12,21 @@
     - 左列为中文标点 ， 。 ？ ！；右列依次为退格、方向键十字区（← ↑ → / ↓）、确认；
     - 方向键按上游与 Rime 语义排列：←=上页（KP_Divide）、→=下页（KP_Multiply）、
       ↑=上选（KP_Subtract）、↓=下选（KP_Add）；
-    - 顶部“设置/隐藏”按钮复用 Onboard 自带 key_defs.xml 模板（id=settings / id=hide，
-      由 Keyboard.py 的 BCPreferences / BCHide 控制器绑定），不新造 action/command 语义。
+    - 顶部“设置/移动/隐藏”按钮复用 Onboard 自带 key_defs.xml 模板（id=settings / id=move /
+      id=hide，由 Keyboard.py 的 BCPreferences / BCMove / BCHide 控制器绑定），
+      不新造 action/command 语义；移动按钮仅在无窗口装饰的 X11 等场景由 Onboard 显示，
+      按住拖动可移动键盘窗口（与 Onboard 内置布局一致）。
   安装位置：$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard 与同目录 xiaobai-t9.svg。
   启动方式：onboard -l xiaobai-t9 -s 380x413
+  （t9-onboard 包装器启动前会从已安装的应用资源目录自动补齐上述用户布局文件。）
 -->
 <keyboard id="xiaobai-t9" format="3.2" section="user" summary="小白 T9 九宫格屏幕键盘（用户布局）">
   <include file="key_defs.xml"/>
   <box border="0" spacing="0" orientation="vertical">
     <panel filename="xiaobai-t9.svg">
-      <!-- 顶部工具栏：Onboard 内置按钮（settings=打开 Onboard 首选项，hide=隐藏屏幕键盘） -->
+      <!-- 顶部工具栏：Onboard 内置按钮（settings=打开 Onboard 首选项，move=移动键盘，hide=隐藏屏幕键盘） -->
       <key id="settings" group="t9-toolbar" svg_id="key-settings" tooltip="打开 Onboard 选项与设置"/>
+      <key id="move" group="t9-toolbar" svg_id="key-move" tooltip="移动屏幕键盘"/>
       <key id="hide" group="t9-toolbar" svg_id="key-hide" tooltip="隐藏屏幕键盘"/>
 
       <!-- 候选行：主键盘区数字 1–9，用于选择输入法候选（无候选时提交数字） -->

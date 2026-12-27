@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 Linux 公共核心库 - 版本与构建信息
 #pragma once
 
@@ -15,7 +15,7 @@
 #define T9_DTK_VERSION "unknown"
 #endif
 
-#define T9_LINUX_VERSION "0.1.0.0~alpha2"
+#define T9_LINUX_VERSION "0.1.0.0~alpha1"
 
 namespace t9 {
 

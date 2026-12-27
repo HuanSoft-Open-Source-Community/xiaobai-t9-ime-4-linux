@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/install_service.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -333,6 +334,9 @@ InstallRequest resolveFrameworkRequest(const InstallRequest &request,
     ProbeOptions options;
     options.environment = paths.environment();
     options.detectRunning = false;
+    if (QCoreApplication::instance()) {
+        options.appDir = QCoreApplication::applicationDirPath();
+    }
     const Environment environment = EnvironmentProbe::detect(options);
     if (environmentOut) {
         *environmentOut = environment;
@@ -344,6 +348,7 @@ bool applyCustomPatches(const QByteArray &existing,
                         const QList<RimePatchEntry> &extraPatches,
                         bool enableSchema,
                         const QString &schema,
+                        const QStringList &sharedDirs,
                         QByteArray *out,
                         bool *changed,
                         QString *error)
@@ -370,15 +375,36 @@ bool applyCustomPatches(const QByteArray &existing,
         working = merged;
     }
     if (enableSchema) {
+        // 基于共享 default.yaml 与实际存在的方案文件合并有效 schema_list：
+        // 保留共享可用项与用户 schema_list/schema_list/+ 中的可用项，确保启用方案，
+        // 移除 schema_list/+；共享 default.yaml 无法分析时回退旧追加行为。
+        // 共享数据目录全程只读，绝不修改。
+        const RimeSchemaListAnalysis analysis = RimeCustomPatch::analyzeSharedSchemaList(sharedDirs);
         QByteArray merged;
         bool schemaChanged = false;
-        if (!RimeCustomPatch::enableSchema(working, schema, &merged, &schemaChanged, error)) {
-            return false;
+        if (analysis.parsed) {
+            const QStringList userSchemas = RimeCustomPatch::listedSchemaIds(working);
+            const QStringList effective = RimeCustomPatch::effectiveSchemaList(
+                    analysis.availableSchemas, userSchemas, sharedDirs, schema);
+            QString listError;
+            if (!RimeCustomPatch::mergeEffectiveSchemaList(working, effective, &merged,
+                                                           &schemaChanged, &listError)) {
+                setError(error, listError);
+                return false;
+            }
+            if (schemaChanged) {
+                anyChanged = true;
+            }
+            working = merged;
+        } else {
+            if (!RimeCustomPatch::enableSchema(working, schema, &merged, &schemaChanged, error)) {
+                return false;
+            }
+            if (schemaChanged) {
+                anyChanged = true;
+            }
+            working = merged;
         }
-        if (schemaChanged) {
-            anyChanged = true;
-        }
-        working = merged;
     }
     *out = working;
     if (changed) {
@@ -408,6 +434,9 @@ InstallRequest InstallService::populateRequest(InstallRequest request, const Env
     }
     if (request.deployerPath.trimmed().isEmpty() && !environment.rime.rimeDeployerPath.isEmpty()) {
         request.deployerPath = environment.rime.rimeDeployerPath;
+    }
+    if (request.rimeRuntimeDir.trimmed().isEmpty() && environment.rime.runtimeBundled) {
+        request.rimeRuntimeDir = environment.rime.runtimeDirectory;
     }
     return request;
 }
@@ -447,6 +476,20 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
         }
     }
     steps.append(QStringLiteral("Rime 用户目录：%1").arg(rimeUserDir));
+
+    if (resolved.installRimeRuntime && RimeRuntime::supportsFramework(resolved.framework)) {
+        const RimeRuntimeBundle runtimeBundle =
+                RimeRuntime::resolveBundle(QString(), resolved.rimeRuntimeDir, paths_.systemRoot());
+        if (runtimeBundle.present && !runtimeBundle.valid) {
+            setError(error, QStringLiteral("随包 Rime Lua 运行库校验失败：%1").arg(runtimeBundle.detail));
+            return false;
+        }
+        if (runtimeBundle.valid) {
+            steps.append(QStringLiteral("部署 Rime Lua 运行库 %1：%2 → %3")
+                                 .arg(runtimeBundle.version, runtimeBundle.directory,
+                                      RimeRuntime::userLibDir(paths_)));
+        }
+    }
 
     RimePayload payload;
     QString payloadError;
@@ -522,13 +565,14 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
         bool changed = false;
         QString patchError;
         if (!applyCustomPatches(existing, resolved.extraPatches, resolved.enableSchema, payload.schema,
-                                &merged, &changed, &patchError)) {
+                                sharedDirs, &merged, &changed, &patchError)) {
             setError(error, QStringLiteral("合并 %1 失败：%2").arg(patchPath, patchError));
             return false;
         }
         if (changed || !exists) {
             if (resolved.enableSchema) {
-                steps.append(QStringLiteral("合并用户补丁：%1（启用方案 %2）").arg(patchPath, payload.schema));
+                steps.append(QStringLiteral("合并用户补丁：%1（启用方案 %2，仅保留实际可用的方案清单）")
+                                 .arg(patchPath, payload.schema));
             } else {
                 steps.append(QStringLiteral("合并用户补丁：%1（应用 %2 项配置补丁）")
                                  .arg(patchPath).arg(resolved.extraPatches.size()));
@@ -641,6 +685,28 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         result.warnings.append(QStringLiteral("%1（Rime 可能不会被 fcitx 加载）").arg(addonDetail));
     }
 
+    if (resolved.installRimeRuntime && RimeRuntime::supportsFramework(resolved.framework)) {
+        const RimeRuntimeBundle runtimeBundle =
+                RimeRuntime::resolveBundle(QString(), resolved.rimeRuntimeDir, paths_.systemRoot());
+        if (runtimeBundle.present && !runtimeBundle.valid) {
+            result.error = QStringLiteral("随包 Rime Lua 运行库校验失败：%1").arg(runtimeBundle.detail);
+            return result;
+        }
+        if (runtimeBundle.valid) {
+            RimeRuntimeResult runtimeResult = RimeRuntime::deployBundled(paths_, runtimeBundle, resolved.force);
+            result.warnings.append(runtimeResult.warnings);
+            if (!runtimeResult.ok) {
+                result.error = runtimeResult.error;
+                return result;
+            }
+            result.rimeRuntimeDeployed = true;
+            result.rimeRuntimeChanged = runtimeResult.changed;
+            result.rimeRuntimeTargets = RimeRuntime::targetPaths(paths_, runtimeBundle);
+        } else {
+            result.warnings.append(runtimeBundle.detail);
+        }
+    }
+
     FileTransaction tx(paths_, transactionLabel());
     QString txError;
     if (!tx.begin(&txError)) {
@@ -699,8 +765,9 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         QByteArray merged;
         bool changed = false;
         QString patchError;
+        const QStringList sharedDirs = RimeDeployer::sharedDataDirs(paths_);
         if (!applyCustomPatches(existing, resolved.extraPatches, resolved.enableSchema, payload.schema,
-                                &merged, &changed, &patchError)) {
+                                sharedDirs, &merged, &changed, &patchError)) {
             return abortWithRollback(QStringLiteral("合并 %1 失败：%2").arg(patchPath, patchError));
         }
         if (changed || !exists) {
@@ -763,11 +830,39 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         QString runningError;
         bool running = controller.isRunning(&runningError);
         if (running) {
-            // 重载前二次确认：首次探测与真正执行 fcitx5-remote -r 之间 fcitx 可能已退出。
+            // 重载前二次确认：首次探测与真正执行命令之间 fcitx 可能已退出。
             runningError.clear();
             running = controller.isRunning(&runningError);
         }
-        if (running) {
+        if (running && result.rimeRuntimeChanged && resolved.framework == FcitxFramework::Fcitx4) {
+            // fcitx4 只有重新加载进程才会使用新的用户库（librime.so.1 / fcitx-rime.so），
+            // 配置重载（-r）不会重新 dlopen，因此退出后重新启动。
+            const Command exitCommand = controller.exitCommand();
+            if (!exitCommand.isValid()) {
+                result.warnings.append(QStringLiteral("未找到 %1 的退出命令，无法重启以加载 Rime Lua 运行库")
+                                               .arg(result.frameworkId));
+            } else {
+                const ProcessResult exitResult = runner(exitCommand, resolved.reloadTimeoutMs);
+                if (!exitResult.success()) {
+                    result.warnings.append(QStringLiteral("停止 fcitx 以加载 Rime Lua 运行库失败：%1")
+                                                   .arg(exitResult.summary()));
+                } else {
+                    const Command startCommand = controller.startCommand();
+                    if (!startCommand.isValid()) {
+                        result.warnings.append(QStringLiteral("未找到 %1 的启动命令，Rime Lua 运行库将在下次启动时生效")
+                                                       .arg(result.frameworkId));
+                    } else {
+                        result.reloadProcess = runner(startCommand, resolved.reloadTimeoutMs);
+                        if (result.reloadProcess.success()) {
+                            result.reloaded = true;
+                        } else {
+                            result.warnings.append(QStringLiteral("重启 fcitx 以加载 Rime Lua 运行库失败：%1")
+                                                           .arg(result.reloadProcess.summary()));
+                        }
+                    }
+                }
+            }
+        } else if (running) {
             const Command reloadCommand = controller.reloadCommand();
             if (!reloadCommand.isValid()) {
                 result.warnings.append(QStringLiteral("未找到 %1 的重载命令，跳过重载").arg(result.frameworkId));

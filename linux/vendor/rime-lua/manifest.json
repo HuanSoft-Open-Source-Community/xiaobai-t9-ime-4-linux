@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "t9-rime-lua",
+  "framework": "fcitx4",
+  "version": "1.4.0+dfsg1-2+lua5.3.6",
+  "librime": "1.4.0",
+  "lua": "5.3.6",
+  "fcitx-rime": "0.3.2",
+  "files": [
+    {
+      "name": "fcitx-rime.so",
+      "size": 28080,
+      "sha256": "e65d7a085eea32991581e3e17ed903774a5879d66907acd3657959b9a71c278f"
+    },
+    {
+      "name": "librime.so.1",
+      "size": 3949816,
+      "sha256": "fb97d7df51a6b4bdb402b91a2f12de5936d5d74c096e772d4fa69340ae7c7f9c"
+    },
+    {
+      "name": "librime.so.1.4.0",
+      "size": 3949816,
+      "sha256": "fb97d7df51a6b4bdb402b91a2f12de5936d5d74c096e772d4fa69340ae7c7f9c"
+    }
+  ]
+}

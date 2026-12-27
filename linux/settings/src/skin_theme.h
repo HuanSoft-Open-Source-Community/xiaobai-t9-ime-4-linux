@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // classicui 主题模型：完整规范化 theme.conf 的全部已知键、图片组、生成配方与内置预设。
 //
 // 规范依据 docs/skin-audit.md §4（theme.conf 可配置能力）与 §7（目标皮肤设置模型）。
