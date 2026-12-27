@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 安装器核心单元测试：参数解析、资源校验、环境诊断、安装请求、非交互入口。
 // 全部在 T9_TEST_TMP 隔离夹具中运行，不访问宿主 fcitx/rime/onboard 配置。
 #include "installer_core.h"
@@ -333,6 +333,19 @@ void testDiagnosticsReady(Context &ctx)
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("opencc"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-source"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("scheme-enabled"), DiagStatus::Warning));
+    // 新语义诊断文案：按共享目录实际可用方案合并写入有效 schema_list，不修改共享目录。
+    {
+        const DiagItem *item = findDiag(report, QStringLiteral("scheme-enabled"));
+        T9_CHECK(ctx, item != nullptr);
+        if (item) {
+            T9_CHECK_CONTAINS(ctx, item->detail,
+                              QStringLiteral("安装时将按共享目录实际可用方案合并写入"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("的有效 schema_list"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("不修改 /usr/share/rime-data"));
+            T9_CHECK_CONTAINS(ctx, item->detail, QStringLiteral("有效方案清单：xiaobai_simp"));
+            T9_CHECK_NOT_CONTAINS(ctx, item->detail, QStringLiteral("schema_list/+"));
+        }
+    }
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-installed"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-resources"), DiagStatus::Pass));
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("onboard-user-dir"), DiagStatus::Pass));
@@ -340,6 +353,12 @@ void testDiagnosticsReady(Context &ctx)
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("dependencies"), DiagStatus::Pass));
 
     // 用户 Rime 目录中的 custom patch 已有本方案时，scheme-enabled 为通过。
+    // 夹具共享 default.yaml 为 "schema_list: []\n"（可解析），此时有效清单即
+    // 安装时要启用的方案 xiaobai_simp；诊断按真实行为描述。
+    {
+        const DiagItem *item = findDiag(report, QStringLiteral("scheme-enabled"));
+        T9_CHECK(ctx, item != nullptr);
+    }
     writeFile(f.dataHome + "/fcitx5/rime/default.custom.yaml",
               "patch:\n  schema_list/+:\n    - schema: xiaobai_simp\n");
     const DiagnosticsReport enabled = buildDiagnostics(options);
@@ -589,7 +608,7 @@ void testUosDiagnostics(Context &ctx)
         T9_CHECK(ctx, lua != nullptr);
         T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("UOS"));
         T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("手动安装"));
-        T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("不编译"));
+        T9_CHECK_CONTAINS(ctx, lua->suggestion, QStringLiteral("随包 Rime Lua 运行库"));
         T9_CHECK_NOT_CONTAINS(ctx, lua->suggestion, QStringLiteral("librime-plugin-lua"));
         const DiagItem *shared = findDiag(report, QStringLiteral("rime-shared"));
         T9_CHECK(ctx, shared != nullptr);
@@ -668,7 +687,7 @@ void testUosDiagnostics(Context &ctx)
         T9_CHECK(ctx, hasDiag(report, QStringLiteral("rime-lua"), DiagStatus::Blocking));
         const DiagItem *deps = findDiag(report, QStringLiteral("dependencies"));
         T9_CHECK(ctx, deps != nullptr && deps->status == DiagStatus::Warning);
-        T9_CHECK_CONTAINS(ctx, deps->detail, QStringLiteral("手动安装"));
+        T9_CHECK_CONTAINS(ctx, deps->detail, QStringLiteral("随包 Rime Lua 运行库"));
         T9_CHECK_CONTAINS(ctx, deps->suggestion, QStringLiteral("Lua"));
         T9_CHECK_NOT_CONTAINS(ctx, deps->suggestion, QStringLiteral("librime-plugin-lua"));
     }
@@ -699,6 +718,75 @@ void testUosDiagnostics(Context &ctx)
                     QStringLiteral("fcitx,fcitx-rime"));
         T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("fcitx5")));
         T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("fcitx5-rime")));
+    }
+
+    // UOS 20 真实缺失清单：共享 default.yaml 列出 8 个方案但 bopomofo/bopomofo_tw/
+    // cangjie5/terra_pinyin 文件缺失（luna_pinyin/stroke 存在）。依赖建议必须映射到
+    // UOS 官方源 librime-data-* 方案包，且不得误报已存在的 luna_pinyin/stroke。
+    {
+        InstallerFixture f = makeReadyFixture("installer-core-diag-uos-schema");
+        writeFile(sysrootPath(f, "/etc/os-release"),
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        QFile::remove(f.bin + "/fcitx5");
+        QFile::remove(f.bin + "/fcitx5-remote");
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+        QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+        writeScript(f.bin + "/fcitx", "exit 0\n");
+        writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+        writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+
+        // 还原真实 UOS 20 共享目录：default.yaml 列 8 个方案，仅 luna_pinyin/stroke
+        // 文件存在。
+        writeFile(sysrootPath(f, "/usr/share/rime-data/default.yaml"),
+                  "schema_list:\n"
+                  "  - schema: bopomofo\n"
+                  "  - schema: bopomofo_tw\n"
+                  "  - schema: cangjie5\n"
+                  "  - schema: luna_pinyin\n"
+                  "  - schema: luna_pinyin_simp\n"
+                  "  - schema: luna_pinyin_fluency\n"
+                  "  - schema: stroke\n"
+                  "  - schema: terra_pinyin\n");
+        // luna_pinyin 与 stroke 存在（luna_pinyin_simp/fluency 是 luna_pinyin 同包
+        // 别名，真实 UOS 20 共享目录同样缺这两个文件；此处补齐以聚焦 4 个真正缺失）。
+        writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin.schema.yaml"),
+                  "schema:\n  schema_id: luna_pinyin\n");
+        writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin_simp.schema.yaml"),
+                  "schema:\n  schema_id: luna_pinyin_simp\n");
+        writeFile(sysrootPath(f, "/usr/share/rime-data/luna_pinyin_fluency.schema.yaml"),
+                  "schema:\n  schema_id: luna_pinyin_fluency\n");
+        writeFile(sysrootPath(f, "/usr/share/rime-data/stroke.schema.yaml"),
+                  "schema:\n  schema_id: stroke\n");
+
+        DiagnosticsOptions options;
+        options.environment = f.env;
+        options.schemeDir = f.payload;
+        options.resourcesDir = f.onboardResources;
+        const DiagnosticsReport report = buildDiagnostics(options);
+
+        T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+        T9_CHECK(ctx, report.installReady());
+        const DiagItem *deps = findDiag(report, QStringLiteral("dependencies"));
+        T9_CHECK(ctx, deps != nullptr && deps->status == DiagStatus::Warning);
+        T9_CHECK_EQ(ctx, report.missingPackages.join(QStringLiteral(",")),
+                    QStringLiteral("librime-data-bopomofo,librime-data-cangjie5,librime-data-terra-pinyin"));
+        T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("librime-data-luna-pinyin")));
+        T9_CHECK(ctx, !report.missingPackages.contains(QStringLiteral("librime-data-stroke")));
+        T9_CHECK(ctx, report.dependencyCommandValid);
+        T9_CHECK_EQ(ctx, report.dependencyCommand.program, f.bin + "/pkexec");
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(0), f.bin + "/apt-get");
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(1), QStringLiteral("install"));
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(2), QStringLiteral("-y"));
+        T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(3), QStringLiteral("--no-install-recommends"));
+        T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("librime-data-bopomofo")));
+        T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("librime-data-cangjie5")));
+        T9_CHECK(ctx, report.dependencyCommand.arguments.contains(QStringLiteral("librime-data-terra-pinyin")));
+        T9_CHECK_NOT_CONTAINS(ctx, report.dependencyCommand.arguments.join(QLatin1Char(' ')),
+                              QStringLiteral("librime-data-luna-pinyin"));
+        T9_CHECK_NOT_CONTAINS(ctx, report.dependencyCommand.arguments.join(QLatin1Char(' ')),
+                              QStringLiteral("librime-data-stroke"));
+        T9_CHECK_NOT_CONTAINS(ctx, report.dependencyCommand.arguments.join(QLatin1Char(' ')),
+                              QStringLiteral("fcitx5"));
     }
 }
 

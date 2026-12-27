@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心诊断：只读检查运行环境、Rime 数据、方案状态与 Onboard，不写任何文件。
 #pragma once
 
@@ -43,7 +43,7 @@ struct DiagnosticReport {
 /// - 只读检查不会调用 fcitx5-remote -r、rime_deployer 或写文件；修复由 SettingsService 执行。
 /// - 动作：open-installer（打开部署安装器，用于安装级缺失/损坏）、deploy-rime（重新部署）、
 ///   reload-fcitx（重载 fcitx）、start-fcitx（启动 fcitx）、activate-rime（切到 rime 输入法）、
-///   start-onboard（启动屏幕键盘）。
+///   start-onboard（启动屏幕键盘）、install-rime-runtime（fcitx4 部署随包 Rime Lua 运行库）。
 /// - 安装器职责（依赖安装、方案/Onboard 安装升级、方案启用、回滚卸载）不在此实现，只提供跳转入口。
 class Diagnostics {
     Q_DECLARE_TR_FUNCTIONS(Diagnostics)

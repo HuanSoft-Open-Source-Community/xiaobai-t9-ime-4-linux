@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # 小白 T9 Linux 公共核心库（libt9linux）
 #
 # 双工具链兼容设计（DTK 官方模板）：
@@ -35,11 +35,11 @@ set(_t9_need_widgets OFF)
 if(T9_BUILD_SETTINGS OR T9_BUILD_INSTALLER)
     set(_t9_need_widgets ON)
 endif()
-set(_t9_qt_components Core DBus)
+set(_t9_qt_components Core DBus Gui)
 if(_t9_need_widgets)
     list(APPEND _t9_qt_components Widgets)
 endif()
-set(_t9_qt_need_text "Core、DBus")
+set(_t9_qt_need_text "Core、DBus、Gui")
 if(_t9_need_widgets)
     string(APPEND _t9_qt_need_text "、Widgets")
 endif()
@@ -70,14 +70,14 @@ if(T9_QT_MAJOR STREQUAL "AUTO")
     # 自动检测：优先 Qt6/DTK6；找不到时再尝试 Qt5/DTK5。
     find_package(Qt6 QUIET COMPONENTS ${_t9_qt_components})
     set(_t9_qt6_ok FALSE)
-    if(Qt6Core_FOUND AND Qt6DBus_FOUND AND (NOT _t9_need_widgets OR Qt6Widgets_FOUND))
+    if(Qt6Core_FOUND AND Qt6DBus_FOUND AND Qt6Gui_FOUND AND (NOT _t9_need_widgets OR Qt6Widgets_FOUND))
         set(_t9_qt6_ok TRUE)
     endif()
     if(_t9_qt6_ok)
         set(_t9_qt_major 6)
     else()
         find_package(Qt5 QUIET COMPONENTS ${_t9_qt_components})
-        if(Qt5Core_FOUND AND Qt5DBus_FOUND AND (NOT _t9_need_widgets OR Qt5Widgets_FOUND))
+        if(Qt5Core_FOUND AND Qt5DBus_FOUND AND Qt5Gui_FOUND AND (NOT _t9_need_widgets OR Qt5Widgets_FOUND))
             set(_t9_qt_major 5)
         else()
             message(FATAL_ERROR
@@ -95,7 +95,7 @@ if(_t9_qt_major STREQUAL "6")
 else()
     find_package(Qt5 5.11 REQUIRED COMPONENTS ${_t9_qt_components})
 endif()
-set(_t9_qt_targets Qt${_t9_qt_major}::Core Qt${_t9_qt_major}::DBus)
+set(_t9_qt_targets Qt${_t9_qt_major}::Core Qt${_t9_qt_major}::DBus Qt${_t9_qt_major}::Gui)
 set(_t9_qt_widgets_target Qt${_t9_qt_major}::Widgets)
 find_package(Threads REQUIRED)
 
@@ -193,8 +193,10 @@ set(T9_LIB_SOURCES
     src/profile_merge.cpp
     src/rime_deployer.cpp
     src/rime_patch.cpp
+    src/rime_runtime.cpp
     src/transaction.cpp
     src/version.cpp
+    src/window_platform.cpp
     src/xdg_paths.cpp
 )
 
@@ -213,6 +215,10 @@ target_compile_definitions(t9linux
         T9_DTK_MAJOR=${_t9_dtk_major}
         T9_DTK_VERSION="${_t9_dtk_version}"
 )
+target_compile_definitions(t9linux PRIVATE
+    T9_BUNDLED_RIME_RUNTIME_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/t9linux/rime-lua"
+    T9_BUNDLED_RIME_RUNTIME_RELATIVE="lib/t9linux/rime-lua"
+)
 target_compile_options(t9linux PRIVATE -Wall -Wextra)
 set_target_properties(t9linux PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -220,6 +226,12 @@ set_target_properties(t9linux PROPERTIES
     AUTOUIC OFF
     AUTORCC OFF
 )
+
+# 构建树图标：未安装运行（ctest、开发目录直接启动）时 <appDir>/../share/icons 指向
+# <build>/share/icons，复制图标资源使标题栏/窗口图标在构建目录同样可解析。
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/share/icons/hicolor/scalable")
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/hicolor/scalable/apps"
+    DESTINATION "${CMAKE_BINARY_DIR}/share/icons/hicolor/scalable")
 
 # ---------------------------------------------------------------------------
 # Qt 翻译（.ts → .qm）
@@ -249,7 +261,6 @@ set(T9_SETTINGS_TRANSLATION_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnose_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/about_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_settings_page.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_check_box.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_store.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/tray_icon.cpp"
@@ -385,6 +396,23 @@ if(T9_INSTALL)
     )
     # 软键盘启动包装器：与控制中心/安装器同目录安装，桌面入口通过 t9-onboard 启动，
     # 以便按用户配置叠加软键盘背景并在无需背景时回退到系统 onboard。
+    # 随包 Rime Lua 运行库（fcitx4 + librime 1.4.0 兼容构建）：安装到 <prefix>/lib/t9linux/rime-lua，
+    # t9-onboard 与安装器/控制中心在运行期按需部署到当前用户的 $XDG_CONFIG_HOME/fcitx/lib。
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rime-lua/manifest.json")
+        # 只安装运行期需要的文件，不把构建脚本、补丁与说明文档带进安装树。
+        install(PROGRAMS
+            vendor/rime-lua/fcitx-rime.so
+            vendor/rime-lua/librime.so.1.4.0
+            DESTINATION "${CMAKE_INSTALL_LIBDIR}/t9linux/rime-lua"
+        )
+        install(FILES
+            vendor/rime-lua/librime.so.1
+            vendor/rime-lua/manifest.json
+            DESTINATION "${CMAKE_INSTALL_LIBDIR}/t9linux/rime-lua"
+        )
+    else()
+        message(WARNING "未找到 linux/vendor/rime-lua/manifest.json：安装树将不包含随包 Rime Lua 运行库")
+    endif()
     install(PROGRAMS scripts/t9-onboard
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
     )
@@ -425,9 +453,19 @@ if(T9_BUILD_TESTS)
     t9_add_test(tst_onboard_layout tests/tst_onboard_layout.cpp tests/test_support.cpp)
     target_compile_definitions(tst_onboard_layout PRIVATE T9_ONBOARD_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/onboard")
     t9_add_test(tst_rime_deployer tests/tst_rime_deployer.cpp tests/test_support.cpp)
+    t9_add_test(tst_rime_runtime tests/tst_rime_runtime.cpp tests/test_support.cpp)
+    target_compile_definitions(tst_rime_runtime PRIVATE
+        T9_TEST_RIME_RUNTIME_VENDOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/rime-lua")
     t9_add_test(tst_dependency_installer tests/tst_dependency_installer.cpp tests/test_support.cpp)
     t9_add_test(tst_install_service tests/tst_install_service.cpp tests/test_support.cpp)
     t9_add_test(tst_i18n tests/tst_i18n.cpp tests/test_support.cpp)
+    t9_add_test(tst_window_platform tests/tst_window_platform.cpp tests/test_support.cpp)
+    target_compile_definitions(tst_window_platform PRIVATE
+        T9_TEST_BUILD_BIN_DIR="${CMAKE_BINARY_DIR}/settings"
+        T9_TEST_BUILD_ICON_ROOT="${CMAKE_BINARY_DIR}/share/icons")
+    set_tests_properties(tst_window_platform PROPERTIES
+        ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen"
+    )
     if(T9_BUILD_TRANSLATIONS)
         target_compile_definitions(tst_i18n PRIVATE
             T9_TEST_TRANSLATIONS_DIR="${T9_TRANSLATION_OUTPUT_DIR}")

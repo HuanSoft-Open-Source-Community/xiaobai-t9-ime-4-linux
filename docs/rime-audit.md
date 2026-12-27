@@ -1,12 +1,16 @@
 # 小白 T9 Rime 方案依赖、Linux 兼容与双框架路径审计
 
-本文审计上游 `xiaobai_simp` Rime 方案在 Linux（Deepin 25、fcitx5-rime、librime 1.17.0）上的可运行性，给出缺失词典的重建决策、逐项兼容修复清单、验证方法、双框架路径结论与审计时仍未验证的阻塞项。结论来自只读源码/安装包审计与 `.tmp/` 隔离实测；未修改上游副本，未修改宿主系统，未触碰 `/usr/share/rime-data/default.yaml`。文中标注“审计时”的 fcitx4 限制随后已由 UOS 20 最终复验覆盖（`docs/verification.md` §7、§10.2）；真实桌面输入仍未实机验收。
+本文审计上游 `xiaobai_simp` Rime 方案在 Linux（Deepin 25、fcitx5-rime、librime 1.17.0）上的可运行性，给出缺失词典的重建决策、逐项兼容修复清单、验证方法、双框架路径结论与审计时仍未验证的阻塞项。结论来自只读源码/安装包审计与 `.tmp/` 隔离实测；未修改上游副本，未修改宿主系统，未触碰 `/usr/share/rime-data/default.yaml`。
+
+> 版本说明：本文记录**审计时**（Deepin 25 宿主）的状态，文中 fcitx4 的“未安装/未验证/未运行验证”等结论均指审计当时。后续 UOS 20 复验已在独立工作树 `.tmp/uos-v20`（`master-uos-v20`，未提交）完成：t17 收尾（2026-12-24）干净构建 127/127 步、CTest 28/28、7056 checks，真桌面核验控制中心五页、安装器四页与单条 DTK 标题栏，`t9-onboard` 加载并拖动 32 键布局，随包 Rime Lua 运行库探针通过，真实只读 `--check` 选中 fcitx4、`selectionValid=true`；alpha1-2（2026-12-25）进一步完成真机 Rime 部署事务全链路验证（T0：缺失态 `--check` 报 4 缺失 schema + 3 缺失包、官方源 apt 仅新增 `librime-data-bopomofo/cangjie5/terra-pinyin`、`rime_deployer --build` exit 0，见 `docs/verification.md` §15；t17 记录见 §13.3、历史 §7、§12）；alpha1-3（2026-12-26）在 UOS 20 原机 172.16.83.128 进一步完成 fcitx4 运行状态判定修复与真实 DDE 拉起/重载/status0 夹具复核（28/28、7215 checks，见 `docs/verification.md` §16）；真实桌面键入/切换与真实 Onboard 弹窗仍未实机验收。
+
+> 临时路径说明：本文审计期间的临时目录（`.tmp/probe`、`.tmp/wiki`、`.tmp/release`、`.tmp/upstreams` 等）已在审计结束后清理；下文出现的此类路径为**历史审计记录位置**，仅作复核线索，不表示当前存在；当前证据见 `docs/verification.md` §16 与 `.tmp/fcitx4-fix/`（历史 alpha1-2 证据见 §15 与 `.tmp/t0-uos-rime/`，alpha1-1 证据见 §14 与 `.tmp/package-alpha1/`）。
 
 ## 1. 审计范围、依据与环境
 
 ### 1.1 输入材料
 
-- 上游只读副本：`.tmp/upstreams/xiaobai-t9`（`xiaobait9-2025.11.24` 源码包）。方案资产位于 `output/data/`。
+- 上游只读副本：历史临时路径 `.tmp/upstreams/xiaobai-t9`（`xiaobait9-2025.11.24` 源码包；审计结束后已清理，仅保留 `.tmp/upstream-xiaobai-t9-LICENSE.txt`、`.tmp/upstream-xiaobai-t9-README.md` 供核对）。方案资产位于 `output/data/`。
 - 上游 release 安装包：`.tmp/release/xiaobait9-2025.11.24-installer.exe`（NSISBI，约 21.7 MB）。
   - `.tmp/probe/installer/` 是从安装包解出的负载（131 个文件）；提取过程与探针位于 `.tmp/probe/nsisext`、`.tmp/probe/installer-manifest.json`。
 - Rime 官方 wiki 副本：`.tmp/wiki/`（用户文件夹、方案、部署与词典说明）。
@@ -27,16 +31,16 @@
 | `rime-data-luna-pinyin` | `0.0~git20210805.6e67742-3` | 宿主共享方案；本方案自带 `dicts/luna_pinyin.dict.yaml` |
 | `rime-data-stroke` | `0.0~git20191221.ea8576d-3` | 方案 `dependencies: stroke` 的部署依赖 |
 | `libopencc1.1` / `libopencc-data` | `1.1.9+ds1-1deepin1` | `simplifier` 所需的 `/usr/share/opencc/t2s.json` 与 `.ocd2` 数据 |
-| fcitx4 / fcitx4-rime | 审计宿主未安装 | 审计时仅路径与设计适配；后续 UOS 20 最终复验已验证 fcitx4（见第 6 节、`docs/verification.md` §7、§10.2） |
+| fcitx4 / fcitx4-rime | 审计时宿主未安装 | 审计时仅路径与设计适配，见第 6 节；后续 UOS 20 最终复验已完成，见第 8 节与 `docs/verification.md` §7、§12 |
 
 宿主共享数据目录为 `/usr/share/rime-data`；`default.yaml` 属于 `rime-prelude`，项目不得修改该文件。
 
 ### 1.3 已确认约束
 
-- 方案负载独立交付，目标目录为 `scheme/`（不打包、不编译、不分发 librime / fcitx5-rime / Rime 引擎或插件）。
+- 方案负载独立交付，目标目录为 `scheme/`（不打包、不编译、不分发 librime / fcitx5-rime / Rime 引擎或插件；后来为 UOS 20 fcitx4 栈随包预编译的 Rime Lua 运行库见 `docs/packaging.md`，仅部署到当前用户目录，不替换系统 Rime 引擎）。
 - 只通过用户目录的 `default.custom.yaml`、`xiaobai_simp.custom.yaml` 打补丁；不写 `/usr/share/rime-data`，不写宿主系统配置。
 - 不拦截、不模拟、不合成系统键盘事件；物理小键盘映射只由 Rime `key_binder` 声明式配置承担，屏幕键盘由 onboard 用户布局承担。
-- 首版只验证 Deepin 25 / fcitx5；fcitx4 只做路径与接口适配设计。
+- 审计时只验证 Deepin 25 / fcitx5；fcitx4 当时只做路径与接口适配设计（后续 UOS 20 最终复验已完成，见第 8 节与 `docs/verification.md` §7、§12）。
 
 ## 2. 结论摘要
 
@@ -48,7 +52,7 @@
    - 方案依赖 `librime-plugin-lua` 与宿主 `rime-data-stroke`；环境检查必须显式检查插件目录、`stroke` 方案与 OpenCC 文件是否存在。
 4. NumPad T9 语义成立：`KP_1`–`KP_9`/`KP_0` 等按键通过 `key_binder` 映射后正常组词、翻页、确认；普通大键盘数字因方案第 302–311 行的 `send_sequence "{N}{Return}"` 会直接上屏原始数字，这是上游设计，不是 Linux 缺陷。onboard 布局必须发送 `KP_*` keysym，不能发送普通数字或依赖外层改键。
 5. 方案在隔离用户目录对真实 `/usr/share/rime-data` 部署成功（2 个 schema 成功、0 失败）；部署前后共享 `default.yaml` 的 SHA-256 与 mtime 不变；`default.custom.yaml` 与 `xiaobai_simp.custom.yaml` 的补丁均反映在 `build/` 产物中。
-6. 阻塞项不在方案本身：审计时 fcitx4 无法在本宿主运行验证，后续已在 UOS 20 最终复验中完成构建、全量 CTest 与真实只读 `--check`（`docs/verification.md` §7、§10.2）；真实 fcitx5 守护进程/图形界面下的完整按键与候选窗验证尚未执行，留给后续集成任务。
+6. 阻塞项不在方案本身：审计时 fcitx4 未在本宿主运行验证（后续 UOS 20 最终复验已在独立工作树完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` 构建 127/127 步、CTest 28/28、7056 checks、真桌面标题栏/页面核验、`t9-onboard` 布局加载拖动与随包 Rime Lua 运行库探针，并完成真实只读 `--check`：选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §13.3、历史 §7、§12）；真实 fcitx5 守护进程/图形界面下的完整按键与候选窗验证在审计时尚未执行，留给后续集成任务。
 7. 上游 `t9configui` 的全部用户可见设置已逐项映射为 Linux 用户目录 custom patch（全文见 §5.7 与 `docs/tool-mapping.md` §5.2）：模糊音 19 组、多一码、7 键分隔/筛选、方向键光标/翻页通过“整表替换 `speller/algebra` / `key_binder/bindings` + `speller/delimiter`”实现；emoji 与颜文字分别由 `xiaobai/emoji`（默认开）与 `xiaobai/kaomoji`（默认关）开关控制；全部已用隔离部署 + keysym 探针验证。外观类（输入码提示、候选大小/方向）与联想提示在 Linux 无对应补丁目标，不写无效键，只做界面说明。
 
 ## 3. 方案资产与依赖清单
@@ -103,7 +107,7 @@
 
 - 重建源：release 安装包负载 `.tmp/probe/installer/data/xiaobai.dict.yaml`（从 `.tmp/release/xiaobait9-2025.11.24-installer.exe` 解出；解出文件 SHA-256 `512ac5a68e2e968880826d674344a04f0d7a38ea48455808a22f0b39ef6e8073`）。
 - 该文件只有 1.5 KB，是纯 `import_tables` 聚合头，不含词条；词条全部来自源码包已有的 13 个 `dicts/*.dict.yaml`。
-- 根因证据：`.tmp/upstreams/xiaobai-t9/.gitignore` 第 27–29 行分别忽略 `/output/data/essay.txt`、`/output/data/opencc/`、`/output/data/*.yaml`，所以源码包没有提交 `xiaobai.dict.yaml`、`default.custom.yaml`、`opencc/` 等生成物；release 安装包内保留了构建时生成的数据文件。
+- 根因证据：历史临时副本 `.tmp/upstreams/xiaobai-t9/.gitignore`（已清理）第 27–29 行分别忽略 `/output/data/essay.txt`、`/output/data/opencc/`、`/output/data/*.yaml`，所以源码包没有提交 `xiaobai.dict.yaml`、`default.custom.yaml`、`opencc/` 等生成物；release 安装包内保留了构建时生成的数据文件。
 - 13 个被引用文件在源码包中全部存在且路径前缀为 `dicts/`：
   `luna_pinyin`、`sys`、`d_av`、`d_pokemon`、`d_wow`、`punctuation`、`abc`、`word`、`sogou_chengyusuyu`、`sogou_yaoming`、`sogou_shici`、`sogou_wow`、`sogou_one_piece`。
 
@@ -337,7 +341,7 @@ patch:
 | 项 | 路径 | 证据 |
 | --- | --- | --- |
 | fcitx5-rime 用户目录 | `~/.local/share/fcitx5/rime/` | `.tmp/wiki/UserData.md:16-17`、`.tmp/wiki/RimeWithSchemata.md:132`；宿主存在 `~/.local/share/fcitx5/rime/` |
-| fcitx4-rime 用户目录 | `~/.config/fcitx/rime` | `.tmp/wiki/UserData.md:16`；审计宿主未安装 fcitx4-rime；UOS 20 最终复验中该目录路径、事务与 `fcitx-remote` 行为已通过全量测试验证，真实桌面输入未验收（见 `docs/verification.md` §7、§10.2） |
+| fcitx4-rime 用户目录 | `~/.config/fcitx/rime` | `.tmp/wiki/UserData.md:16`；审计时宿主未安装 fcitx4-rime，目录不存在，未运行验证（后续 UOS 20 最终复验已完成，见 `docs/verification.md` §7、§10.4） |
 | 共享数据目录 | `/usr/share/rime-data/` | 宿主 `rime-prelude`/`rime-essay`/`rime-data-stroke` 文件位置；`fcitx5-rime` 库中存在 `/usr/share/rime-data` 常量 |
 
 ### 6.2 双框架适配原则
@@ -349,7 +353,7 @@ patch:
 - 部署目标始终是所选用户目录；`/usr/share/rime-data` 只读引用。`rime_deployer` 的 `user_data_dir` 与 `shared_data_dir` 分别指向所选用户目录与系统共享目录，构建输出落在用户目录的 `build/`。
 - 物理输入法启用、候选窗与配置文件位置属于前端差异：
   - fcitx5：宿主当前 `~/.config/fcitx5/profile` 已包含 `rime` 条目，具体启用/重载由后续 fcitx5 适配实现负责；本审计不修改宿主 fcitx5 profile。
-  - fcitx4：审计时 fcitx4-rime 未安装，`~/.config/fcitx/rime` 部署路径只做代码级兼容；后续 UOS 20 最终复验已完成 fcitx4 构建、全量 CTest 与真实只读检查（`docs/verification.md` §7、§10.2），真实桌面输入/切换仍未实机验收。
+  - fcitx4：审计时 fcitx4-rime 未安装，`~/.config/fcitx/rime` 部署路径只做代码级兼容；审计当时无法验证其启用/重载与 GUI 交互，因此不作已支持结论。后续 UOS 20 最终复验已在独立工作树 `.tmp/uos-v20`（`master-uos-v20`）完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` 构建 127/127 步、CTest 28/28、7056 checks、真桌面标题栏/页面核验、`t9-onboard` 布局加载拖动与随包 Rime Lua 运行库探针，并完成真实只读 `--check`（选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §13.3、历史 §7、§12）；真实桌面输入/切换与 GUI 交互仍未实机验收。
 
 ### 6.3 推荐写入用户目录的方案文件清单（供实现任务使用）
 
@@ -451,10 +455,10 @@ LP=$PWD/.tmp/probe/rimehost/lib:/run/host/rootfs/usr/lib/x86_64-linux-gnu:/run/h
 
 上述测试产物仅写入 `.tmp/probe/`；未启动宿主 fcitx5、未修改用户真实 Rime 目录。
 
-### 7.3 尚未完成的验证
+### 7.3 审计时尚未完成的验证
 
 - 真实 fcitx5 会话中的按键事件、候选窗显示、重载部署与图形界面截图尚未执行（需在隔离 XDG 环境的后续集成任务验证）。
-- fcitx4-rime 在审计宿主未安装、未做运行验证；后续 UOS 20 最终复验已覆盖 fcitx4 只读检查与隔离测试，真实桌面输入未实机验收（`docs/verification.md` §7、§10.2）。
+- fcitx4-rime 在审计时未安装、未运行验证；后续 UOS 20 最终复验已完成构建、CTest、真桌面页面核验与真实只读检查（127/127 步、28/28、7056 checks，选中 fcitx4、`selectionValid=true`、仅缺失 `librime-data-stroke`，见 `docs/verification.md` §13.3、历史 §7、§12）；真实桌面输入/切换与 GUI 交互仍未实机验收。
 - onboard 布局实际发出的 keysym 需要在 onboard 测试中核对；本审计只确认了 Rime 侧对 `KP_*` keysym 的行为。
 
 ### 7.4 T9 设置项探针验证（2026-12-22，t1）
@@ -485,16 +489,16 @@ LP=$PWD/.tmp/probe/rimehost/lib:/run/host/rootfs/usr/lib/x86_64-linux-gnu:/run/h
 | --- | --- | --- |
 | 缺失主词典 | 已解除 | 已从 release 安装包重建并用 librime 1.17.0 部署验证；实现任务应把第 4.2 节内容落为 `scheme/xiaobai_simp.dict.yaml`，不要凭上游源码包再次寻找不存在的文件 |
 | OpenCC 旧数据兼容性 | 已规避 | 不复制安装包 `opencc/`；使用系统 `t2s.json` 绝对路径补丁；若目标机缺少 `libopencc-data`，按环境检查阻断并给出安装提示 |
-| Lua 插件缺失 | 环境依赖 | 首版方案强依赖 `librime-plugin-lua`；部署前检查并在界面显示明确诊断，不打包 librime 插件 |
+| Lua 插件缺失 | 环境依赖 | 首版方案强依赖 `librime-plugin-lua`；部署前检查并在界面显示明确诊断，不把系统 librime 插件打包进方案负载（UOS 20 fcitx4 栈另随包提供预编译 Rime Lua 运行库，仅部署到用户目录，见 `docs/packaging.md`） |
 | `stroke` 缺失 | 环境依赖 | 依赖 `rime-data-stroke`；共享数据只读，不能把 stroke 写入 `/usr/share/rime-data` |
 | NumLock 关闭时的物理小键盘 | 设计限制 | 方案只绑定 `KP_1`–`KP_9`；不允许项目自动修改 NumLock，也不允许全局钩子改键；onboard 布局与帮助文档告知用户保持 NumLock 开启或用 onboard 九宫格；屏幕键盘候选行 `1`–`9` 使用主键盘数字选择候选（`has_menu` 时经 `key_binder` 映射为 `KP_1`–`KP_9`），不受 NumLock 影响 |
-| fcitx4 范围限制（审计时用户已确认） | 范围限制 | 审计时只保留 `~/.config/fcitx/rime` 路径/事务设计；后续 UOS 20 独立工作树已完成最终同步、全量构建、26 项 CTest 与真实只读检查（见 `docs/verification.md` §7、§10.2），主树 Deepin 25 未运行 fcitx4 |
+| fcitx4 范围限制（审计时用户已确认） | 范围限制 | 审计时只保留 `~/.config/fcitx/rime` 路径/事务设计；后续 UOS 20 最终复验工作树已完成全量构建、CTest（28/28、7056 checks）、真桌面标题栏/页面核验与真实只读检查（见 `docs/verification.md` §13.3、历史 §7、§12），主树 Deepin 25 未运行 fcitx4 |
 | 真实 fcitx5 进程/图形验收 | 待后续任务 | 本审计只验证 librime 引擎层与路径/补丁；部署 GUI 与 fcitx5 配置需在临时 XDG 目录完成端到端验证并截图 |
 
 ### 8.1 对后续实现任务的直接结论
 
 1. `scheme/` 负载应包含：`xiaobai_simp.schema.yaml`（仅增挂 `lua_translator@*xiaobai_kaomoji`）、重建并修正 `name`/`vocabulary` 的 `xiaobai_simp.dict.yaml`、13 个被引用 `dicts/*.dict.yaml` + `dicts/ywz.dict.yaml`、修复路径的 `lua/t9_code_comment.lua`、带 `xiaobai/emoji` 开关的 `xiaobai_emoji.lua`、原样 `xiaobai_learning.lua`、新增 `lua/xiaobai_kaomoji.lua`；另在部署时生成/合并用户目录补丁 `default.custom.yaml` 与 `xiaobai_simp.custom.yaml`。
 2. 不把 Weasel 配置、旧 opencc、`rime.lua`、`t9_preedit.lua`、未引用词库（除 `ywz.dict.yaml` 外）和 Windows 批处理放进 Linux 运行负载；不修改 `/usr/share/rime-data/default.yaml`。
-3. 部署工具必须把目标用户目录作为参数/探测结果，支持 fcitx5 与 fcitx4（UOS 20 已验证，其他环境按需选择）双目录，采用事务/备份/回滚；回滚不得删除用户已有词库、配置或输入法状态。
+3. 部署工具必须把目标用户目录作为参数/探测结果，支持 fcitx5（默认）与 fcitx4（路径设计）双目录，采用事务/备份/回滚；回滚不得删除用户已有词库、配置或输入法状态。
 4. 部署前检查：`rime_deployer`、`librime` 版本、`rime-plugins` Lua 插件、`/usr/share/rime-data/stroke.schema.yaml`、`/usr/share/opencc/t2s.json`；部署后检查用户 `build/xiaobai_simp.*` 与 `finished updating schemas`，并注意区分非致命 `E`（`Encode failure`、旧词条编码）与真正部署失败。
 5. T9 设置项由控制中心按 §5.7 的受管键协议写入用户补丁：`speller/algebra` 与 `key_binder/bindings` 整表替换并保留用户其他 patch 键；不得改 `scheme/`、用户目录中生成的 schema/dict 或共享数据；上游 `hua => fa` 标签与实际规则（`derive/^f([ao])/hu$1/`）相反，实现须按 §5.7.3 的说明处理并在界面/文档中保持一致。

@@ -1,6 +1,8 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/rime_patch.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
@@ -551,6 +553,368 @@ bool parseContent(const QByteArray &content,
     return parseDocument(raw->lines, doc, error);
 }
 
+QString stripYamlComment(const QString &line)
+{
+    bool inSingle = false;
+    bool inDouble = false;
+    for (int i = 0; i < line.size(); ++i) {
+        const QChar ch = line.at(i);
+        if (inDouble) {
+            if (ch == QLatin1Char('\\')) {
+                ++i;
+                continue;
+            }
+            if (ch == QLatin1Char('"')) {
+                inDouble = false;
+            }
+            continue;
+        }
+        if (inSingle) {
+            if (ch == QLatin1Char('\'')) {
+                if (i + 1 < line.size() && line.at(i + 1) == QLatin1Char('\'')) {
+                    ++i;
+                    continue;
+                }
+                inSingle = false;
+            }
+            continue;
+        }
+        if (ch == QLatin1Char('"')) {
+            inDouble = true;
+        } else if (ch == QLatin1Char('\'')) {
+            inSingle = true;
+        } else if (ch == QLatin1Char('#') && (i == 0 || line.at(i - 1).isSpace())) {
+            return line.left(i);
+        }
+    }
+    return line;
+}
+
+QString unquoteScalar(const QString &raw)
+{
+    QString text = raw.trimmed();
+    if (text.size() >= 2 && text.startsWith(QLatin1Char('"')) && text.endsWith(QLatin1Char('"'))) {
+        text = text.mid(1, text.size() - 2);
+        text.replace(QLatin1String("\\\""), QLatin1String("\""));
+        text.replace(QLatin1String("\\\\"), QLatin1String("\\"));
+        return text;
+    }
+    if (text.size() >= 2 && text.startsWith(QLatin1Char('\'')) && text.endsWith(QLatin1Char('\''))) {
+        text = text.mid(1, text.size() - 2);
+        text.replace(QLatin1String("''"), QLatin1String("'"));
+        return text;
+    }
+    return text;
+}
+
+bool splitFlowTokens(const QString &inner, QStringList *tokens, QString *error)
+{
+    tokens->clear();
+    QString current;
+    int depth = 0;
+    bool inSingle = false;
+    bool inDouble = false;
+    for (int i = 0; i < inner.size(); ++i) {
+        const QChar ch = inner.at(i);
+        if (inDouble) {
+            current += ch;
+            if (ch == QLatin1Char('\\') && i + 1 < inner.size()) {
+                current += inner.at(++i);
+            } else if (ch == QLatin1Char('"')) {
+                inDouble = false;
+            }
+            continue;
+        }
+        if (inSingle) {
+            current += ch;
+            if (ch == QLatin1Char('\'')) {
+                if (i + 1 < inner.size() && inner.at(i + 1) == QLatin1Char('\'')) {
+                    current += inner.at(++i);
+                } else {
+                    inSingle = false;
+                }
+            }
+            continue;
+        }
+        if (ch == QLatin1Char('"')) {
+            inDouble = true;
+            current += ch;
+            continue;
+        }
+        if (ch == QLatin1Char('\'')) {
+            inSingle = true;
+            current += ch;
+            continue;
+        }
+        if (ch == QLatin1Char('[') || ch == QLatin1Char('{')) {
+            ++depth;
+            current += ch;
+            continue;
+        }
+        if (ch == QLatin1Char(']') || ch == QLatin1Char('}')) {
+            --depth;
+            if (depth < 0) {
+                if (error) {
+                    *error = QStringLiteral("列表括号不匹配");
+                }
+                return false;
+            }
+            current += ch;
+            continue;
+        }
+        if (ch == QLatin1Char(',') && depth == 0) {
+            const QString token = current.trimmed();
+            if (!token.isEmpty()) {
+                tokens->append(token);
+            }
+            current.clear();
+            continue;
+        }
+        current += ch;
+    }
+    if (depth != 0 || inSingle || inDouble) {
+        if (error) {
+            *error = QStringLiteral("列表括号或引号不匹配");
+        }
+        return false;
+    }
+    const QString tail = current.trimmed();
+    if (!tail.isEmpty()) {
+        tokens->append(tail);
+    }
+    return true;
+}
+
+bool parseSchemaListItem(const QString &rawItem, QString *id, QString *error)
+{
+    const QString item = stripYamlComment(rawItem).trimmed();
+    if (item.isEmpty()) {
+        if (error) {
+            *error = QStringLiteral("schema_list 中存在空项");
+        }
+        return false;
+    }
+    if (item.startsWith(QLatin1Char('{'))) {
+        if (!item.endsWith(QLatin1Char('}'))) {
+            if (error) {
+                *error = QStringLiteral("schema_list 的映射项缺少右花括号");
+            }
+            return false;
+        }
+        const QString inner = item.mid(1, item.size() - 2);
+        QStringList parts;
+        if (!splitFlowTokens(inner, &parts, error)) {
+            return false;
+        }
+        for (const QString &part : parts) {
+            const int colon = part.indexOf(QLatin1Char(':'));
+            if (colon <= 0) {
+                continue;
+            }
+            if (unquoteScalar(part.left(colon)) != QLatin1String("schema")) {
+                continue;
+            }
+            const QString value = unquoteScalar(part.mid(colon + 1));
+            if (!RimeCustomPatch::isValidSchemaId(value)) {
+                if (error) {
+                    *error = QStringLiteral("方案标识不合法：%1").arg(value);
+                }
+                return false;
+            }
+            *id = value;
+            return true;
+        }
+        if (error) {
+            *error = QStringLiteral("schema_list 映射项缺少 schema 字段");
+        }
+        return false;
+    }
+    const int colon = item.indexOf(QLatin1Char(':'));
+    QString value;
+    if (colon > 0) {
+        if (unquoteScalar(item.left(colon)) != QLatin1String("schema")) {
+            if (error) {
+                *error = QStringLiteral("schema_list 项格式不受支持：%1").arg(item);
+            }
+            return false;
+        }
+        value = unquoteScalar(item.mid(colon + 1));
+    } else {
+        value = unquoteScalar(item);
+    }
+    if (!RimeCustomPatch::isValidSchemaId(value)) {
+        if (error) {
+            *error = QStringLiteral("方案标识不合法：%1").arg(value);
+        }
+        return false;
+    }
+    *id = value;
+    return true;
+}
+
+bool parseFlowSchemaList(const QString &text, QStringList *ids, QString *error)
+{
+    const QString trimmed = stripYamlComment(text).trimmed();
+    if (!trimmed.startsWith(QLatin1Char('[')) || !trimmed.endsWith(QLatin1Char(']'))) {
+        if (error) {
+            *error = QStringLiteral("schema_list 内联列表缺少方括号");
+        }
+        return false;
+    }
+    const QString inner = trimmed.mid(1, trimmed.size() - 2);
+    QStringList tokens;
+    if (!splitFlowTokens(inner, &tokens, error)) {
+        return false;
+    }
+    for (const QString &token : tokens) {
+        QString id;
+        if (!parseSchemaListItem(token, &id, error)) {
+            return false;
+        }
+        if (!ids->contains(id)) {
+            ids->append(id);
+        }
+    }
+    return true;
+}
+
+bool parseSchemaListLines(const QStringList &lines, QStringList *ids, QString *error)
+{
+    ids->clear();
+    bool found = false;
+    int i = 0;
+    while (i < lines.size()) {
+        const QString &rawLine = lines.at(i);
+        if (isBlank(rawLine) || isComment(rawLine)) {
+            ++i;
+            continue;
+        }
+        bool tab = false;
+        const int indent = leadingSpaces(rawLine, &tab);
+        if (indent > 0) {
+            ++i;
+            continue;
+        }
+        const QString trimmed = stripYamlComment(rawLine).trimmed();
+        static const QRegularExpression keyRe(QStringLiteral("^schema_list[ \\t]*:(.*)$"));
+        const QRegularExpressionMatch match = keyRe.match(trimmed);
+        if (!match.hasMatch()) {
+            ++i;
+            continue;
+        }
+        if (tab) {
+            if (error) {
+                *error = QStringLiteral("schema_list 缩进中包含制表符");
+            }
+            return false;
+        }
+        if (found) {
+            if (error) {
+                *error = QStringLiteral("schema_list 重复定义");
+            }
+            return false;
+        }
+        found = true;
+        const QString rest = match.captured(1).trimmed();
+        if (!rest.isEmpty()) {
+            if (!rest.startsWith(QLatin1Char('['))) {
+                if (error) {
+                    *error = QStringLiteral("schema_list 既不是内联列表也不是块列表");
+                }
+                return false;
+            }
+            if (!parseFlowSchemaList(rest, ids, error)) {
+                return false;
+            }
+            ++i;
+            continue;
+        }
+        ++i;
+        while (i < lines.size()) {
+            const QString &line = lines.at(i);
+            if (isBlank(line) || isComment(line)) {
+                ++i;
+                continue;
+            }
+            bool itemTab = false;
+            const int itemIndent = leadingSpaces(line, &itemTab);
+            if (itemIndent == 0) {
+                break;
+            }
+            if (itemTab) {
+                if (error) {
+                    *error = QStringLiteral("schema_list 缩进中包含制表符");
+                }
+                return false;
+            }
+            const QString content = stripYamlComment(line).trimmed();
+            if (!content.startsWith(QLatin1Char('-'))) {
+                if (error) {
+                    *error = QStringLiteral("schema_list 不是块列表");
+                }
+                return false;
+            }
+            QString id;
+            if (!parseSchemaListItem(content.mid(1).trimmed(), &id, error)) {
+                return false;
+            }
+            if (!ids->contains(id)) {
+                ids->append(id);
+            }
+            ++i;
+        }
+    }
+    return true;
+}
+
+bool parseEntrySchemaIds(const ParsedEntry &entry,
+                         const RawDoc &raw,
+                         QStringList *ids,
+                         QString *error)
+{
+    if (!entry.inlineValue.isEmpty()) {
+        const QString text = stripYamlComment(entry.inlineValue).trimmed();
+        if (text.startsWith(QLatin1Char('['))) {
+            return parseFlowSchemaList(text, ids, error);
+        }
+        if (text.startsWith(QLatin1Char('{'))) {
+            QString id;
+            if (!parseSchemaListItem(text, &id, error)) {
+                return false;
+            }
+            if (!ids->contains(id)) {
+                ids->append(id);
+            }
+            return true;
+        }
+        if (error) {
+            *error = QStringLiteral("schema_list 不是列表");
+        }
+        return false;
+    }
+    for (int i = entry.keyIndex + 1; i <= entry.nodeEnd; ++i) {
+        const QString &line = raw.lines.at(i);
+        if (isBlank(line) || isComment(line)) {
+            continue;
+        }
+        const QString content = stripYamlComment(line).trimmed();
+        if (!content.startsWith(QLatin1Char('-'))) {
+            if (error) {
+                *error = QStringLiteral("schema_list 不是块列表");
+            }
+            return false;
+        }
+        QString id;
+        if (!parseSchemaListItem(content.mid(1).trimmed(), &id, error)) {
+            return false;
+        }
+        if (!ids->contains(id)) {
+            ids->append(id);
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool RimeCustomPatch::isValidSchemaId(const QString &schemaId)
@@ -920,6 +1284,195 @@ bool RimeCustomPatch::mergeSchemaCustom(const QByteArray &existing,
         return false;
     }
     return merge(existing, entries, merged, error);
+}
+
+bool RimeCustomPatch::parseSchemaList(const QByteArray &content,
+                                      QStringList *schemaIds,
+                                      QString *error)
+{
+    if (!schemaIds) {
+        if (error) {
+            *error = QStringLiteral("输出参数为空");
+        }
+        return false;
+    }
+    RawDoc raw;
+    if (!loadRaw(content, &raw, error)) {
+        return false;
+    }
+    return parseSchemaListLines(raw.lines, schemaIds, error);
+}
+
+bool RimeCustomPatch::schemaFileExists(const QStringList &dirs, const QString &schemaId)
+{
+    if (!isValidSchemaId(schemaId)) {
+        return false;
+    }
+    const QString fileName = schemaId + QStringLiteral(".schema.yaml");
+    for (const QString &dir : dirs) {
+        if (dir.trimmed().isEmpty()) {
+            continue;
+        }
+        if (QFileInfo(dir + QLatin1Char('/') + fileName).isFile()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+RimeSchemaListAnalysis RimeCustomPatch::analyzeSharedSchemaList(const QStringList &sharedDirs)
+{
+    RimeSchemaListAnalysis result;
+    QString defaultPath;
+    for (const QString &dir : sharedDirs) {
+        if (dir.trimmed().isEmpty()) {
+            continue;
+        }
+        const QString candidate = dir + QStringLiteral("/default.yaml");
+        if (QFileInfo(candidate).isFile()) {
+            defaultPath = candidate;
+            break;
+        }
+    }
+    if (defaultPath.isEmpty()) {
+        result.error = QStringLiteral("未找到共享 default.yaml");
+        return result;
+    }
+    QFile file(defaultPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        result.error = QStringLiteral("无法读取共享 default.yaml：%1（%2）")
+                           .arg(defaultPath, file.errorString());
+        return result;
+    }
+    const QByteArray content = file.readAll();
+    file.close();
+    QString parseError;
+    if (!parseSchemaList(content, &result.listedSchemas, &parseError)) {
+        result.error = QStringLiteral("无法解析共享 default.yaml 的 schema_list：%1").arg(parseError);
+        return result;
+    }
+    result.parsed = true;
+    for (const QString &id : result.listedSchemas) {
+        if (schemaFileExists(sharedDirs, id)) {
+            if (!result.availableSchemas.contains(id)) {
+                result.availableSchemas.append(id);
+            }
+        } else if (!result.missingSchemas.contains(id)) {
+            result.missingSchemas.append(id);
+        }
+    }
+    return result;
+}
+
+QStringList RimeCustomPatch::listedSchemaIds(const QByteArray &content)
+{
+    QStringList ids;
+    RawDoc raw;
+    ParsedDoc doc;
+    if (!parseContent(content, &raw, &doc, nullptr)) {
+        return ids;
+    }
+    for (const ParsedEntry &pe : doc.entries) {
+        if (pe.keyNorm != QLatin1String("schema_list")
+            && pe.keyNorm != QLatin1String("schema_list/+")) {
+            continue;
+        }
+        QStringList entryIds;
+        if (!parseEntrySchemaIds(pe, raw, &entryIds, nullptr)) {
+            continue;
+        }
+        for (const QString &id : entryIds) {
+            if (!ids.contains(id)) {
+                ids.append(id);
+            }
+        }
+    }
+    return ids;
+}
+
+QStringList RimeCustomPatch::effectiveSchemaList(const QStringList &sharedAvailable,
+                                                 const QStringList &userSchemaIds,
+                                                 const QStringList &availableDirs,
+                                                 const QString &enableSchemaId)
+{
+    QStringList result;
+    auto appendUniqueValid = [&result](const QString &id) {
+        if (isValidSchemaId(id) && !result.contains(id)) {
+            result.append(id);
+        }
+    };
+    for (const QString &id : sharedAvailable) {
+        appendUniqueValid(id);
+    }
+    for (const QString &id : userSchemaIds) {
+        if (!isValidSchemaId(id)) {
+            continue;
+        }
+        if (!enableSchemaId.isEmpty() && id == enableSchemaId) {
+            appendUniqueValid(id);
+        } else if (schemaFileExists(availableDirs, id)) {
+            appendUniqueValid(id);
+        }
+    }
+    if (!enableSchemaId.isEmpty() && isValidSchemaId(enableSchemaId)) {
+        appendUniqueValid(enableSchemaId);
+    }
+    return result;
+}
+
+bool RimeCustomPatch::mergeEffectiveSchemaList(const QByteArray &existing,
+                                               const QStringList &effectiveSchemas,
+                                               QByteArray *merged,
+                                               bool *changed,
+                                               QString *error)
+{
+    if (changed) {
+        *changed = false;
+    }
+    if (!merged) {
+        if (error) {
+            *error = QStringLiteral("输出参数为空");
+        }
+        return false;
+    }
+    QStringList unique;
+    for (const QString &id : effectiveSchemas) {
+        if (!isValidSchemaId(id)) {
+            if (error) {
+                *error = QStringLiteral("方案标识不合法：%1").arg(id);
+            }
+            return false;
+        }
+        if (!unique.contains(id)) {
+            unique.append(id);
+        }
+    }
+    if (unique.isEmpty()) {
+        if (error) {
+            *error = QStringLiteral("有效方案清单为空");
+        }
+        return false;
+    }
+    QStringList valueLines;
+    for (const QString &id : unique) {
+        valueLines.append(QStringLiteral("- schema: ") + id);
+    }
+    const QString valueYaml = valueLines.join(QLatin1Char('\n'));
+    const QList<RimePatchEntry> entries = {
+        RimePatchEntry(QStringLiteral("schema_list"), valueYaml)};
+    QByteArray working;
+    if (!merge(existing, entries, &working, error)) {
+        return false;
+    }
+    QByteArray cleaned;
+    if (!removeKeys(working, QStringList() << QStringLiteral("schema_list/+"), &cleaned, error)) {
+        return false;
+    }
+    *merged = cleaned;
+    if (changed) {
+        *changed = (cleaned != existing);
+    }
+    return true;
 }
 
 } // namespace t9

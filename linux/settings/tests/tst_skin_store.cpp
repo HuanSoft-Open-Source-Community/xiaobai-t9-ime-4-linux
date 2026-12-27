@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // tst_skin_store：皮肤核心库单元测试（不依赖 QtTest；临时文件仅落在 T9_TEST_TMP）。
 //
 // 覆盖：

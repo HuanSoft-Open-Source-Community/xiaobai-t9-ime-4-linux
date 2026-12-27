@@ -4,6 +4,8 @@
 >
 > 关联：与 [`docs/tool-mapping.md`](tool-mapping.md) 的 §2、§7.3 互引；本文只讨论 fcitx5 classicui 候选外观，不引入自绘候选窗（ceui 不迁移），不移植 Weasel 配色键名，不涉及任何系统键盘事件。
 
+> 临时路径说明：本文审计期间的源码研读副本 `.tmp/skin-audit/` 已在审计结束后清理；下文出现的此类路径为**历史审计记录位置**，仅作复核线索，不表示当前存在；当前证据见 `docs/verification.md` §16 与 `.tmp/fcitx4-fix/`（历史 alpha1-2 证据见 §15 与 `.tmp/t0-uos-rime/`，alpha1-1 证据见 §14 与 `.tmp/package-alpha1/`）。
+
 ## 1. 结论速览
 
 - 宿主为 Deepin 25（DDE，X11 会话），`fcitx5 5.1.12-2deepin14`；用户已有 `classicui.conf`（17 个键全部显式设置，含中文注释）与 `deepin-light`/`deepin-dark` 成对主题；用户主题目录尚不存在。
@@ -202,14 +204,14 @@
 
 ### 6.1 t9skin（Weasel 皮肤编辑器）
 
-- 源码：`.tmp/upstreams/xiaobai-t9/t9skin/t9skin/t9skin/{Form1.cs,Form2.cs,Program.cs,t9skin.csproj}`。
+- 源码：历史临时副本 `.tmp/upstreams/xiaobai-t9/t9skin/t9skin/t9skin/{Form1.cs,Form2.cs,Program.cs,t9skin.csproj}`（已清理）。
 - 读取（`Form1.cs:38,115-159`）：固定 `Application.StartupPath + "\\data\\weasel.yaml"`，按 `xiaobai:` 起始行偏移 `+2..+14` 取 **13 个颜色槽**（`text_color`、`back_color`、`shadow_color`、`border_color`、`hilited_text_color`、`hilited_back_color`、`hilited_shadow_color`、`hilited_candidate_text_color`、`hilited_candidate_back_color`、`hilited_candidate_shadow_color`、`candidate_text_color`、`candidate_back_color`、`candidate_shadow_color`）与 3 个阴影项（`shadow_radius`、`shadow_offset_x`、`shadow_offset_y`，`lines.First(l => l.Contains(...))` 正则替换）；颜色取末 8 位十六进制经 `Reverse()` 字节对重排为 `#RRGGBB` 供 WinForms 控件显示（只取 RGB 6 位，编辑器丢失 alpha 语义），写回时经 `ToHexValue`/`ReverseHex` 反向重排。
 - 写回（`Form1.cs:241+`）：回写固定行与固定值格式，保存后 `Process.Start(StartupPath + "\\WeaselDeployer.exe", "/deploy")`；重置硬编码 13 色与阴影 `0/4/12`（实际是单主题原地重写，不是恢复默认文件）。
 - 能力结论：仅单主题、Windows 固定路径、按行文本替换（无 YAML 解析/校验）、无多主题、无浅/深配对、无导入导出、无复制/删除/重置基线、无回滚、无预览、无 i18n；依赖 WinForms/WeaselDeployer，Linux 无对应物。
 
 ### 6.2 t9configui（T9 设置面板）
 
-- 源码：`.tmp/upstreams/xiaobai-t9/t9configui/t9configui/Form1.cs`（2416 行）。与外观相关的只有三处：登记/写预编辑显示策略（`PreeditMode 1/2` 写注册表与 `weasel.yaml`，`:198-262`）；`style/horizontal` 正则替换 `weasel.custom.yaml`（`:978-1002`）；`font_point` 改写 `weasel.yaml`（约 `:1930-1945`）。每项修改调用 `DeployNow()`。
+- 源码：历史临时副本 `.tmp/upstreams/xiaobai-t9/t9configui/t9configui/Form1.cs`（2416 行；已清理）。与外观相关的只有三处：登记/写预编辑显示策略（`PreeditMode 1/2` 写注册表与 `weasel.yaml`，`:198-262`）；`style/horizontal` 正则替换 `weasel.custom.yaml`（`:978-1002`）；`font_point` 改写 `weasel.yaml`（约 `:1930-1945`）。每项修改调用 `DeployNow()`。
 - 皮肤相关缺口：没有主题列表/颜色/圆角/图片/布局参数/预览/导入导出；其“初始化”直接 `FileMode.OpenOrCreate` 重写 `%APPDATA%\Rime\weasel.custom.yaml` 为 `style/color_scheme: dota_2` 与 `style/horizontal: false`（`:1004-1020`），属于破坏式写入，不能照搬到用户配置。
 - 上游 `weasel.yaml` 虽有 `round_corner`、`shadow_*`、`candidate_spacing`、`hilite_padding`、`color_scheme` 等外观/行为键，但这些是 Weasel 渲染键，fcitx5 classicui 中没有同名键；模型只映射实际存在的 classicui 能力，不把 Weasel 键名写进 fcitx 配置（映射边界见 `docs/tool-mapping.md` §7.3）。
 
@@ -392,13 +394,13 @@
 ### 8.3 与 fcitx5-configtool 共存及运行边界
 
 - `fcitx5-configtool` 等工具可能通过 `SetConfig` 整文件重写 `classicui.conf`（丢注释）或自行创建主题；本工具以摘要/值比对检测外部变更，不假设独占；发现外部重写时刷新基准并告知，不把旧快照强盖回去。
-- fcitx4 环境无 classicui：本模块不写 fcitx4 配置并提示不支持；UOS 20 最终复验已覆盖 fcitx4 下的构造、探测与不落盘行为（见 `docs/verification.md` §7），真实 fcitx4 桌面皮肤渲染未验收。
+- fcitx4 环境无 classicui：本模块不写 fcitx4 配置；`SkinStore` 将“当前输入法框架不是 fcitx5”作为阻断项，界面只读/禁用保存与应用。UOS 20 真桌面已核验皮肤页渲染与禁用态（fcitx4 无 classicui，未写 fcitx4 配置）。
 - 不自动启动 fcitx5、不调用按键注入、不改系统键盘布局/NumLock；屏幕键盘和输入法切换仍由现有控制中心各自功能负责。
 - 卸载/删除 `.xiaobai-t9` 后，已生成主题仍是普通用户主题（`theme.conf`+PNG）；`classicui.conf` 仍正常；只丢失复制/重置/回滚能力。卸载工具不应自动删除用户主题或经典配置键。
 
 ## 9. i18n 文案范围
 
-当前仓库没有 Qt Linguist 翻译流水线（`linux/settings/CMakeLists.txt` 的 `AUTOMOC/AUTOUIC/AUTORCC` 均 OFF、无 `.ts` 资源，设置界面为中文硬编码）；`docs/skin-audit.md` 不虚构“已支持英文界面”。皮肤模块落地时须按下面边界收敛文案，不得在逻辑中散落双份字符串：
+当前仓库已有 Qt Linguist 翻译流水线：翻译源为 `linux/translations/t9-settings_{zh_CN,en_US}.ts` 与 `t9-installer_{zh_CN,en_US}.ts`，`t9-update-translations` 目标用 `lupdate` 提取，`T9_BUILD_TRANSLATIONS=ON` 用 `lrelease` 生成 `.qm` 并安装到 `share/t9linux/i18n`，应用经 `t9::i18n::installTranslator` 按 `--lang`/`T9_LANG`/系统 locale 加载（设置与安装器界面均使用 `tr()` 维护中英双语，见 `README.md`、`docs/verification.md` §3.3）。皮肤模块须按下面边界收敛文案，不得在逻辑中散落双份字符串：
 
 1. **必须双语（`zh_CN` + `en`）并写入主题元数据，由 fcitx 按 locale 选择**：
    - 受管主题 `Metadata/Name`、`Metadata/Name[zh_CN]`、`Metadata/Description`、`Metadata/Description[zh_CN]`；默认 `Name` 为英文回退，`[zh_CN]` 为中文；元数据里的 `Version`/`Author` 不翻译。

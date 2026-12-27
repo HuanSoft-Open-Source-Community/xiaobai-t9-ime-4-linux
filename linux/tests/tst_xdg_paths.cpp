@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // XdgPaths 单元测试：XDG/HOME 回退、fcitx4/fcitx5 用户目录、sysroot 映射与只读系统路径解析。
 #include "test_support.h"
 

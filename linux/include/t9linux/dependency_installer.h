@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 可选依赖安装入口：只构建 pkexec 提权安装命令，绝不自动执行或申请提权。
 #pragma once
 
@@ -24,7 +24,12 @@ public:
     static QString packageForEnvironment(const Environment &environment, const QString &packageName);
 
     /// 根据环境探测结果给出缺失依赖对应的软件包名建议（去重、保持顺序）。
-    static QStringList missingPackageSuggestions(const Environment &environment);
+    /// missingSchemaIds 为共享 default.yaml 中列出但实际缺文件（或文件不完整）的方案 id；
+    /// 按发行版映射到官方源中提供对应方案的软件包名（UOS 20：librime-data-{bopomofo,
+    /// cangjie5,terra-pinyin} 等；Deepin/Debian：rime-data-*）；未知或没有对应包的方案跳过。
+    /// 仅生成建议，不自动安装、不提权。
+    static QStringList missingPackageSuggestions(const Environment &environment,
+                                                 const QStringList &missingSchemaIds = QStringList());
 
     /// 构建 `pkexec <apt-get> install -y --no-install-recommends <packages...>`。
     /// packageManagerName 支持 "apt-get"、"apt"、"dnf"、"yum"；默认 "apt-get"。

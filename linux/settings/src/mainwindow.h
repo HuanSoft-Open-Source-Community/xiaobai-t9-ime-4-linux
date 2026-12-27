@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 DTK 原生外壳：左侧 DListView 导航 + QStackedWidget 页面栈 + 底部状态栏。
 //
 // 页面通过 registerPage(name, title, page) 注册，不在本类硬编码具体页面：

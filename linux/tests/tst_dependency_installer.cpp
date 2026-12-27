@@ -1,7 +1,8 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // DependencyInstaller 单元测试：包名校验、缺失依赖建议、pkexec 命令构造且绝不自动执行。
 #include "test_support.h"
 
+#include <QDir>
 #include <QFile>
 
 #include "t9linux/dependency_installer.h"
@@ -55,6 +56,18 @@ int main()
         T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("fcitx5-rime")).isEmpty());
         T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("librime-data-stroke")),
                     QStringLiteral("librime-data-stroke"));
+        // UOS 20 方案数据包命名。
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-data-bopomofo")),
+                    QStringLiteral("librime-data-bopomofo"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-data-cangjie5")),
+                    QStringLiteral("librime-data-cangjie5"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-data-terra-pinyin")),
+                    QStringLiteral("librime-data-terra-pinyin"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(uos, QStringLiteral("rime-data-luna-pinyin")),
+                    QStringLiteral("librime-data-luna-pinyin"));
+        // 非 UOS 环境原样返回。
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(nonUos, QStringLiteral("rime-data-bopomofo")),
+                    QStringLiteral("rime-data-bopomofo"));
     }
 
     // ---------- 缺失依赖建议 ----------
@@ -155,6 +168,118 @@ int main()
         T9_CHECK_EQ(ctx, uosBothPackages.join(QStringLiteral(",")), QStringLiteral("fcitx-rime"));
         T9_CHECK(ctx, !uosBothPackages.contains(QStringLiteral("fcitx5")));
         T9_CHECK(ctx, !uosBothPackages.contains(QStringLiteral("fcitx5-rime")));
+
+        // Rime 方案数据映射：真实 UOS 20 缺失清单（bopomofo/bopomofo_tw/cangjie5/
+        // terra_pinyin）映射到 UOS 官方源 librime-data-*；去重、稳定顺序；未知跳过；
+        // 不自动安装、不提权。
+        {
+            Environment uosSchema;
+            uosSchema.osId = QStringLiteral("uos");
+            uosSchema.fcitx4.installed = true;
+            uosSchema.fcitx4.rimeAddonAvailable = true;
+            uosSchema.rime.librimeFound = true;
+            uosSchema.rime.rimeDeployerFound = true;
+            uosSchema.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+            uosSchema.onboard.installed = true;
+            uosSchema.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+            uosSchema.pkexecFound = true;
+
+            const QStringList uosMissing = {QStringLiteral("bopomofo"), QStringLiteral("bopomofo_tw"),
+                                            QStringLiteral("cangjie5"), QStringLiteral("terra_pinyin")};
+            const QStringList uosMapped =
+                    DependencyInstaller::missingPackageSuggestions(uosSchema, uosMissing);
+            T9_CHECK_EQ(ctx, uosMapped.join(QStringLiteral(",")),
+                        QStringLiteral("librime-data-bopomofo,librime-data-cangjie5,librime-data-terra-pinyin"));
+
+            // 去重：重复方案与 luna_pinyin 系列（含 luna_pinyin_tw/luna_quanpin，
+            // 同属 librime-data-luna-pinyin）只出现一次。
+            const QStringList uosDup = DependencyInstaller::missingPackageSuggestions(
+                    uosSchema, {QStringLiteral("bopomofo"), QStringLiteral("bopomofo_tw"),
+                                QStringLiteral("cangjie5"), QStringLiteral("cangjie5"),
+                                QStringLiteral("terra_pinyin"), QStringLiteral("luna_pinyin"),
+                                QStringLiteral("luna_pinyin_simp"), QStringLiteral("luna_pinyin_tw"),
+                                QStringLiteral("luna_quanpin"), QStringLiteral("luna_pinyin_fluency"),
+                                QStringLiteral("stroke")});
+            T9_CHECK_EQ(ctx, uosDup.join(QStringLiteral(",")),
+                        QStringLiteral("librime-data-bopomofo,librime-data-cangjie5,librime-data-terra-pinyin,"
+                                       "librime-data-luna-pinyin,librime-data-stroke"));
+
+            // 未知方案不产生任何包名；空输入不改变结果。
+            T9_CHECK(ctx, DependencyInstaller::missingPackageSuggestions(
+                    uosSchema, {QStringLiteral("wubi"), QStringLiteral("pinyin_simp")}).isEmpty());
+            T9_CHECK(ctx, DependencyInstaller::missingPackageSuggestions(uosSchema).isEmpty());
+            T9_CHECK(ctx, DependencyInstaller::missingPackageSuggestions(
+                    uosSchema, QStringList()).isEmpty());
+        }
+
+        // 自动分析路径：missingSchemaIds 为空且 rimeSharedDataDirs 非空时，从
+        // 共享 default.yaml 分析缺失方案（真实 UOS 20 夹具：8 项清单，仅
+        // luna_pinyin/luna_pinyin_simp/luna_pinyin_fluency/stroke 文件存在）。
+        {
+            const QString sharedDir =
+                    testRoot(QStringLiteral("tst_dependency_installer_shared")) + QStringLiteral("/rime-data");
+            T9_CHECK(ctx, QDir().mkpath(sharedDir));
+            const QByteArray uosDefault = QByteArray("schema_list:\n"
+                                                     "    - schema: luna_pinyin\n"
+                                                     "    - schema: luna_pinyin_simp\n"
+                                                     "    - schema: luna_pinyin_fluency\n"
+                                                     "    - schema: bopomofo\n"
+                                                     "    - schema: bopomofo_tw\n"
+                                                     "    - schema: cangjie5\n"
+                                                     "    - schema: stroke\n"
+                                                     "    - schema: terra_pinyin\n");
+            T9_CHECK(ctx, writeFile(sharedDir + QStringLiteral("/default.yaml"), uosDefault));
+            T9_CHECK(ctx, writeFile(sharedDir + QStringLiteral("/luna_pinyin.schema.yaml"),
+                                    QByteArray("schema:\n  schema_id: luna_pinyin\n")));
+            T9_CHECK(ctx, writeFile(sharedDir + QStringLiteral("/luna_pinyin_simp.schema.yaml"),
+                                    QByteArray("schema:\n  schema_id: luna_pinyin_simp\n")));
+            T9_CHECK(ctx, writeFile(sharedDir + QStringLiteral("/luna_pinyin_fluency.schema.yaml"),
+                                    QByteArray("schema:\n  schema_id: luna_pinyin_fluency\n")));
+            T9_CHECK(ctx, writeFile(sharedDir + QStringLiteral("/stroke.schema.yaml"),
+                                    QByteArray("schema:\n  schema_id: stroke\n")));
+
+            Environment uosAuto;
+            uosAuto.osId = QStringLiteral("uos");
+            uosAuto.fcitx4.installed = true;
+            uosAuto.fcitx4.rimeAddonAvailable = true;
+            uosAuto.rime.librimeFound = true;
+            uosAuto.rime.rimeDeployerFound = true;
+            uosAuto.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+            uosAuto.onboard.installed = true;
+            uosAuto.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+            uosAuto.pkexecFound = true;
+            uosAuto.rime.rimeSharedDataDirs << sharedDir;
+            const QStringList uosAutoMapped = DependencyInstaller::missingPackageSuggestions(uosAuto);
+            T9_CHECK_EQ(ctx, uosAutoMapped.join(QStringLiteral(",")),
+                        QStringLiteral("librime-data-bopomofo,librime-data-cangjie5,"
+                                       "librime-data-terra-pinyin"));
+        }
+
+        // Deepin/Debian：缺失方案映射到 rime-data-*。
+        {
+            Environment deepin;
+            deepin.fcitx5.installed = true;
+            deepin.fcitx5.rimeAddonAvailable = true;
+            deepin.rime.librimeFound = true;
+            deepin.rime.rimeDeployerFound = true;
+            deepin.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
+            deepin.onboard.installed = true;
+            deepin.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
+            deepin.pkexecFound = true;
+            const QStringList mapped = DependencyInstaller::missingPackageSuggestions(
+                    deepin, {QStringLiteral("bopomofo"), QStringLiteral("cangjie5"),
+                             QStringLiteral("terra_pinyin"), QStringLiteral("stroke")});
+            T9_CHECK_EQ(ctx, mapped.join(QStringLiteral(",")),
+                        QStringLiteral("rime-data-bopomofo,rime-data-cangjie5,rime-data-terra-pinyin,"
+                                       "rime-data-stroke"));
+
+            // luna_pinyin_tw/luna_quanpin 是 luna-pinyin 同包别名，与 luna_pinyin
+            // 系列合并去重后只产生一个 rime-data-luna-pinyin。
+            const QStringList deepinAlias = DependencyInstaller::missingPackageSuggestions(
+                    deepin, {QStringLiteral("luna_pinyin"), QStringLiteral("luna_pinyin_simp"),
+                             QStringLiteral("luna_pinyin_tw"), QStringLiteral("luna_quanpin")});
+            T9_CHECK_EQ(ctx, deepinAlias.join(QStringLiteral(",")), QStringLiteral("rime-data-luna-pinyin"));
+        }
     }
 
     // ---------- 命令构造 ----------

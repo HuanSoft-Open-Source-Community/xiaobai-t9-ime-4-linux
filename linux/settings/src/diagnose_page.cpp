@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心“诊断与修复”页实现：诊断只读；修复通过 SettingsService 执行，并在执行前二次确认。
 #include "diagnose_page.h"
 
@@ -11,7 +11,6 @@
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QModelIndex>
-#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStandardItemModel>
@@ -25,6 +24,7 @@
 #include <DLabel>
 #include <DListView>
 #include <DPalette>
+#include <DPushButton>
 #include <DStandardItem>
 #include <DStyledItemDelegate>
 #include <DSuggestButton>
@@ -112,10 +112,12 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     topRow->setSpacing(10);
     summaryLabel_ = diagnoseMakeValue(QStringLiteral("—"), this);
     summaryLabel_->setObjectName(QStringLiteral("diagnoseSummary"));
-    recheckBtn_ = new QPushButton(tr("重新检查"), this);
+    recheckBtn_ = new Dtk::Widget::DPushButton(tr("重新检查"), this);
     recheckBtn_->setObjectName(QStringLiteral("diagnoseRecheckButton"));
+    recheckBtn_->setAccessibleName(tr("重新检查"));
     repairBtn_ = new Dtk::Widget::DSuggestButton(tr("执行所选修复"), this);
     repairBtn_->setObjectName(QStringLiteral("diagnoseRepairButton"));
+    repairBtn_->setAccessibleName(tr("执行所选修复"));
     repairBtn_->setEnabled(false);
     topRow->addWidget(summaryLabel_, 1);
     topRow->addWidget(recheckBtn_);
@@ -124,6 +126,9 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
 
     list_ = new Dtk::Widget::DListView(this);
     list_->setObjectName(QStringLiteral("diagnoseList"));
+    list_->setAccessibleName(tr("诊断检查列表"));
+    // 显式挂载 DTK 的 DStyledItemDelegate，让条目背景、行高与文字颜色角色完全遵循 DTK 规范。
+    list_->setItemDelegate(new Dtk::Widget::DStyledItemDelegate(list_));
     // 与外壳导航一致，使用 QStandardItemModel + DStandardItem，让委托按条目字体级别绘制，
     // 避免 DVariantListModel 对所有角色返回同一段文本导致字体/颜色角色被误判。
     list_->setModel(new QStandardItemModel(list_));
@@ -185,7 +190,7 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     resultLabel_->setVisible(false);
     root->addWidget(resultLabel_);
 
-    connect(recheckBtn_, &QPushButton::clicked, this, [this]() {
+    connect(recheckBtn_, &Dtk::Widget::DPushButton::clicked, this, [this]() {
         if (onMessage)
             onMessage(tr("正在重新检查…"), true);
         if (onEnvironmentChanged)
@@ -195,7 +200,7 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
         if (onMessage)
             onMessage(offline_ ? tr("已按离线模式重新检查") : tr("诊断检查已完成"), true);
     });
-    connect(repairBtn_, &QPushButton::clicked, this, [this]() { runSelectedRepair(); });
+    connect(repairBtn_, &Dtk::Widget::DSuggestButton::clicked, this, [this]() { runSelectedRepair(); });
     connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             [this](const QModelIndex &current, const QModelIndex &) {
                 updateDetail(current.isValid() ? current.row() : -1);
@@ -245,6 +250,18 @@ void DiagnosePage::refresh()
                         .arg(Diagnostics::levelName(item.level), item.group, item.title));
                 row->setFontSize(DFontSizeManager::T8);
                 row->setEditable(false);
+                switch (item.level) {
+                case DiagnosticLevel::Error:
+                case DiagnosticLevel::Warning:
+                    row->setTextColorRole(DPalette::TextWarning);
+                    break;
+                case DiagnosticLevel::Info:
+                    row->setTextColorRole(DPalette::TextTips);
+                    break;
+                case DiagnosticLevel::Ok:
+                    row->setTextColorRole(DPalette::TextTitle);
+                    break;
+                }
                 listModel->appendRow(row);
             }
         }
@@ -370,6 +387,7 @@ void DiagnosePage::runSelectedRepair()
     busy_ = false;
 
     const QString text = diagnoseResultText(result.title, result.ok, result.detail, result.warnings);
+    resultLabel_->setForegroundRole(result.ok ? DPalette::TextLively : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心页面公共接口：主窗口通过页面注册表挂载各页面，页面之间互不依赖。
 #pragma once
 

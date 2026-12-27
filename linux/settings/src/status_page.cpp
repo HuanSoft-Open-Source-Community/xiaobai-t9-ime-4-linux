@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心“状态概览”页实现：只读展示环境与状态；所有操作委托 SettingsService。
 #include "status_page.h"
 
@@ -16,6 +16,7 @@
 #include <DFrame>
 #include <DLabel>
 #include <DPalette>
+#include <DPushButton>
 #include <DSuggestButton>
 
 #include "t9linux/environment.h"
@@ -179,21 +180,21 @@ StatusPage::StatusPage(const XdgPaths &paths, bool offline, QWidget *parent)
     actionLayout->setSpacing(10);
     actionLayout->addWidget(statusMakePanelTitle(tr("操作"), actionPanel));
 
-    installBtn_ = new QPushButton(tr("打开部署安装器"), actionPanel);
+    installBtn_ = new Dtk::Widget::DPushButton(tr("打开部署安装器"), actionPanel);
     installBtn_->setObjectName(QStringLiteral("openInstallerButton"));
     deployBtn_ = new Dtk::Widget::DSuggestButton(tr("重新部署 Rime"), actionPanel);
     deployBtn_->setObjectName(QStringLiteral("deployRimeButton"));
-    reloadBtn_ = new QPushButton(tr("重载 fcitx"), actionPanel);
+    reloadBtn_ = new Dtk::Widget::DPushButton(tr("重载 fcitx"), actionPanel);
     reloadBtn_->setObjectName(QStringLiteral("reloadFcitxButton"));
-    startFcitxBtn_ = new QPushButton(tr("启动 fcitx"), actionPanel);
+    startFcitxBtn_ = new Dtk::Widget::DPushButton(tr("启动 fcitx"), actionPanel);
     startFcitxBtn_->setObjectName(QStringLiteral("startFcitxButton"));
-    activateRimeBtn_ = new QPushButton(tr("切换到 T9（rime）输入法"), actionPanel);
+    activateRimeBtn_ = new Dtk::Widget::DPushButton(tr("切换到 T9（rime）输入法"), actionPanel);
     activateRimeBtn_->setObjectName(QStringLiteral("activateRimeButton"));
-    onboardBtn_ = new QPushButton(tr("启动屏幕键盘（Onboard）"), actionPanel);
+    onboardBtn_ = new Dtk::Widget::DPushButton(tr("启动屏幕键盘（Onboard）"), actionPanel);
     onboardBtn_->setObjectName(QStringLiteral("startOnboardButton"));
-    onboardDefaultBtn_ = new QPushButton(tr("设为默认 Onboard 布局"), actionPanel);
+    onboardDefaultBtn_ = new Dtk::Widget::DPushButton(tr("设为默认 Onboard 布局"), actionPanel);
     onboardDefaultBtn_->setObjectName(QStringLiteral("onboardDefaultButton"));
-    refreshBtn_ = new QPushButton(tr("刷新状态"), actionPanel);
+    refreshBtn_ = new Dtk::Widget::DPushButton(tr("刷新状态"), actionPanel);
     refreshBtn_->setObjectName(QStringLiteral("refreshStatusButton"));
 
     auto *buttonGrid = new QGridLayout;
@@ -345,8 +346,10 @@ void StatusPage::refresh()
     if (environment_.rime.librimeFound) {
         rimeParts << tr("librime %1").arg(environment_.rime.librimeVersion.isEmpty()
                                               ? tr("未知") : environment_.rime.librimeVersion);
-        const bool luaAvailable = environment_.rime.rimePlugins.contains(QStringLiteral("lua"));
+        const bool luaAvailable = environment_.rime.rimeLuaReady;
         rimeParts << (luaAvailable ? tr("Lua 插件可用") : tr("Lua 插件不可用"));
+        if (environment_.rime.runtimeDeployed)
+            rimeParts << tr("Rime Lua 运行库：%1（用户目录）").arg(environment_.rime.runtimeVersion);
         if (!environment_.rime.rimePlugins.isEmpty())
             rimeParts << tr("插件：%1").arg(environment_.rime.rimePlugins.join(QStringLiteral(", ")));
     } else {
@@ -406,7 +409,7 @@ void StatusPage::refresh()
     const QString unsupportedTip = isUosEnvironment(environment_)
         ? tr("未检测到受支持的输入法框架（UOS V20 需要 fcitx4）")
         : tr("未检测到受支持的输入法框架（fcitx5/fcitx4）");
-    auto applyButton = [](QPushButton *button, bool enabled, const QString &disabledTip) {
+    auto applyButton = [](Dtk::Widget::DPushButton *button, bool enabled, const QString &disabledTip) {
         button->setEnabled(enabled);
         button->setToolTip(enabled ? QString() : disabledTip);
     };
@@ -466,6 +469,7 @@ void StatusPage::runAction(const QString &pending, const std::function<Operation
 void StatusPage::showResult(const OperationResult &result)
 {
     const QString text = statusResultText(result.title, result.ok, result.detail, result.warnings);
+    resultLabel_->setForegroundRole(result.ok ? DPalette::TextLively : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)

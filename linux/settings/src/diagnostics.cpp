@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "diagnostics.h"
 
 #include <QDBusConnection>
@@ -33,6 +33,7 @@ const QString kActionReloadFcitx = QStringLiteral("reload-fcitx");
 const QString kActionStartFcitx = QStringLiteral("start-fcitx");
 const QString kActionActivateRime = QStringLiteral("activate-rime");
 const QString kActionStartOnboard = QStringLiteral("start-onboard");
+const QString kActionInstallRimeRuntime = QStringLiteral("install-rime-runtime");
 
 bool readText(const QString &path, bool *exists, QByteArray *content)
 {
@@ -206,13 +207,17 @@ QString Diagnostics::repairActionLabel(const QString &action)
     if (action == kActionStartOnboard) {
         return tr("启动屏幕键盘");
     }
+    if (action == kActionInstallRimeRuntime) {
+        return tr("部署 Rime Lua 运行库");
+    }
     return action;
 }
 
 QStringList Diagnostics::repairActions()
 {
     return QStringList() << kActionOpenInstaller << kActionDeployRime << kActionReloadFcitx
-                         << kActionStartFcitx << kActionActivateRime << kActionStartOnboard;
+                         << kActionStartFcitx << kActionActivateRime << kActionStartOnboard
+                         << kActionInstallRimeRuntime;
 }
 
 DiagnosticReport Diagnostics::collect(bool detectRunning) const
@@ -402,6 +407,18 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
         add(QStringLiteral("rime-lua"), kGroupRime, tr("Lua 插件"),
             tr("已发现 librime Lua 插件（方案中的选词记忆、emoji、编码显示依赖它）"),
             DiagnosticLevel::Ok);
+    } else if (environment_.activeFramework == FcitxFramework::Fcitx4
+               && environment_.rime.rimeLuaReady) {
+        add(QStringLiteral("rime-lua"), kGroupRime, tr("Lua 插件"),
+            tr("系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）")
+                .arg(environment_.rime.runtimeVersion, environment_.rime.runtimeUserLibDir),
+            DiagnosticLevel::Ok);
+    } else if (environment_.activeFramework == FcitxFramework::Fcitx4
+               && environment_.rime.runtimeValid) {
+        add(QStringLiteral("rime-lua"), kGroupRime, tr("Lua 插件"),
+            tr("系统 librime 缺少 Lua 插件，可部署随包 Rime Lua 运行库（%1）到用户目录，无需系统插件包")
+                .arg(environment_.rime.runtimeVersion),
+            DiagnosticLevel::Warning, kActionInstallRimeRuntime);
     } else {
         add(QStringLiteral("rime-lua"), kGroupRime, tr("Lua 插件"),
             uos ? tr("未发现 librime Lua 插件；UOS 20 默认软件源未提供该插件，选词记忆、emoji、编码显示等功能不可用"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // FcitxController 单元测试：框架目录、插件探测、命令构建、运行状态探测与真实执行。
 #include "test_support.h"
 
@@ -51,8 +51,8 @@ QByteArray fakeFcitx4Remote(const QString &root)
         "echo \"$*\" >> \"$log\"\n"
         "case \"$*\" in\n"
         "  \"\")\n"
-        "    if [ -f %2 ]; then cat %2; else echo 1; fi\n"
-        "    exit 0\n"
+        "    if [ -f %2 ]; then cat %2; exit 0; fi\n"
+        "    exit 1\n"
         "    ;;\n"
         "  -r) echo \"fcitx-remote:-r\"; exit 0 ;;\n"
         "  -s*)\n"
@@ -220,17 +220,30 @@ int main()
         T9_CHECK(ctx, badActivate.exitCode == -1);
 
         const FcitxController c4(FcitxFramework::Fcitx4, paths);
+        // 状态 0（未激活/关闭）+ exit 0：UOS V20 真机缺陷回归，守护进程仍在运行。
+        T9_CHECK(ctx, writeFile(root + "/fcitx4-state", "0\n"));
         T9_CHECK(ctx, c4.isRunning(&error));
         T9_CHECK_EQ(ctx, error, QString());
         const ProcessResult reload4 = c4.reload();
         T9_CHECK(ctx, reload4.success());
         T9_CHECK_CONTAINS(ctx, reload4.stdoutText(), QStringLiteral("fcitx-remote:-r"));
+        T9_CHECK(ctx, writeFile(root + "/remote4.log", ""));
+        T9_CHECK(ctx, QFile::remove(root + "/fcitx4-state"));
+        T9_CHECK(ctx, !c4.isRunning(&error));
+        T9_CHECK_EQ(ctx, error, QString());
+        const ProcessResult reload4Stopped = c4.reload();
+        T9_CHECK(ctx, !reload4Stopped.started);
+        T9_CHECK_CONTAINS(ctx, reload4Stopped.errorString,
+                          QStringLiteral("未在运行，已取消重载"));
+        T9_CHECK(ctx, !QString::fromUtf8(readFile(root + "/remote4.log")).contains(QStringLiteral("-r")));
         const ProcessResult start4 = c4.start();
         T9_CHECK(ctx, start4.success());
         T9_CHECK_CONTAINS(ctx, start4.stdoutText(), QStringLiteral("fcitx:-d"));
+        T9_CHECK(ctx, writeFile(root + "/fcitx4-state", "1\n"));
         const ProcessResult act4 = c4.activateInputMethod(QStringLiteral("rime"));
         T9_CHECK(ctx, act4.success());
         T9_CHECK_CONTAINS(ctx, act4.stdoutText(), QStringLiteral("fcitx-remote:-s rime"));
+        T9_CHECK(ctx, QFile::remove(root + "/fcitx4-state"));
     }
 
     // ---------- 运行探测回归：退出码 0 / stdout=1 不足以判定运行中 ----------
@@ -282,12 +295,24 @@ int main()
         T9_CHECK_CONTAINS(ctx, error, QStringLiteral("无法识别的输出"));
         T9_CHECK(ctx, QFile::remove(root + "/weird-status"));
 
-        // 6) fcitx4 兼容设计（未真机验证）：状态 0 → 未运行；无法识别输出 → false + error。
+        // 6) fcitx4（UOS V20 已验证）：状态 0/1/2 + exit 0 均运行中；未运行状态（非 0 退出码）
+        //    不附加错误；空输出与无法识别输出均为 false + error。
         const FcitxController c4(FcitxFramework::Fcitx4, paths);
-        T9_CHECK(ctx, writeFile(root + "/fcitx4-state", "0\n"));
+        for (const char *state : {"0", "1", "2"}) {
+            T9_CHECK(ctx, writeFile(root + "/fcitx4-state",
+                                    QByteArray(state) + "\n"));
+            error.clear();
+            T9_CHECK(ctx, c4.isRunning(&error));
+            T9_CHECK_EQ(ctx, error, QString());
+        }
+        T9_CHECK(ctx, QFile::remove(root + "/fcitx4-state"));
         error.clear();
         T9_CHECK(ctx, !c4.isRunning(&error));
         T9_CHECK_EQ(ctx, error, QString());
+        T9_CHECK(ctx, writeFile(root + "/fcitx4-state", "\n"));
+        error.clear();
+        T9_CHECK(ctx, !c4.isRunning(&error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("无法确认 fcitx4 运行状态（fcitx-remote 无输出）"));
         T9_CHECK(ctx, writeFile(root + "/fcitx4-state", "weird\n"));
         error.clear();
         T9_CHECK(ctx, !c4.isRunning(&error));

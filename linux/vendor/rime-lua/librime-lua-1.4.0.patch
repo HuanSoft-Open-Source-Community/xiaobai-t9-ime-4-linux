@@ -1,0 +1,194 @@
+--- a/src/rime/lua/types.cc
++++ b/src/rime/lua/types.cc
+@@ -9,6 +9,10 @@
+ #include <rime/gear/translator_commons.h>
+ #include <rime/dict/reverse_lookup_dictionary.h>
+ #include <rime/key_event.h>
++#include <rime/gear/script_translator.h>
++#include <rime/ticket.h>
++#include <rime_api.h>
++#include <chrono>
+ #include "lua_gears.h"
+ #include "lib/lua_templates.h"
+ 
+@@ -395,12 +399,12 @@
+   static const luaL_Reg vars_get[] = {
+     { "schema", WRAPMEM(T::schema) },
+     { "context", WRAPMEM(T::context) },
+-    { "active_engine", WRAPMEM(T::active_engine) },
++    { "active_context", WRAPMEM(T::active_context) },
+     { NULL, NULL },
+   };
+ 
+   static const luaL_Reg vars_set[] = {
+-    { "active_engine", WRAPMEM(T::set_active_engine) },
++    { "active_context", WRAPMEM(T::set_active_context) },
+     { NULL, NULL },
+   };
+ }
+@@ -808,6 +812,112 @@
+   }
+ }
+ 
++
++namespace RimeApiReg {
++  string get_rime_version() {
++    RimeApi* api = rime_get_api();
++    const char* version = (api && api->get_version) ? api->get_version() : NULL;
++    return version ? string(version) : string();
++  }
++
++  string get_shared_data_dir() {
++    const char* dir = RimeGetSharedDataDir();
++    return dir ? string(dir) : string();
++  }
++
++  string get_user_data_dir() {
++    const char* dir = RimeGetUserDataDir();
++    return dir ? string(dir) : string();
++  }
++
++  string get_sync_dir() {
++    const char* dir = RimeGetSyncDir();
++    return dir ? string(dir) : string();
++  }
++
++  string get_user_id() {
++    RimeApi* api = rime_get_api();
++    const char* id = (api && api->get_user_id) ? api->get_user_id() : NULL;
++    return id ? string(id) : string();
++  }
++
++  int get_time_ms() {
++    using namespace std::chrono;
++    return static_cast<int>(
++        duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
++  }
++
++  static const luaL_Reg funcs[] = {
++    { "get_rime_version", WRAP(get_rime_version) },
++    { "get_shared_data_dir", WRAP(get_shared_data_dir) },
++    { "get_user_data_dir", WRAP(get_user_data_dir) },
++    { "get_sync_dir", WRAP(get_sync_dir) },
++    { "get_user_id", WRAP(get_user_id) },
++    { "get_time_ms", WRAP(get_time_ms) },
++    { NULL, NULL },
++  };
++
++  void init(lua_State *L) {
++    lua_createtable(L, 0, 0);
++    luaL_setfuncs(L, funcs, 0);
++    lua_setglobal(L, "rime_api");
++  }
++}
++
++namespace ScriptTranslatorReg {
++  using T = ScriptTranslator;
++
++  an<Translation> query(T &t, const string &input, Segment &segment) {
++    return t.Query(input, segment);
++  }
++
++  static const luaL_Reg funcs[] = {
++    { NULL, NULL },
++  };
++
++  static const luaL_Reg methods[] = {
++    { "query", WRAP(query) },
++    { NULL, NULL },
++  };
++
++  static const luaL_Reg vars_get[] = {
++    { NULL, NULL },
++  };
++
++  static const luaL_Reg vars_set[] = {
++    { NULL, NULL },
++  };
++}
++
++namespace ComponentReg {
++  int raw_translator(lua_State *L) {
++    if (lua_gettop(L) < 3)
++      return 0;
++    Engine *engine = LuaType<Engine *>::todata(L, 1);
++    const char *name_space = lua_tostring(L, 2);
++    const char *klass = lua_tostring(L, 3);
++    if (!engine || !klass) {
++      lua_pushnil(L);
++      return 1;
++    }
++    Ticket ticket(engine, name_space ? name_space : "", klass);
++    an<ScriptTranslator> translator = New<ScriptTranslator>(ticket);
++    LuaType<an<ScriptTranslator>>::pushdata(L, translator);
++    return 1;
++  }
++
++  static const luaL_Reg funcs[] = {
++    { "Translator", raw_translator },
++    { NULL, NULL },
++  };
++
++  void init(lua_State *L) {
++    lua_createtable(L, 0, 0);
++    luaL_setfuncs(L, funcs, 0);
++    lua_setglobal(L, "Component");
++  }
++}
++
+ //--- Lua
+ #define EXPORT(ns, L) \
+   do { \
+@@ -853,5 +963,8 @@
+   EXPORT(PropertyUpdateNotifierReg, L);
+   EXPORT(KeyEventNotifierReg, L);
+   EXPORT(ConnectionReg, L);
++  EXPORT(ScriptTranslatorReg, L);
++  ComponentReg::init(L);
++  RimeApiReg::init(L);
+   LogReg::init(L);
+ }
+--- a/src/rime/lua/lua_gears.cc
++++ b/src/rime/lua/lua_gears.cc
+@@ -33,7 +33,40 @@
+   *env = LuaObj::todata(L, -1);
+   lua_pop(L, 1);
+ 
+-  lua_getglobal(L, t.klass.c_str());
++  if (!t.klass.empty() && t.klass[0] == '*') {
++    // Backport of newer librime-lua: `*module` loads a Lua module via require()
++    // (the T9 scheme uses lua_translator@*xiaobai_emoji and similar).
++    std::string spec = t.klass.substr(1);
++    std::vector<std::string> parts;
++    size_t pos = 0;
++    for (;;) {
++      size_t sep = spec.find('*', pos);
++      parts.push_back(spec.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos));
++      if (sep == std::string::npos)
++        break;
++      pos = sep + 1;
++    }
++    lua_getglobal(L, "require");
++    lua_pushstring(L, parts[0].c_str());
++    if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
++      const char *e = lua_tostring(L, -1);
++      LOG(ERROR) << "Lua error:(" << t.klass << "): " << (e ? e : "require failed");
++      lua_pop(L, 1);
++      lua_pushnil(L);
++    } else {
++      for (size_t i = 1; i < parts.size(); ++i) {
++        if (lua_type(L, -1) != LUA_TTABLE) {
++          lua_pop(L, 1);
++          lua_pushnil(L);
++          break;
++        }
++        lua_getfield(L, -1, parts[i].c_str());
++        lua_remove(L, -2);
++      }
++    }
++  } else {
++    lua_getglobal(L, t.klass.c_str());
++  }
+   if (lua_type(L, -1) == LUA_TTABLE) {
+     lua_getfield(L, -1, "init");
+     if (lua_type(L, -1) == LUA_TFUNCTION) {

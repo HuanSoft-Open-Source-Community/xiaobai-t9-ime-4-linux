@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤图片组：生成配方几何、9-slice PNG 生成与 PNG 校验（docs/skin-audit.md §7.4）。
 #pragma once
 

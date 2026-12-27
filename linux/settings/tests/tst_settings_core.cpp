@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心业务层测试：SettingsStore / SettingsService / Diagnostics。
 // 全部写入与命令执行都隔离在 T9_TEST_TMP 下的夹具目录中。
 #include "../../tests/test_support.h"
@@ -523,9 +523,12 @@ int main(int argc, char **argv)
                     QStringLiteral("enable-schema"));
         T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("start-onboard")),
                     QStringLiteral("启动屏幕键盘"));
+        T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("install-rime-runtime")),
+                    QStringLiteral("部署 Rime Lua 运行库"));
         const QStringList knownActions = Diagnostics::repairActions();
-        T9_CHECK_EQ(ctx, knownActions.size(), 6);
+        T9_CHECK_EQ(ctx, knownActions.size(), 7);
         T9_CHECK(ctx, knownActions.contains(QStringLiteral("open-installer")));
+        T9_CHECK(ctx, knownActions.contains(QStringLiteral("install-rime-runtime")));
         T9_CHECK(ctx, !knownActions.contains(QStringLiteral("enable-schema")));
         T9_CHECK_EQ(ctx, before.items.size(), 21);
         T9_CHECK_EQ(ctx, after.items.size(), 21);

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心内置托盘测试：无会话 D-Bus 环境下的构造、菜单/动作映射、静默降级与
 // 状态来源（OnboardAdapter / Environment）验证。所有写入都在 T9_TEST_TMP 内。
 #include "../../tests/test_support.h"

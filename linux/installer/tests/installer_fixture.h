@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 安装器测试夹具：在 T9_TEST_TMP 下构造完全隔离的 XDG 目录、sysroot 与假命令，
 // 不触碰宿主系统，也不依赖宿主机是否安装 fcitx5/rime/onboard。
 #pragma once

@@ -2,9 +2,12 @@
 
 本文说明小白 T9 输入法（for Linux）的 Debian 包布局、构建方式与验证口径。包名与 AppID
 统一为 `cn.org.huansoft.xiaobai-t9-ime`，版本由 `debian/changelog`、`linux/CMakeLists.txt`
-与 `linux/include/t9linux/version.h` 同步维护（当前 Debian 包版本 `0.1.0.0~alpha2-1`，
-CMake 数值基 `0.1.0.0`，运行时版本 `0.1.0.0~alpha2`；`~alpha2` 为 Debian 预发布后缀，
-`-1` 为 Debian 修订号）。
+与 `linux/include/t9linux/version.h` 同步维护。**当前最终 Debian 包版本为 `0.1.0.0~alpha1-3`**
+（CMake 数值基 `0.1.0.0`，运行时版本/`version.h`/`--version` 仍为 `0.1.0.0~alpha1`，为既定
+设计；`~alpha1` 为 Debian 预发布后缀，`-3` 为 Debian 修订号）。alpha1-3 修复 UOS 20 控制中心把
+已由 DDE 拉起的 fcitx4 误判为“未运行”的问题（`fcitx-remote` 退出 0 且输出 `0`/`1`/`2` 均表示
+守护进程运行中）；历史 alpha1-2 Rime 部署修复、`0.1.0.0~alpha1-1` 与中间 `0.1.0.0~alpha2-1`
+包与记录仅见 §5 历史条目。
 
 ## 1. 安装布局
 
@@ -20,6 +23,7 @@ CMake 数值基 `0.1.0.0`，运行时版本 `0.1.0.0~alpha2`；`~alpha2` 为 Deb
 | `files/lib/libt9linux.a`、`files/lib/cmake/t9linux/`、`files/include/t9linux/` | 公共核心静态库、CMake 包配置与公共头文件 |
 | `files/share/t9linux/scheme/`、`files/share/t9linux/onboard/` | Rime 方案负载与 Onboard 用户布局（由安装器复制到用户 XDG 目录） |
 | `files/share/t9linux/i18n/` | 编译后的 `zh_CN`/`en_US` Qt 翻译（4 个 `.qm`） |
+| `files/lib/t9linux/rime-lua/` | 随包 fcitx4 Rime Lua 运行库（见 §3、§5）：`fcitx-rime.so`、`librime.so.1`（指向 `librime.so.1.4.0` 的符号链接）、`librime.so.1.4.0` 与 `manifest.json`，由 CMake 从 `linux/vendor/rime-lua/` 安装；运行期仅由安装器/`t9-onboard` 部署到用户 `$XDG_CONFIG_HOME/fcitx/lib` 与 `$XDG_DATA_HOME/t9linux/rime-lua/installed.json` |
 | `files/share/applications/`、`files/share/icons/hicolor/scalable/apps/` | CMake 通用安装树副本（XDG 前缀安装用；三个桌面入口分别保持相对 `Exec=t9-installer`、`Exec=t9-settings`、`Exec=t9-onboard --layout xiaobai-t9 --size 380x413`，不改变 `tst_install_tree` 的安装语义） |
 | `debian/links` | 由 debhelper `dh_link` 安装的 6 个符号链接：`entries/applications` 下 3 个 `.desktop` → `/usr/share/applications/`，`entries/icons/hicolor/scalable/apps` 下 3 个 SVG → `/usr/share/icons/hicolor/scalable/apps/`；Deepin 25/UOS 20 启动台从标准 XDG 目录枚举入口与图标 |
 
@@ -34,8 +38,10 @@ CMake 数值基 `0.1.0.0`，运行时版本 `0.1.0.0~alpha2`；`~alpha2` 为 Deb
 （含 `t9-onboard`）、图标或桌面入口、AppID 不一致或 `Exec=` 非预期值时直接失败且不创建 `entries/`。
 包内 6 个 `/usr/share` 软链由 `debian/links` 与 `dh_link` 生成，指向
 `/opt/apps/<appid>/entries/` 的桌面入口与图标。仅把入口放在
-`/opt/apps/<appid>/entries/applications/` 不会被 Deepin 25/UOS 20 启动台枚举；alpha2 通过
-上述链接修复 alpha1 缺链接导致启动台不显示三个入口的问题。
+`/opt/apps/<appid>/entries/applications/` 不会被 Deepin 25/UOS 20 启动台枚举；历史 alpha2
+曾通过上述链接修复早期 alpha1 缺链接导致启动台不显示三个入口的问题。alpha1-3 保留
+`debian/links` 全部 6 条软链（两树 `debian/links` 哈希 `b9142b1c…4046` 未变），两树最终包均实测 6 条 `/usr/share`
+软链指向正确（§5）。
 
 ## 2. 构建 .deb
 
@@ -52,6 +58,10 @@ CMakeLists.txt），通过 `dh_auto_configure --buildsystem=cmake --sourcedirect
 `/usr/lib/debug/.dwz` 调试文件；`lrelease` 依次探测
 `/usr/lib/qt6/bin/lrelease`、`/usr/lib/qt5/bin/lrelease`、`/usr/bin/lrelease` 与 PATH 中的
 候选命令，并实际执行 `-version` 确认可用后传给 `T9_LRELEASE_EXECUTABLE`。
+最终打包规则还通过 `override_dh_shlibdeps`（`dh_shlibdeps -Xlib/t9linux/rime-lua`）与
+`override_dh_strip --no-automatic-dbgsym -Xlib/t9linux/rime-lua` 排除随包预编译 Rime Lua
+运行库参与 shlibs 依赖与剥离，避免把 UOS 构建的 boost/glog/leveldb 等库名带入 Depends
+（§5 最终记录）。
 
 构建产物（`.deb`、`.changes`、`.buildinfo`）与临时文件只允许写入项目 `.tmp/`，不得提交。
 推荐先从工作树生成快照再打包（`dpkg-buildpackage` 会把产物写到源码目录的上一级）：
@@ -86,15 +96,23 @@ ls -l "$repo/.tmp/deb"/*.deb
   `libopencc-data`，会分别回退到已在 UOS 20（eagle/main）探测记录中确认存在的
   `fcitx-rime`、`librime-data`、`librime-data-stroke` 与 `libopencc2-data`。第二备选只使用
   真实包名，不虚构 UOS 包名。`librime-plugin-lua` 保留为 Debian 的可选推荐；UOS 20 默认源
-  没有该包，因此没有第二备选、不提供虚构包名，也不会在 UOS 上被安装；需要 Lua 组件的
-  UOS 用户须自行安装与系统 librime 匹配的插件，本项目不编译、不打包也不分发 Rime 引擎或插件。
+  没有该包，因此没有第二备选、不提供虚构包名，也不会在 UOS 上被安装。UOS 20 等 fcitx4
+  环境的 Lua 能力由随包 Rime Lua 运行库提供（见下条），不再要求用户自行安装系统插件。
 - UOS 20 默认软件源提供的是 fcitx4 栈（`fcitx`、`fcitx-rime`、`librime1`/`librime-bin`、
   `librime-data`/`librime-data-stroke`、`libopencc2-data`、`onboard`），不提供
   `librime-plugin-octagram` 与上述 Debian 专有包名。运行期安装器与控制中心诊断按发行版把
-  缺失项映射到上述 UOS 真实包名，不把 UOS 不可用的 Lua/octagram 插件或 fcitx5 写进安装
+  缺失项映射到上述 UOS 真实包名，不把 UOS 不可用的 octagram 插件或 fcitx5 写进安装
   命令，与 `Recommends` 的备选语义一致。
-- 本包不包含、不编译也不分发 Rime 引擎、fcitx 插件或 Onboard 本体，不写入
-  `/usr/share/rime-data` 等共享目录；安装器与控制中心运行期只写用户 XDG 目录。
+- 随包 fcitx4 Rime Lua 运行库（`linux/vendor/rime-lua/`，v1.4.0+dfsg1-2+lua5.3.6）：在 UOS 20
+  上编译的 librime 1.4.0（含 librime-lua d284336 补丁）、Lua 5.3.6 与 fcitx-rime 0.3.2 产物，
+  版本、文件大小与 SHA-256 记录在 `manifest.json`；CMake 安装到 `lib/t9linux/rime-lua/`（deb 内
+  `files/lib/t9linux/rime-lua/`）。`RimeRuntime` / 安装器 / `t9-onboard` 仅在 fcitx4 下将其部署到
+  当前用户 `$XDG_CONFIG_HOME/fcitx/lib` 与标记 `$XDG_DATA_HOME/t9linux/rime-lua/installed.json`
+  （经事务原子提交，拒绝符号链接/非普通文件，已为最新不写入），fcitx5 跳过，不写系统库目录。
+- 本包不替换系统 Rime 引擎，不包含 Onboard 本体或 fcitx5 插件，不写入
+  `/usr/share/rime-data`、`/usr/share/fcitx` 等共享目录；安装器与控制中心运行期只写用户 XDG
+  目录。`t9-onboard` 启动前把随包 Onboard 布局部署到用户 `$XDG_DATA_HOME/onboard/layouts`；
+  在 fcitx4 + fcitx-rime 环境还会部署随包 Rime Lua 运行库（新部署且 fcitx4 运行中时重启 fcitx4，失败仅告警）。
 - 三个桌面入口分别对应安装生命周期（`t9-installer`）、日常使用/个性化（`t9-settings`）
   与软键盘启动（`t9-onboard --layout xiaobai-t9 --size 380x413`）。`t9-onboard` 是软键盘
   启动包装器而非第三个常驻程序：无用户背景或背景不可用时原样透传参数并 `exec` 系统
@@ -111,23 +129,28 @@ ls -l "$repo/.tmp/deb"/*.deb
 - 包布局与元数据单元测试：`tst_package_layout`（随 CTest 运行，检查 `debian/` 元数据、
   `debian/install` 两行映射、`debian/links` 6 组源码→安装软链（3 个 `.desktop` 到
   `/usr/share/applications/`、3 个 SVG 到 `/usr/share/icons/hicolor/scalable/apps/`）与
-  alpha2 版本串、`debian/rules` 的构建/安装/清理规则、脚本拒绝错误输入、
+  当前最终版本串 `0.1.0.0~alpha1-3`（`:358` 包版本断言；`:356` 运行时断言保持 `0.1.0.0~alpha1`；历史 alpha1-1/alpha2 中间口径不再断言）、
+  `debian/rules` 的构建/安装/清理规则、脚本拒绝错误输入、
   entries 三个入口的绝对 `Exec`（含软键盘绝对路径与参数）、`files/share/` 相对 `Exec` 保留、
   缺少 `t9-onboard` 或软键盘 `Exec` 偏离预期时拒绝、图标/权限、幂等与 `files/` 原样保留；
   并核对 `Recommends` 的完整条目与顺序：Debian 原包名在前、UOS 20 真实备选在后，
-  `librime-plugin-lua` 保留且不虚构备选）。
-- 软键盘包装器测试：`tst_onboard_wrapper`（`linux/tests/tst_onboard_wrapper.py`，104 checks；
+  `librime-plugin-lua` 保留且不虚构备选；以及 `debian/copyright` 的 GPL-3+/GPL-2+/vendor 补丁
+  条目与根 `LICENSE` GPLv3 文本（162 checks）。
+- 软键盘包装器测试：`tst_onboard_wrapper`（`linux/tests/tst_onboard_wrapper.py`，264 checks；
   覆盖无背景透传、背景路径与 PNG 校验、圆角/等比覆盖绘制与边框重绘、自递归跳过、Onboard
-  导入失败回退及用户目录写入边界）；`tst_onboard_adapter`（80 checks；覆盖 `t9-onboard`
-  优先与 `appDir`/`appDir/../bin`/`PATH` 查找顺序）。`tst_install_tree`（123 checks）核验
-  CMake 安装出 `files/bin/t9-onboard`（0755）与三入口相对 `Exec=`。
+  导入失败回退、用户目录写入边界，以及随包布局自动部署到 `$XDG_DATA_HOME/onboard/layouts`
+  的原子替换、符号链接/异常目标拒绝、资源缺失回退与补丁安装 e2e）；`tst_onboard_adapter`
+  （80 checks；覆盖 `t9-onboard` 优先与 `appDir`/`appDir/../bin`/`PATH` 查找顺序）；
+  `tst_rime_runtime`（84 checks；随包 Rime Lua 运行库校验与用户目录部署）。
+  `tst_install_tree`（137 checks）核验 CMake 安装出 `files/bin/t9-onboard`（0755）、三入口相对
+  `Exec=` 与 `lib/t9linux/rime-lua/` 运行库文件。
 - 构建后核验：
 
 ```bash
-dpkg-deb -I .tmp/deb/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha2-1_amd64.deb
-dpkg-deb -c .tmp/deb/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha2-1_amd64.deb
+dpkg-deb -I .tmp/fcitx4-fix/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-3_amd64.deb
+dpkg-deb -c .tmp/fcitx4-fix/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-3_amd64.deb
 rm -rf .tmp/deb/extract && mkdir -p .tmp/deb/extract
-dpkg-deb -x .tmp/deb/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha2-1_amd64.deb .tmp/deb/extract
+dpkg-deb -x .tmp/fcitx4-fix/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-3_amd64.deb .tmp/deb/extract
 desktop-file-validate \
   .tmp/deb/extract/opt/apps/cn.org.huansoft.xiaobai-t9-ime/entries/applications/*.desktop
 ```
@@ -143,8 +166,9 @@ desktop-file-validate \
 `share/t9linux/{scheme,onboard,i18n}` 与静态库/头文件/CMake 配置齐全、`debian/` 构建中间产物
 未进入仓库。t16 复验对 `entries/applications/` 与 `files/share/applications/` 共 6 份 desktop
 均执行 `desktop-file-validate`（全部退出 0），并核验 6 个包内 SVG 与 3 个源码 SVG 的 XML 解析。
+最终 alpha1-3 包的实际位置与校验结果见 §5。
 
-## 5. 核验记录（2026-12-22）
+## 5. 核验记录（2026-12-22 起历史；最终 alpha1-3 记录见末尾条目）
 
 - 主树快照构建（`.tmp/t6-deb-final2`，命令同上）：`dpkg-buildpackage -b -us -uc` 退出 0，
   产物 `cn.org.huansoft.xiaobai-t9-ime_0.1.0-1_amd64.deb`（10,840,100 字节，
@@ -233,21 +257,73 @@ desktop-file-validate \
   （offscreen，伴随 dtk.dsg.config 提示）；`t9-onboard` 在隔离 XDG、PATH 前置假 `onboard`
   时输出 `FAKE-ONBOARD --layout xiaobai-t9 --size 380x413` 并退出 0。t16 的干净构建与全量
   CTest 见 [`docs/verification.md`](verification.md) §10；t16 未改动 UOS 工作树，也未执行
-  git 写操作。随后的 t9 在 UOS 20 独立工作树（`master-uos-v20`）完成最终同步、全量构建与
-  26 项 CTest（t9 收尾 6428 checks；t19 同步 F1/F3 后 6506 checks），但 UOS 上未构建
-  `.deb`、未执行真实安装/卸载；全程未执行 `git commit`/`push`/`merge`，两个分支均保持开放
-  （见 [`docs/verification.md`](verification.md) §10.2–§10.3）。
-- F3 依赖修复与同步复验（2026-12-22 t18 主树；2026-12-23 t19 UOS）：主树 `debian/control`
-  的 `Recommends` 改为 Debian 原包名在前、UOS 20 已确认备选在后（`rime-prelude | librime-data`、
+  git 写操作。
+- F3 依赖修复与复验（2026-12-22，t18，`.tmp/t18-deb`）：`debian/control` 的 `Recommends`
+  改为 Debian 原包名在前、UOS 20 已确认备选在后（`rime-prelude | librime-data`、
   `rime-data-stroke | librime-data-stroke`、`rime-essay | librime-data`、
   `libopencc-data | libopencc2-data`），`librime-plugin-lua` 仅保留 Debian 可选推荐，详见 §3。
   `tst_package_layout` 增补 `Recommends` 字段解析与 9 项顺序断言（151 checks，通过）；
-  主树重建快照 `dpkg-buildpackage -b -us -uc` 退出 0，产物
+  重建快照 `dpkg-buildpackage -b -us -uc` 退出 0，产物
   `cn.org.huansoft.xiaobai-t9-ime_0.1.0-1_amd64.deb` 为 11,156,252 字节（SHA-256
   `60ab9c286e04373aeecb917f534fecc9dd0dea1382d0dca8d829d144be963f38`），`dpkg-deb -f`
   的 `Recommends` 正确输出备选字段，`md5sums` 68/68 通过，6 份 desktop 经
   `desktop-file-validate` 均退出 0（installer/settings 仅有多主分类提示，keyboard 无提示）；
-  `dpkg-checkbuilddeps` 在 chroot 内退出 0。t19 将 `debian/control` 与
-  `tst_package_layout.cpp` 同步到 UOS 工作树，UOS 最终干净构建中 `tst_package_layout`
-  151 checks 通过、全量 CTest 26/26（6506 checks）；UOS 上未构建 `.deb`、未执行真实
-  安装/卸载（见 [`docs/verification.md`](verification.md) §10.3）。
+  `dpkg-checkbuilddeps` 在 chroot 内退出 0。未改动 UOS 工作树，未执行 git 写操作。
+- 历史中间态（2026-12-23，t11/t7；后被 2026-12-24 最终 alpha1 记录取代）：UOS 20 工作树在 t11 后重建 alpha2 `.deb`
+  `cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha2-1_amd64.deb`（远端 `~/t9-uos/`），
+  12,068,040 字节，SHA-256 `4728eeb1a7c46271dc18d7d65c081aeb0f4868c0782e7c97f95b671d0594264e`；
+  包内新增 `files/lib/t9linux/rime-lua/{fcitx-rime.so,librime.so.1.4.0,librime.so.1,manifest.json}`，
+  文件哈希与 `manifest.json` 一致（`.tmp/uos-transfer/final-manifest-check.log`）；`debian/install`
+  仍只映射 `entries/*` 与 `files/*`。主树最近 `.deb` 仍是 alpha2 验收包（t18/alpha2 阶段，
+  11,155,128 字节，界面重构前，未重打）；两树包均未在真实系统安装/卸载，未做 lintian 检查。
+  历史 t4 复核（无新增文案）：主树 settings 709 条 ×2 / installer 394 条 ×2，UOS settings 721 条 ×2 /
+  installer 409 条 ×2，均 0 unfinished / 0 obsolete / 0 空翻译，`lrelease` 各生成 4 个 `.qm` 且哈希与 t1 构建一致。
+  历史 t17 收尾测试（2026-12-24；最终打包见下条）：主树 28/28 CTest（6885 checks）、UOS 28/28 CTest（7056 checks）；t17 未重建 `.deb`（当时最近主树 `.deb` 仍为 alpha2 阶段 11,155,128 字节、UOS 仍为 t11 的 12,068,040 字节）；历史 t5/t6 的 27 项（6843 / 7014）见 `docs/verification.md` §12；
+  `tst_package_layout` 162、`tst_install_tree` 137、`tst_onboard_wrapper` 264、
+  `tst_onboard_adapter` 80、`tst_rime_runtime` 84 均通过。未修改宿主 `/usr/share`，未执行 git 写操作。
+- **最终 alpha1-3 打包与验收（2026-12-26，t3/t4）**：两树 `debian/changelog` 顶层新增 `0.1.0.0~alpha1-3` 条目（fcitx4 运行状态判定修复；两树 changelog 哈希一致 `f89b5345…1c01`），`tst_package_layout.cpp:358` 包版本断言 alpha1-2→alpha1-3、`:356` 运行时断言保持 alpha1，`version.h` 未动；`debian/rules`（sha256 `e3199935…c94661`）与 `debian/links`（sha256 `b9142b1c…4046`）两树均未改。alpha1-3 双树 CTest **28/28**：Deepin 25 7054 checks（C++ 6790 + wrapper 264，`.tmp/fcitx4-fix/deepin/`）、UOS 20 原机 172.16.83.128 7215 checks（C++ 6951 + wrapper 264，`.tmp/fcitx4-fix/uos/`）。
+  - **Deepin 25（Qt6/DTK6，chroot，t4）**：`.tmp/fcitx4-fix/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-3_amd64.deb`，**12,167,928 字节**，SHA-256 `14dec235093ad7b6df0f3f28d17675150208d822d3048a7efdff9034991b26f0`；`changes` `902a4c35…9c96d71`、`buildinfo` `5d332415…1be57b`；Version/Architecture/6 软链/4 QM/3 二进制/Depends 无 UOS-only 依赖泄漏全通过；`verify-deepin.sh` 返回 0（14 断言全过），详见 `.tmp/fcitx4-fix/deepin/report.md`。
+  - **UOS 20 原机（Qt5/DTK5，fcitx4-only，172.16.83.128，t3）**：`.tmp/fcitx4-fix/uos/pkg/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-3_amd64.deb`，**12,100,532 字节**，SHA-256 `f6e0c20674ae4e4c9378ce616642abd7972f6f0ce70657c2c82dfa89bc7f0daf`；原机构建、6 条 `/usr/share` 软链与真实 fcitx4 运行状态/重载复核（status0 夹具精确复现工单）通过，`verify-uos.sh` 6/6；详见 `.tmp/fcitx4-fix/uos/report.md`。
+  - **限制**：两包均只做解包校验、元数据核验与隔离运行时探针，未在真实系统安装/卸载、未做 GUI 人工验收；本机无 `lintian`；UOS 20 仅按 fcitx4 栈验收；已知问题 F1 保留（见 `docs/verification.md` §13.3、§16），**人工验收时确认接受或后续修复**。
+- **历史 alpha1-2 打包与验收（2026-12-25，t1/t3/t4/t9/t11/t12；已被 alpha1-3 取代）**：两树 `debian/changelog` 顶层新增 `0.1.0.0~alpha1-2` 条目（T0 Rime `schema_list` 修复 + UOS/Deepin 方案包映射，注明 t17 已含于 alpha1-1；两树 changelog 哈希一致 `77b58244…`），`tst_package_layout.cpp:358` 包版本断言 alpha1-1→alpha1-2、`:356` 运行时断言保持 alpha1，`version.h` 未动（两树 sha256 `e517e2af…`）；`debian/rules`（sha256 `e3199935…c94661`）与 `debian/links`（sha256 `b9142b1c…4046`）两树均未改。alpha1-2 双树 CTest **28/28**：主树 Deepin 25 7028 checks（C++ 6764 + wrapper 264，`.tmp/t0-uos-rime/deepin/build`）、UOS 20 真机 7189 checks（C++ 6925 + wrapper 264，`~/t9-uos/t0-uos-rime/final-build-on`）。
+  - **Deepin 25（Qt6/DTK6，chroot，t4）**：`.tmp/t0-uos-rime/artifacts/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-2_amd64.deb`，**12,161,568 字节**，SHA-256 `f04aa556724923b8b1543f95e68f7d4ee834b357554db09b19f75e469a9b5e4d`；`Installed-Size: 39604`；74 个常规文件 + 7 条软链与 alpha1-1 基线一致；`Depends` 无 UOS-only 依赖泄漏（boost/glog/yaml-cpp/opencc2 零命中）；`rules`/`links` 哈希未变；解包与元数据核验通过。
+  - **UOS 20（Qt5/DTK5，fcitx4-only；真机构建，t3）**：`.tmp/t0-uos-rime/artifacts/uos/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-2_amd64.deb`，**12,100,996 字节**，SHA-256 `53200a12456d19441506b08c69f9c28401e56786334f59a60ae8813d76b41b97`（远端构建 + 本地副本复核一致）；121 条目、6 条 `/usr/share` 软链；`Depends` 仅 Qt5/DTK5 栈、无 fcitx5；`Recommends` 含 `fcitx5-rime | fcitx-rime` 双栈备选（打包惯例）；`--version` 输出 `0.1.0.0~alpha1`（预期元数据差异）；真机安装事务全链路验证见 `docs/verification.md` §15。
+  - **限制**：两包均只做解包校验、元数据核验与隔离运行时探针，未在真实系统安装/卸载、未做 GUI 人工验收；本机无 `lintian`；UOS 20 仅按 fcitx4 栈验收；已知问题 F1 保留（见 `docs/verification.md` §13.3、§15），**人工验收时确认接受或后续修复**。
+- **历史 alpha1-1 打包与验收（2026-12-24，t1/t2/t3/t6/t7/t8/t12；已被 alpha1-2 取代）**：两树版本、测试断言与文档统一为
+  `0.1.0.0~alpha1-1`（保留 `debian/links` 6 条软链与 t17 双标题栏、t11 R8 修复）；T1 双树 CTest
+  **28/28**（主树 6885 checks、UOS 7056 checks），T6 `verify_final` **289 PASS / 0 FAIL**，t12
+  第四轮独立复审 verdict=pass（R8 已关闭）；`debian/rules` 最终新增
+  `override_dh_shlibdeps: dh_shlibdeps -Xlib/t9linux/rime-lua` 与
+  `override_dh_strip: dh_strip --no-automatic-dbgsym -Xlib/t9linux/rime-lua`
+  （sha256 `e3199935241187430712df95ed159061b7a8d0103da2dac197791f4d12c94661`）。
+  - **历史 Deepin 25（Qt6/DTK6，chroot，t2）**：`.tmp/package-alpha1/deepin/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-1_amd64.deb`，
+    **12,151,244 字节**，SHA-256 `bfb238baab3f45d5326ebf02eba3744aa36d6a22d19b90eadde6531178b2e657`；
+    `Installed-Size: 39514`，`Depends: libc6 (>= 2.34), libdtk6core (>= 6.7.52), libdtk6widget (>= 6.7.52), libgcc-s1 (>= 3.0), libqt6core6 (>= 6.8.0), libqt6dbus6 (>= 6.8.0), libqt6gui6 (>= 6.2.0), libqt6widgets6 (>= 6.1.2), libstdc++6 (>= 5)`；
+    包内 74 个常规文件、7 条软链（6 条 `/usr/share` 入口/图标 + `librime.so.1` 内部软链）、
+    `md5sums` 74/74 通过；`verify.sh` **11 组检查全部 PASS**（`ALL CHECKS PASSED (11 check groups)`）；
+    6 份 `.desktop` 经 `desktop-file-validate` 退出 0（`Settings;Utility;` 多主分类 hint 保留）；
+    隔离运行时 `--version` 输出 `t9-installer 0.1.0.0~alpha1（Qt 6 / DTK 6 (6.7.52)）`、
+    `t9-settings 0.1.0.0~alpha1`；随包 `rime-lua` 3 文件大小/哈希与 manifest 一致（framework=fcitx4）。
+    构建环境：Deepin 25 chroot，dpkg 1.22.6deepin10、debhelper 13.24.2、cmake 3.31.4、
+    qt6-base-dev 6.8.0+dfsg-0deepin42、libdtk6core/libdtk6widget 6.7.52、gcc 12.3.0-17deepin19、
+    desktop-file-validate 0.28。详细记录 `.tmp/package-alpha1/deepin/report.md`（历史 attempt2
+    失败归档 `logs/attempt2-*` 保留）。
+  - **历史 UOS 20（Qt5/DTK5，fcitx4-only；在 UOS 主机打包，t8）**：`.tmp/package-alpha1/uos/cn.org.huansoft.xiaobai-t9-ime_0.1.0.0~alpha1-1_amd64.deb`，
+    **12,086,728 字节**，SHA-256 `4bec3dc6b8f3e83756b7cedffd953b4449379b6a39f50b58ccc730eead932375`；
+    `Installed-Size: 39292`，`Depends` 仅 Qt5/DTK5 栈（`libc6 (>= 2.14), libdtkcore5 (>= 5.6), libdtkgui5 (>= 5.6), libdtkwidget5 (>= 5.6), libgcc1 (>= 1:3.0), libqt5core5a (>= 5.11.0~rc1), libqt5dbus5 (>= 5.0.2), libqt5gui5 (>= 5.11.0~rc1), libqt5network5 (>= 5.0.2), libqt5printsupport5 (>= 5.0.2), libqt5widgets5 (>= 5.2.0~alpha1), libqt5xml5 (>= 5.0.2), libstdc++6 (>= 5)`），
+    历史 t3 旧规则包混入的 `libboost*1.67`/`libgoogle-glog`/`gflags`/`leveldb`/`marisa`/`opencc2`/`yaml-cpp`
+    等 UOS-only 库名已消除；包内 74 个常规文件、7 条软链（6 条 `/usr/share` + `librime.so.1`）、
+    `md5sums` 74/74；本地 `verify.sh` **255 PASS / 0 FAIL**、远端 `remote-verify.log`
+    **98 PASS / 0 FAIL**；`desktop-file-validate` 6/6 退出 0（UOS 真实工具）；`--version` 输出
+    `t9-installer 0.1.0.0~alpha1（Qt 5 / DTK 5 (5.6.16)）`、`t9-settings 0.1.0.0~alpha1`；
+    `MANIFEST_VERIFY=PASS version=1.4.0+dfsg1-2+lua5.3.6 framework=fcitx4`。构建环境：UOS 20
+    主机，qtbase5-dev 5.11.3.84-1+dde、qttools5 5.11.3.3-1+dde+sign、DTK 5.6.16/5.6.20。
+    历史 t3 旧规则包 12,086,816 字节（SHA-256 `eecb59e775724af7ce15ae70092d1cf05b6eaa5147e9fc41abf96e6a766baa93`）
+    已归档于 `t3-old-rules/`（仅历史）；详细记录 `.tmp/package-alpha1/uos/report.md`
+    （首次远端正则误报归档 `remote-verify-first-run-failed.log`）。
+  - **6 条 `/usr/share` 软链实测**：两包内均为 3 个 `.desktop` → `/usr/share/applications/`、3 个 SVG → `/usr/share/icons/hicolor/scalable/apps/`，均指向 `/opt/apps/cn.org.huansoft.xiaobai-t9-ime/entries/` 对应文件（另 1 条包内 `librime.so.1` 相对软链）；两包 `verify.sh` 均核对通过。
+  - **限制**：本机与 UOS 主机均无 `lintian`（未运行）；两包均只做解包校验与隔离运行时探针，
+    未在真实系统安装/卸载、未做 GUI 人工验收；UOS 20 仅按 fcitx4 栈验收，未安装/测试/提示
+    fcitx5；已知问题 F1 保留（见 `docs/verification.md` §13.3、§14），**人工验收时确认接受或后续修复**。历史中间 alpha2 包
+    （UOS t11 12,068,040 字节 `4728eeb1…4264e`、主树 t18 11,155,128 字节）与 UOS t3 旧规则
+    alpha1 包不再作为当前交付。

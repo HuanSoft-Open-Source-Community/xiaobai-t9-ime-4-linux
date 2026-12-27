@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 运行环境探测：Qt/DTK、librime 及插件、fcitx4/fcitx5、rime_deployer、onboard、pkexec。
 #pragma once
 
@@ -21,6 +21,17 @@ struct RimeRuntimeInfo {
     QString rimeDeployerPath;
     QStringList rimeSharedDataDirs; // 实际存在的共享数据目录
     bool rimeSharedDefaultFound = false;
+
+    // 随包 Rime Lua 运行库（fcitx4）与 Lua 就绪状态
+    bool runtimeBundled = false;     // 找到随包运行库目录与 manifest.json
+    bool runtimeValid = false;       // manifest 与文件校验通过
+    bool runtimeDeployed = false;    // 当前用户 fcitx4 库目录已部署同版本运行库
+    bool rimeLuaReady = false;       // 系统 librime 带 lua 插件，或 fcitx4 已部署随包运行库
+    QString runtimeVersion;
+    QString runtimeDirectory;
+    QString runtimeDetail;
+    QString runtimeUserLibDir;
+    QString runtimeMarkerPath;
 };
 
 struct FcitxInfo {
@@ -83,6 +94,8 @@ struct ProbeOptions {
     bool detectRunning = true;
     /// 指定优先框架（即使同时检测到多个，也优先选择它；未安装时仍回退自动选择）。
     FcitxFramework preferredFramework = FcitxFramework::Unknown;
+    /// 应用可执行文件所在目录（用于解析随包 Rime Lua 运行库等应用资源；留空则用编译期路径）。
+    QString appDir;
 };
 
 class EnvironmentProbe {

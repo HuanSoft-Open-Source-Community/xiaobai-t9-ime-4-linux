@@ -20,8 +20,8 @@
         <translation>License and project links</translation>
     </message>
     <message>
-        <source>许可证：Linux 新增代码采用 MIT；方案负载源自上游小白 T9，遵循 GNU GPL v3。</source>
-        <translation>License: new Linux code uses MIT; schema payloads derive from upstream Xiaobai T9 and are under GNU GPL v3.</translation>
+        <source>许可证：Linux 新增代码与方案负载均采用 GNU GPL v3（GPL-3.0-or-later）；随包第三方组件许可见项目文档。</source>
+        <translation>License: new Linux code and schema payloads are under GNU GPL v3 (GPL-3.0-or-later); bundled third-party components are documented in the project documentation.</translation>
     </message>
     <message>
         <source>打开项目官网</source>
@@ -246,6 +246,10 @@ Hint: %1</translation>
     <message>
         <source>正在执行修复：%1…</source>
         <translation>Running repair: %1…</translation>
+    </message>
+    <message>
+        <source>诊断检查列表</source>
+        <translation>Diagnostic check list</translation>
     </message>
 </context>
 <context>
@@ -702,6 +706,18 @@ Hint: %1</translation>
         <source>fcitx4 的当前方案查询未实现（fcitx4 仅提供状态查询）</source>
         <translation>Current schema query is not implemented for fcitx4 (fcitx4 only provides status queries)</translation>
     </message>
+    <message>
+        <source>部署 Rime Lua 运行库</source>
+        <translation>Deploy Rime Lua runtime</translation>
+    </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</source>
+        <translation>The system librime lacks the Lua addon; the bundled Rime Lua runtime was deployed (%1, user directory %2)</translation>
+    </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，可部署随包 Rime Lua 运行库（%1）到用户目录，无需系统插件包</source>
+        <translation>The system librime lacks the Lua addon; the bundled Rime Lua runtime (%1) can be deployed to the user directory without a system addon package</translation>
+    </message>
 </context>
 <context>
     <name>SettingsCli</name>
@@ -1035,6 +1051,46 @@ Hint: %1</translation>
     <message>
         <source>未知的修复动作：%1</source>
         <translation>Unknown repair action: %1</translation>
+    </message>
+    <message>
+        <source>部署 Rime Lua 运行库</source>
+        <translation>Deploy Rime Lua runtime</translation>
+    </message>
+    <message>
+        <source>当前输入法框架不需要随包 Rime Lua 运行库（仅 fcitx4 使用）</source>
+        <translation>The current input method framework does not need the bundled Rime Lua runtime (fcitx4 only)</translation>
+    </message>
+    <message>
+        <source>随包 Rime Lua 运行库无效：%1</source>
+        <translation>Invalid bundled Rime Lua runtime: %1</translation>
+    </message>
+    <message>
+        <source>未找到随包 Rime Lua 运行库：%1</source>
+        <translation>Bundled Rime Lua runtime not found: %1</translation>
+    </message>
+    <message>
+        <source>部署 Rime Lua 运行库失败：%1</source>
+        <translation>Failed to deploy the Rime Lua runtime: %1</translation>
+    </message>
+    <message>
+        <source>Rime Lua 运行库已是最新（%1）</source>
+        <translation>Rime Lua runtime is already up to date (%1)</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1 并重启 %2</source>
+        <translation>Deployed Rime Lua runtime %1 and restarted %2</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</source>
+        <translation>Deployed Rime Lua runtime %1, but restarting %2 failed: %3</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，重启 %2 后生效</source>
+        <translation>Deployed Rime Lua runtime %1; takes effect after restarting %2</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</source>
+        <translation>Deployed Rime Lua runtime %1; %2 is not running, so it takes effect on next start</translation>
     </message>
 </context>
 <context>
@@ -1462,28 +1518,12 @@ Hint: %1</translation>
         <translation>Note: %1</translation>
     </message>
     <message>
-        <source>选择受管主题后可编辑图片组；预设与只读主题可先“创建副本”。</source>
-        <translation>Select a managed theme to edit image groups; for presets and read-only themes, use &quot;Create copy&quot; first.</translation>
-    </message>
-    <message>
-        <source>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组，请先“创建副本”。</source>
-        <translation>The built-in preset &quot;%1&quot; is a read-only template; applying it with &quot;Pair light and dark&quot; checked will materialize a managed theme. To customize image groups, use &quot;Create copy&quot; first.</translation>
-    </message>
-    <message>
-        <source>正在编辑受管主题“%1”：图片组修改只保存在内存中，点击“保存编辑”后写入。</source>
-        <translation>Editing managed theme &quot;%1&quot;: image group changes are kept in memory only and are written after clicking &quot;Save edits&quot;.</translation>
-    </message>
-    <message>
         <source>无法读取受管主题“%1”的草稿：%2</source>
         <translation>Cannot read the draft for managed theme &quot;%1&quot;: %2</translation>
     </message>
     <message>
         <source>受管主题“%1”当前不可编辑。</source>
         <translation>Managed theme &quot;%1&quot; cannot be edited currently.</translation>
-    </message>
-    <message>
-        <source>“%1”为只读主题；请先“创建副本”再编辑图片组。</source>
-        <translation>&quot;%1&quot; is a read-only theme; use &quot;Create copy&quot; before editing image groups.</translation>
     </message>
     <message>
         <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝）</source>
@@ -1919,6 +1959,178 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
         <source>[成功] 已清除软键盘背景（Onboard 恢复默认背景；重启 Onboard 后生效）</source>
         <translation>[OK] Onboard background cleared (Onboard returns to its default background; restart Onboard to apply)</translation>
     </message>
+    <message>
+        <source>主题列表</source>
+        <translation>Theme list</translation>
+    </message>
+    <message>
+        <source>选择要预览、应用或编辑的 fcitx5 classicui 主题</source>
+        <translation>Select an fcitx5 classicui theme to preview, apply, or edit</translation>
+    </message>
+    <message>
+        <source>%1的模式</source>
+        <translation>%1 mode</translation>
+    </message>
+    <message>
+        <source>为%1选择 PNG</source>
+        <translation>Choose a PNG for %1</translation>
+    </message>
+    <message>
+        <source>重置图片组：%1</source>
+        <translation>Reset image group: %1</translation>
+    </message>
+    <message>
+        <source>重置全部颜色</source>
+        <translation>Reset all colors</translation>
+    </message>
+    <message>
+        <source>把全部颜色恢复为读取主题时的值（尚未保存）</source>
+        <translation>Restore all colors to the values from when the theme was read (not saved yet)</translation>
+    </message>
+    <message>
+        <source>编辑 fcitx5 classicui 主题的文字与底色：修改实时反映在下方离线预览中，点击“保存编辑”后与图片组一起原子写入。输入格式为 #RRGGBB 或 #RRGGBBAA；面板/高亮/菜单底色会同步对应图片组的填充色。</source>
+        <translation>Edit the text and background colors of the fcitx5 classicui theme: changes are reflected immediately in the offline preview below, and are written atomically together with the image groups after clicking &quot;Save edits&quot;. Use #RRGGBB or #RRGGBBAA; the panel/highlight/menu background colors also update the fill color of the corresponding image group.</translation>
+    </message>
+    <message>
+        <source>颜色项</source>
+        <translation>Color item</translation>
+    </message>
+    <message>
+        <source>色块</source>
+        <translation>Swatch</translation>
+    </message>
+    <message>
+        <source>十六进制</source>
+        <translation>Hex</translation>
+    </message>
+    <message>
+        <source>主题键</source>
+        <translation>Theme key</translation>
+    </message>
+    <message>
+        <source>fcitx5 classicui 主题键：%1</source>
+        <translation>fcitx5 classicui theme key: %1</translation>
+    </message>
+    <message>
+        <source>选择颜色（%1）</source>
+        <translation>Choose color (%1)</translation>
+    </message>
+    <message>
+        <source>选择颜色：%1</source>
+        <translation>Choose color: %1</translation>
+    </message>
+    <message>
+        <source>输入 #RRGGBB 或 #RRGGBBAA，例如 #112233 或 #112233ff。</source>
+        <translation>Enter #RRGGBB or #RRGGBBAA, for example #112233 or #112233ff.</translation>
+    </message>
+    <message>
+        <source>%1（十六进制）</source>
+        <translation>%1 (hex)</translation>
+    </message>
+    <message>
+        <source>恢复为读取主题时的值（尚未保存）</source>
+        <translation>Restore to the value from when the theme was read (not saved yet)</translation>
+    </message>
+    <message>
+        <source>重置颜色：%1</source>
+        <translation>Reset color: %1</translation>
+    </message>
+    <message>
+        <source>选择受管主题后可编辑图片组与颜色；预设与只读主题可先“创建副本”。</source>
+        <translation>Select a managed theme to edit image groups and colors; create a copy first for presets and read-only themes.</translation>
+    </message>
+    <message>
+        <source>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组或颜色，请先“创建副本”。</source>
+        <translation>Built-in preset &quot;%1&quot; is a read-only template; when &quot;Pair light and dark&quot; is checked, applying the preset materializes it as a managed theme. To customize image groups or colors, create a copy first.</translation>
+    </message>
+    <message>
+        <source>正在编辑受管主题“%1”：图片组与颜色修改只保存在内存中，点击“保存编辑”后写入。</source>
+        <translation>Editing managed theme &quot;%1&quot;: image group and color changes are kept in memory only and are written after clicking &quot;Save edits&quot;.</translation>
+    </message>
+    <message>
+        <source>“%1”为只读主题；请先“创建副本”再编辑图片组与颜色。</source>
+        <translation>&quot;%1&quot; is a read-only theme; create a copy before editing image groups and colors.</translation>
+    </message>
+    <message>
+        <source>颜色输入无效，请先修正或重置。</source>
+        <translation>Invalid color input; fix or reset it first.</translation>
+    </message>
+    <message>
+        <source>候选文字颜色</source>
+        <translation>Candidate text color</translation>
+    </message>
+    <message>
+        <source>预编辑高亮文字颜色</source>
+        <translation>Preedit highlight text color</translation>
+    </message>
+    <message>
+        <source>预编辑高亮底色</source>
+        <translation>Preedit highlight background</translation>
+    </message>
+    <message>
+        <source>高亮候选文字颜色</source>
+        <translation>Highlighted candidate text color</translation>
+    </message>
+    <message>
+        <source>菜单文字颜色</source>
+        <translation>Menu text color</translation>
+    </message>
+    <message>
+        <source>菜单高亮文字颜色</source>
+        <translation>Menu highlight text color</translation>
+    </message>
+    <message>
+        <source>菜单高亮底色</source>
+        <translation>Menu highlight background</translation>
+    </message>
+    <message>
+        <source>选择颜色 - %1</source>
+        <translation>Choose color - %1</translation>
+    </message>
+    <message>
+        <source>已修改颜色“%1”（尚未保存）。</source>
+        <translation>Color &quot;%1&quot; changed (not saved yet).</translation>
+    </message>
+    <message>
+        <source>已重置颜色“%1”为读取时的值（尚未保存）。</source>
+        <translation>Color &quot;%1&quot; reset to the value from when it was read (not saved yet).</translation>
+    </message>
+    <message>
+        <source>已重置全部颜色为读取时的值（尚未保存）。</source>
+        <translation>All colors reset to the values from when they were read (not saved yet).</translation>
+    </message>
+    <message>
+        <source>当前颜色与读取主题时一致</source>
+        <translation>Colors match the values from when the theme was read</translation>
+    </message>
+    <message>
+        <source>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</source>
+        <translation>Invalid color input: %1. Enter a #RRGGBB or #RRGGBBAA hex color.</translation>
+    </message>
+    <message>
+        <source>、</source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <source>预编辑高亮字</source>
+        <translation>Preedit highlight text</translation>
+    </message>
+    <message>
+        <source>预编辑高亮底</source>
+        <translation>Preedit highlight background</translation>
+    </message>
+    <message>
+        <source>菜单高亮字</source>
+        <translation>Menu highlight text</translation>
+    </message>
+    <message>
+        <source>菜单高亮底</source>
+        <translation>Menu highlight background</translation>
+    </message>
+    <message>
+        <source>[失败] 保存编辑：颜色输入无效（%1），请输入 #RRGGBB 或 #RRGGBBAA。</source>
+        <translation>[Failed] Save edits: invalid color input (%1); enter #RRGGBB or #RRGGBBAA.</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
@@ -2230,6 +2442,10 @@ fcitx-rime addon not detected</translation>
         <source>未检测到受支持的输入法框架（UOS V20 需要 fcitx4）</source>
         <translation>No supported input method framework detected (UOS V20 requires fcitx4)</translation>
     </message>
+    <message>
+        <source>Rime Lua 运行库：%1（用户目录）</source>
+        <translation>Rime Lua runtime: %1 (user directory)</translation>
+    </message>
 </context>
 <context>
     <name>T9CheckBox</name>
@@ -2525,6 +2741,10 @@ Managed files: xiaobai_simp.custom.yaml, default.custom.yaml, bmzs.txt</translat
     <message>
         <source>[失败] 未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法写入设置。</source>
         <translation>[Failed] No supported input method framework detected (UOS V20 requires fcitx4); cannot write settings.</translation>
+    </message>
+    <message>
+        <source>每页候选数</source>
+        <translation>Candidates per page</translation>
     </message>
 </context>
 <context>

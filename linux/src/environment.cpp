@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/environment.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -20,6 +21,7 @@
 #include "t9linux/fcitx_controller.h"
 #include "t9linux/process.h"
 #include "t9linux/rime_deployer.h"
+#include "t9linux/rime_runtime.h"
 #include "t9linux/xdg_paths.h"
 
 namespace t9 {
@@ -272,6 +274,10 @@ QStringList Environment::issues() const
     if (!rime.librimeFound) {
         list.append(QStringLiteral("未找到 librime 运行库（librime1）"));
     }
+    if (activeFramework == FcitxFramework::Fcitx4 && !rime.rimeLuaReady) {
+        list.append(QStringLiteral("当前 fcitx4 的 librime 缺少 Lua 插件，且尚未部署随包 Rime Lua 运行库；"
+                                   "T9 方案的选词记忆、emoji 与编码显示将不可用（可重新启动 t9-onboard 或运行安装器修复）"));
+    }
     if (!rime.rimeDeployerFound) {
         list.append(QStringLiteral("未找到 rime_deployer（librime-bin）"));
     }
@@ -312,6 +318,15 @@ QString Environment::summary() const
                       rime.librimeVersion.isEmpty() ? QString() : QStringLiteral("（版本 %1）").arg(rime.librimeVersion));
     lines << QStringLiteral("librime 插件：%1")
                  .arg(rime.rimePlugins.isEmpty() ? QStringLiteral("无") : rime.rimePlugins.join(QStringLiteral("、")));
+    lines << QStringLiteral("Rime Lua 运行库：%1（随包：%2；用户目录：%3；Lua 就绪：%4）")
+                 .arg(rime.runtimeDeployed ? QStringLiteral("已部署")
+                                           : (rime.runtimeValid ? QStringLiteral("未部署") : QStringLiteral("不可用")),
+                      rime.runtimeBundled ? (rime.runtimeValid
+                                                     ? rime.runtimeDirectory + QStringLiteral("（版本 %1）").arg(rime.runtimeVersion)
+                                                     : rime.runtimeDirectory + QStringLiteral("（") + rime.runtimeDetail + QStringLiteral("）"))
+                                          : QStringLiteral("未找到"),
+                      rime.runtimeUserLibDir.isEmpty() ? QStringLiteral("无") : rime.runtimeUserLibDir,
+                      rime.rimeLuaReady ? QStringLiteral("是") : QStringLiteral("否"));
     lines << QStringLiteral("rime_deployer：%1")
                  .arg(rime.rimeDeployerFound ? rime.rimeDeployerPath : QStringLiteral("未找到"));
     lines << QStringLiteral("Rime 共享数据：%1")
@@ -366,6 +381,21 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
     result.dtkVersion = QString::fromLatin1(T9_DTK_VERSION);
 
     probeRime(paths, env, &result);
+    const QString appDir = !options.appDir.isEmpty()
+            ? options.appDir
+            : (QCoreApplication::instance() ? QCoreApplication::applicationDirPath() : QString());
+    const RimeRuntimeBundle bundle = RimeRuntime::resolveBundle(appDir, QString(), paths.systemRoot());
+    result.rime.runtimeBundled = bundle.present;
+    result.rime.runtimeValid = bundle.valid;
+    result.rime.runtimeVersion = bundle.version;
+    result.rime.runtimeDirectory = bundle.directory;
+    result.rime.runtimeDetail = bundle.valid ? QString() : bundle.detail;
+    result.rime.runtimeUserLibDir = RimeRuntime::userLibDir(paths);
+    result.rime.runtimeMarkerPath = RimeRuntime::markerPath(paths);
+    if (bundle.valid) {
+        QString deployDetail;
+        result.rime.runtimeDeployed = RimeRuntime::isDeployed(paths, bundle, &deployDetail);
+    }
     result.fcitx5 = probeFcitx(FcitxFramework::Fcitx5, paths, env, options.detectRunning);
     result.fcitx4 = probeFcitx(FcitxFramework::Fcitx4, paths, env, options.detectRunning);
 
@@ -394,6 +424,8 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
         selected = FcitxFramework::Fcitx4;
     }
     result.activeFramework = selected;
+    result.rime.rimeLuaReady = result.rime.rimePlugins.contains(QStringLiteral("lua"))
+            || (selected == FcitxFramework::Fcitx4 && result.rime.runtimeDeployed);
 
     const QString onboardBinary = Executables::find(QStringLiteral("onboard"), env);
     result.onboard.installed = !onboardBinary.isEmpty();

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // fcitx4 / fcitx5 运行控制适配：目录与 profile 路径、重载、启动、切换输入法。
 #pragma once
 
@@ -40,8 +40,9 @@ public:
     ///   退出码非 0 视为未运行；stdout 为 "1" 时须同时具备总线与进程证据（避免把
     ///   沙箱外/不可用环境中的状态输出误报为运行中）；stdout 为空时须有总线或进程证据；
     ///   stdout 为 "0"/"2" 时须有至少一项证据；其它输出视为无法识别并给出 error。
-    /// - fcitx4（UOS V20 已验证）：`fcitx-remote` 输出 "1"/"2" 视为运行中，
-    ///   "0" 视为未运行，其他输出视为无法确认。
+    /// - fcitx4（UOS V20 已验证）：`fcitx-remote` 无参数退出码为 0 且输出 "0"/"1"/"2" 均视为
+    ///   守护进程正在运行（"0" 表示未激活/关闭，而非未运行）；仅非 0 退出码视为未运行；
+    ///   退出码 0 但输出为空或其他内容视为无法确认并给出 error。
     bool isRunning(QString *error = nullptr, int timeoutMs = 2000) const;
 
     /// 重载配置：执行前先确认正在运行（未运行或无法确认时返回 started=false 且不执行命令），
@@ -52,11 +53,18 @@ public:
     ProcessResult start(int timeoutMs = 5000) const;
     /// 切换当前输入法：`fcitx5-remote -s <im>` / `fcitx-remote -s <im>`。
     ProcessResult activateInputMethod(const QString &imName, int timeoutMs = 5000) const;
+    /// 退出运行中的 fcitx（fcitx4 兼容设计：`fcitx-remote -e`；fcitx5：`fcitx5-remote -e`）。
+    /// 未运行时返回 started=true 的 no-op 结果（exitCode=0），不误报失败。
+    ProcessResult exitDaemon(int timeoutMs = 5000) const;
+    /// 重启守护进程（先退出再 `-d` 启动），用于部署/替换 fcitx 用户库后让新库生效。
+    /// 未运行时仅执行启动；退出失败时返回该失败结果而不启动。
+    ProcessResult restart(int exitTimeoutMs = 5000, int startTimeoutMs = 5000) const;
 
     Command checkRunningCommand() const;
     Command reloadCommand() const;
     Command startCommand() const;
     Command activateInputMethodCommand(const QString &imName) const;
+    Command exitCommand() const;
 
 private:
     FcitxFramework framework_;

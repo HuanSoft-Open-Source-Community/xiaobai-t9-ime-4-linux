@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
-// 皮肤设置页：浏览/应用 fcitx5 classicui 预设与主题、编辑 8 组图片、导入导出 .t9skin 与离线预览。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 皮肤设置页：浏览/应用 fcitx5 classicui 预设与主题、编辑 8 组图片与主题颜色项、
+// 导入导出 .t9skin 与离线预览。
 //
 // 页面只负责界面与离线预览；所有读写、事务、键级 INI 修补与重载均委托 SkinStore
 // （core 库仅写入用户 XDG 目录，见 docs/skin-audit.md §7、§8）。
@@ -22,7 +23,6 @@
 #include "t9linux/framework.h"
 #include "t9linux/xdg_paths.h"
 
-class QCheckBox;
 class QEvent;
 class QPushButton;
 class QStandardItemModel;
@@ -31,8 +31,10 @@ namespace Dtk {
 namespace Widget {
 class DComboBox;
 class DLabel;
+class DLineEdit;
 class DListView;
 class DSuggestButton;
+class DSwitchButton;
 class DWarningButton;
 } // namespace Widget
 } // namespace Dtk
@@ -49,7 +51,7 @@ public:
     /// 二次确认（删除/重置/覆盖外部修改）。返回 true 表示确认继续；未设置时弹出 DDialog（默认焦点在取消）。
     using ConfirmHandler = std::function<bool(const QString &title, const QString &message, const QString &confirmText)>;
     /// 路径选择（导入选目录/文件、导出选目录）。directory=true 时选择已存在目录，否则选择文件。
-    /// 未设置时使用 QFileDialog，仅用于选择，不直接写盘。返回空字符串表示取消。
+    /// 未设置时使用 DFileDialog，仅用于选择，不直接写盘。返回空字符串表示取消。
     using PathChooser = std::function<QString(bool directory, const QString &title, const QString &startDir,
                                               const QString &nameFilter)>;
 
@@ -109,6 +111,18 @@ private:
     void updatePreview();
     void showResult(const QString &text, bool ok);
     void emitMessage(const QString &text, bool ok);
+
+    // 颜色编辑（fcitx5 classicui 主题颜色项，随草稿一起保存/重置）
+    void updateColorEditors();
+    void updateColorState();
+    void onColorTextChanged(int index, const QString &text);
+    void chooseColor(int index);
+    void resetColor(int index);
+    void resetAllColors();
+    bool applyColorValue(int index, const QString &text, bool updateText);
+    void setColorEditText(int index, const QString &text);
+    QString colorDisplayName(int index) const;
+    bool colorDirty(int index) const;
 
     // 软键盘背景（Onboard，独立于 fcitx5 皮肤与皮肤库写入条件）
     void refreshOnboard();
@@ -184,7 +198,8 @@ private:
     Dtk::Widget::DListView *list_ = nullptr;
     Dtk::Widget::DLabel *infoLabel_ = nullptr;
     Dtk::Widget::DSuggestButton *applyBtn_ = nullptr;
-    QCheckBox *pairCheck_ = nullptr;
+    Dtk::Widget::DLabel *pairLabel_ = nullptr;
+    Dtk::Widget::DSwitchButton *pairCheck_ = nullptr;
     QPushButton *copyBtn_ = nullptr;
     QPushButton *importBtn_ = nullptr;
     QPushButton *exportBtn_ = nullptr;
@@ -198,8 +213,17 @@ private:
     std::array<QPushButton *, kSkinImageRoleCount> rolePngBtn_{};
     std::array<QPushButton *, kSkinImageRoleCount> roleResetBtn_{};
     std::array<Dtk::Widget::DLabel *, kSkinImageRoleCount> roleState_{};
-    QCheckBox *saveApplyCheck_ = nullptr;
+    Dtk::Widget::DLabel *saveApplyLabel_ = nullptr;
+    Dtk::Widget::DSwitchButton *saveApplyCheck_ = nullptr;
     Dtk::Widget::DSuggestButton *saveBtn_ = nullptr;
+
+    // 颜色编辑
+    QList<Dtk::Widget::DLineEdit *> colorEdits_;
+    QList<QPushButton *> colorSwatchBtns_;
+    QList<QPushButton *> colorResetBtns_;
+    QPushButton *colorResetAllBtn_ = nullptr;
+    Dtk::Widget::DLabel *colorError_ = nullptr;
+    QStringList invalidColorKeys_;
 
     // 离线预览与结果
     Dtk::Widget::DLabel *previewNote_ = nullptr;

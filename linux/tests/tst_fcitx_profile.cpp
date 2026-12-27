@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // FcitxProfile 单元测试：fcitx5 分组 profile 与 fcitx4 [Profile] 的启用/默认/幂等/保留行为。
 #include "test_support.h"
 

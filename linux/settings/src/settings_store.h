@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 T9 设置的持久化：只写用户 Rime 目录中的 custom patch 与 bmzs.txt。
 //
 // 受管键与取值规则见 docs/rime-audit.md §5.7：除 bmzs.txt 外全部写在用户级

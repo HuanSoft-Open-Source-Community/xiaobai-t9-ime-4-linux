@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # 将 CMake 安装前缀（<app-root>/files）整理为 UOS /opt/apps 标准应用布局：
 #   <app-root>/entries/applications/<appid>.{installer,settings,keyboard}.desktop
 #   <app-root>/entries/icons/hicolor/scalable/apps/<appid>.{installer,settings,keyboard}.svg

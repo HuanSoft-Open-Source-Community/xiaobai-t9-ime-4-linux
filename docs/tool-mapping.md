@@ -4,13 +4,13 @@
 
 ## 1. 审计范围、依据与限制
 
-- **上游只读副本**：`.tmp/upstreams/xiaobai-t9`（来自 `xiaobait9-2025.11.24` 源码包）。审计对象：`t9keyboard/`、`numkeyboard/`、`t9configui/`、`helpme/`、`t9s2t/`、`ceui/`、`t9skin/`，以及它们依赖的 `output/data/*.yaml`、`output/data/lua/*.lua`、`output/rime.lua`、`output/install.nsi`、`output/rime-install-config.bat`。
-- **复用现有 Rime，不打包引擎**：本项目不编译、不内置、不分发 librime / fcitx5-rime / rime_deployer / Rime 引擎或插件运行时；部署器与工具直接调用宿主已有的 fcitx5-rime、librime 及 `rime_deployer`。仓库只保留 Xiaobai T9 方案文件（`scheme/`）与部署/配套工具。
-- **Linux 侧运行依据**：宿主 rootfs 中实际安装的 Deepin 25 组件：`onboard 1.4.1.1-deepin9`、`fcitx5 5.1.x`、`fcitx5-rime 5.1.10-2deepin1`、`rime_deployer/rime_patch`、`librime-plugin-lua`、`fcitx5-configtool`、`fcitx5-remote`。命令与接口均在该环境实测（只读探测），详见各节“依据”。
+- **上游只读副本**：历史临时路径 `.tmp/upstreams/xiaobai-t9`（来自 `xiaobait9-2025.11.24` 源码包；审计结束后已清理，仅保留 `.tmp/upstream-xiaobai-t9-LICENSE.txt`、`.tmp/upstream-xiaobai-t9-README.md` 供核对）。审计对象：`t9keyboard/`、`numkeyboard/`、`t9configui/`、`helpme/`、`t9s2t/`、`ceui/`、`t9skin/`，以及它们依赖的 `output/data/*.yaml`、`output/data/lua/*.lua`、`output/rime.lua`、`output/install.nsi`、`output/rime-install-config.bat`。
+- **复用现有 Rime，不替换系统引擎**：部署器与工具直接调用宿主已有的 `fcitx5-rime` / `fcitx4-rime`、librime 与 `rime_deployer`；默认构建不编译 Rime。仓库除 Xiaobai T9 方案文件（`scheme/`）与部署/配套工具外，随包提供在 UOS 20 上预构建的 fcitx4 Rime Lua 运行库（`linux/vendor/rime-lua/`：librime 1.4.0 + librime-lua d284336 + Lua 5.3.6 + fcitx-rime 0.3.2），仅由安装器/`t9-onboard` 部署到当前用户 `$XDG_CONFIG_HOME/fcitx/lib` 与 `$XDG_DATA_HOME/t9linux/rime-lua/installed.json`，不替换系统库目录，fcitx5 环境跳过。
+- **Linux 侧运行依据**：宿主 rootfs 中实际安装的 Deepin 25 组件：`onboard 1.4.1.1-deepin9`、`fcitx5 5.1.x`、`fcitx5-rime 5.1.10-2deepin1`、`rime_deployer/rime_patch`、`librime-plugin-lua`、`fcitx5-configtool`、`fcitx5-remote`。命令与接口均在该环境实测（只读探测），详见各节“依据”。UOS 20 原机验证环境（alpha1-3 t3，2026-12-26，172.16.83.128；历史 alpha1-2 真机 192.168.4.14）为 Qt 5.11.3 / DTK 5.6.16 / fcitx 4.2.9 / onboard 1.4.1.23 / librime 1.4.0（真桌面 X:0、`QT_QPA_PLATFORM=xcb`、DXCB extents `1,1,1,1`；t17 收尾记录见 `docs/verification.md` §13.3，alpha1-2 见 §15，历史 §7）。
 - **限制**：
   - Windows 工具只做了源码静态审计，没有在 Windows 上运行对照。
-  - 宿主 rootfs（Deepin 25）中没有 fcitx4 的可执行文件与包；fcitx4 路径已在 UOS 20 的 `master-uos-v20` 工作树（Qt 5.11.3 / DTK 5.6.16 / fcitx 4.2.9 / glibc 2.28）完成最终同步、全量构建与真实只读检查（见 `docs/verification.md` §7、§10.2），主树 Deepin 25 环境未运行 fcitx4。
-  - `onboard` 实际弹出窗口与用户在真实输入焦点下按键仍待真实桌面会话验证；隔离 XDG 下的安装/部署/输入探针与 GUI 验证结果见 `docs/verification.md`。本文主要记录上游源码/接口审计事实。
+  - 宿主 rootfs（Deepin 25）中没有 fcitx4 的可执行文件与包；fcitx4 与 Qt5/DTK5 路径已在 UOS 20 原机 172.16.83.128 工作树（`master-uos-v20`，`.tmp/uos-v20`，Qt 5.11.3 / DTK 5.6.16 / fcitx 4.2.9 / glibc 2.28）完成 `T9_BUILD_SETTINGS/INSTALLER/TESTS/TRANSLATIONS=ON` Ninja 全量构建、CTest 28/28（alpha1-3 真机 7215 checks，见 `docs/verification.md` §16.2；历史 alpha1-2 7189 checks 见 §15；t17 收尾历史 127/127 步、7056 checks 见 §13.3）、真实 DDE fcitx4 运行状态/重载与 status0 夹具复核（§16.3）、历史真机 Rime 部署事务验证、真桌面标题栏/页面核验与随包 Rime Lua 运行库探针验证（见 §13.3、§15、§16；历史 §7、§12、§10.4），主树 Deepin 25 环境未运行 fcitx4（判定由单元测试覆盖）。
+  - `onboard` 已在 UOS 20 真桌面验证用户布局加载与工具栏 `move` 拖动（t10，`.tmp/uos-transfer/t10-onboard3.log`），其余按键点击、真实输入焦点下的输入与 `gsettings` 默认布局持久化仍待真实桌面会话验证；隔离 XDG 下的安装/部署/输入探针与 GUI 验证结果见 `docs/verification.md`。本文主要记录上游源码/接口审计事实。
 
 ### 1.1 安全与合规硬约束（用户确认）
 
@@ -24,10 +24,10 @@
 
 | 上游工具/组件 | 上游职责 | Linux 首版落点 | 首版结论 |
 | --- | --- | --- | --- |
-| `t9keyboard` | Windows 屏幕九宫格键盘（WinForms）+ 全局低级键盘钩子按键重映射 | **onboard** + 自定义 T9 用户布局（`xiaobai-t9.onboard` + 配套 SVG），由控制中心启动/切换 | **已适配**：实现屏幕九宫格输入与翻页/翻选/退格/确认（31 键，含 9 个候选键）；经 `t9-onboard` 包装器可显示用户设置的背景图；物理小键盘 NumLock-off 钩子改键、长按 0 语音、自绘浮窗与 Win+Space **首版不做**；显隐切换由控制中心内置托盘经 Onboard D-Bus 提供，不使用全局键盘钩子 |
+| `t9keyboard` | Windows 屏幕九宫格键盘（WinForms）+ 全局低级键盘钩子按键重映射 | **onboard** + 自定义 T9 用户布局（`xiaobai-t9.onboard` + 配套 SVG），由控制中心启动/切换 | **已适配**：实现屏幕九宫格输入与翻页/翻选/退格/确认（32 键：9 个候选键 + 工具栏 `settings`/`move`/`hide` 与九宫格/方向键区）；`t9-onboard` 启动前自动把布局（以及 fcitx4 下的随包 Rime Lua 运行库）部署到用户目录，并可显示用户设置的背景图；UOS 20 真桌面已验证加载用户布局与 `move` 拖动；物理小键盘 NumLock-off 钩子改键、长按 0 语音、自绘浮窗与 Win+Space **首版不做**；显隐切换由控制中心内置托盘经 Onboard D-Bus 提供，不使用全局键盘钩子 |
 | `numkeyboard` | 针对特定 USB 小键盘（VID `32C2` / PID `0012`）的 WH_KEYBOARD_LL 硬件改键与功能键映射 | 物理小键盘输入直接交给 **Rime `key_binder`**（`KP_*`）+ 自定义 onboard 布局提供功能键；控制中心只展示按键与启动/诊断信息 | **首版不做硬件改键**；小键盘按键语义已由 Rime 方案原生覆盖；硬件驱动级重映射、长按/三击、语音键、鼠标键、提权自启**明确范围外** |
 | `t9configui` | WinForms 设置面板，直接改 schema/weasel/custom.yaml、写注册表与 `bmzs.txt` | **控制中心 GUI**（DTK/Qt/C++）：读取环境状态，通过用户目录 `custom.yaml` patch 与 `bmzs.txt` 实现等价设置，部署后生效 | **已重构**：控制中心 T9 设置页实现全部受管键（选词记忆、短语组合、编码提示、编码展示、候选数量、超四字联想、emoji、颜文字、19 组模糊音、多一码、7 键分隔/筛选、方向键光标/翻页）与恢复默认；事务化写入用户目录 `xiaobai_simp.custom.yaml`/`default.custom.yaml`/`bmzs.txt`，离线只读；Weasel 外观/注册表项不照搬 |
-| `helpme` | WinForms 新手教程：拉起语音/小键盘、Win+Space、模拟输入 `64486` 的 6 步导览 | 控制中心的 **“诊断与修复”** 面板 + 首次使用引导文本；调用真实接口（fcitx5-remote、Rime 部署、onboard、fcitx5-rime D-Bus） | **已重构**（离线 21 项 / 在线 23 项只读诊断 + 6 个修复动作）；Win+Space、鼠标覆盖层、Windows 键盘模拟**不迁移** |
+| `helpme` | WinForms 新手教程：拉起语音/小键盘、Win+Space、模拟输入 `64486` 的 6 步导览 | 控制中心的 **“诊断与修复”** 面板 + 首次使用引导文本；调用真实接口（fcitx5-remote、Rime 部署、onboard、fcitx5-rime D-Bus） | **已重构**（离线 21 项 / 在线 23 项只读诊断 + 7 个修复动作，含部署随包 Rime Lua 运行库）；Win+Space、鼠标覆盖层、Windows 键盘模拟**不迁移** |
 | `t9s2t` | .NET 4.8 托盘语音输入：NAudio + sherpa-onnx，按住 Ctrl+Alt+D 说话，识别后粘贴上屏 | 首版没有可用 Linux 语音引擎/模型资产与授权验证 | **首版范围外**（不提供假按钮；文档明确说明） |
 | `ceui` | README 称“候选词弹窗”，实际源码只枚举 Windows 键盘布局/IME 名称 | Linux 候选界面由 **fcitx5 classicui + Rime** 提供 | **不迁移**；候选 UI 不属于本项目重写范围 |
 | `t9skin` | Weasel 肤色编辑器（编辑 `weasel.yaml` 的 `xiaobai` 配色并调用 WeaselDeployer） | 控制中心**皮肤页**管理 fcitx5 classicui 用户级主题并支持自定义软键盘（Onboard）背景图；能力审计与设置模型见 [`docs/skin-audit.md`](skin-audit.md) | **由皮肤页替代**：不迁移 Weasel 编辑器与 `weasel.yaml` 键名；不伪造皮肤编辑器 |
@@ -56,8 +56,8 @@
   - 配置来自 GSettings schema `org.onboard`（以及 `org.onboard.keyboard` 等），用户配置文件位于 `$XDG_CONFIG_HOME/onboard/` / dconf；
   - 布局选项：`org.onboard layout` 默认 `Compact`。
 - 布局文件由 `.onboard`（XML）和 SVG 面板组成：`LayoutLoaderSVG.py:374-427` 解析 `<key ...>` 属性，按键几何来自 `<panel filename>` 指向的 SVG（`LayoutLoaderSVG.py:684-716`：SVG 相对 `.onboard` 所在目录 `root_layout_dir` 读取，只解析 `rect/path/g` 几何，且每个图形必须有唯一 `id`；`<include>` 才经 `Config.find_layout_filename`（`Config.py:877-891`）在用户/系统布局目录查找）。**仅有一个 `.onboard` 而没有同目录 SVG 不足以渲染出按键**。
-- 内置按钮的 XML 语义（本布局顶部“设置/隐藏”按钮的依据；Onboard 没有 `action`/`command` 之类的按钮属性）：
-  - `layouts/key_defs.xml:187-189` 定义键模板：`quit`（`button='true'`、`label='Quit'`）、`settings`（`button='true'`、`image='preferences.svg'`）、`hide`（`button='true'`、`image='close.svg'`）；布局先 `<include file="key_defs.xml"/>`，再写 `<key id="settings" .../>` / `<key id="hide" .../>`，模板字段自动继承（`LayoutLoaderSVG.py:235-249、385-404`）。
+- 内置按钮的 XML 语义（本布局顶部“设置/移动/隐藏”按钮的依据；Onboard 没有 `action`/`command` 之类的按钮属性）：
+  - `layouts/key_defs.xml:187-190` 定义键模板：`quit`（`button='true'`、`label='Quit'`）、`settings`（`button='true'`、`image='preferences.svg'`）、`hide`（`button='true'`、`image='close.svg'`）、`move`（`button='true'`、`image='move.svg'`）；布局先 `<include file="key_defs.xml"/>`，再写 `<key id="settings" .../>`、`<key id="move" .../>`、`<key id="hide" .../>`，模板字段自动继承（`LayoutLoaderSVG.py:235-249、385-404`）；`move` 为 Onboard 内置移动按钮，按下并拖动可移动键盘窗口（UOS 20 真桌面已验证）。
   - `Keyboard.py:969-995` 的 `_connect_button_controllers` 按 `key.id` 绑定控制器：`BCPreferences`（`Keyboard.py:2829-2834`，`id="settings"`，释放时执行 `run_script("sokSettings")` 打开 Onboard 首选项）；`BCHide`（`Keyboard.py:2696-2706`，`id="hide"`，释放时调用 `keyboard.set_visible(False)` 隐藏屏幕键盘，进程/托盘控制保留以便再次显示）；`BCQuit`（`Keyboard.py:2842+`，`id="quit"`，退出 Onboard 进程）。`BCPreferences` 在 XEmbed/GDM/lockdown 禁用首选项时不可见（`Keyboard.py:2836-2840`）。
   - 图标文件由 `Config.get_image_filename`（`Config.py:993-1004`）先查布局目录 `images/`、再查系统 `/usr/share/onboard/layouts/images/`；Onboard 自带 `preferences.svg` 与 `close.svg` 可直接复用。
 - CLI（`Onboard/Config.py` 选项定义）：
@@ -67,18 +67,18 @@
 
 ### 3.3 Linux 首版 T9 布局设计与按键对照
 
-- 交付物（安装器负责事务安装到用户目录）：
-  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard`（`format="3.2"`，31 个键：29 个输入/功能键（含 9 个候选键）+ 顶部 `settings`/`hide` 按钮）
-  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.svg`（380×413，与 31 个键一一对应的 `<rect id=...>` 几何；Onboard 的 SVG 解析器只读取 `rect/path/g` 几何，不渲染 SVG 文字/图片，键面标签与图标由 `.onboard` 的 `label`/模板 `image` 决定）
+- 交付物（安装器负责事务安装到用户目录；`t9-onboard` 启动前也会从已安装资源目录幂等自动部署布局到 `$XDG_DATA_HOME/onboard/layouts/`，拒绝符号链接、只写用户目录，资源缺失或失败时告警并回退）：
+  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard`（`format="3.2"`，32 个键：29 个输入/功能键（含 9 个候选键）+ 顶部 `settings`/`move`/`hide` 工具栏按钮）
+  - `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.svg`（380×413，与 32 个键一一对应的 `<rect id=...>` 几何；Onboard 的 SVG 解析器只读取 `rect/path/g` 几何，不渲染 SVG 文字/图片，键面标签与图标由 `.onboard` 的 `label`/模板 `image` 决定；工具栏三键等宽）
   - 不写入 `/usr/share/onboard`，不改系统布局。
 - 布局排列（与上游 `Form1.Designer.cs` 的九宫格和方向键十字区对照）：
-  - 顶部工具栏：`settings`（左半宽，`preferences.svg` 图标，点击打开 Onboard 选项/设置）与 `hide`（右半宽，`close.svg` 图标，点击隐藏/关闭屏幕键盘窗口；再次显示由 Onboard 自身/控制中心/托盘控制）；
+  - 顶部工具栏（三键等宽）：`settings`（`preferences.svg` 图标，点击打开 Onboard 选项/设置）、`move`（`move.svg` 图标，Onboard 内置移动按钮，按下并拖动可移动键盘窗口）、`hide`（`close.svg` 图标，点击隐藏/关闭屏幕键盘窗口；再次显示由 Onboard 自身/控制中心/托盘控制）；
   - 候选行（工具栏下方第一行）：`1`–`9` 共 9 个等宽键（`key-cand-1`–`key-cand-9`，主键盘数字 keysym `0x31`–`0x39`，标签 `1`–`9`），用于选择输入法候选：Rime `has_menu` 时 `key_binder` 把普通数字 `1`–`9` 映射为 `KP_1`–`KP_9` 再选择候选；无候选时按 `key_binder` 的 `send_sequence "{n}{Return}"` 提交数字。候选行不参与 T9 编码输入，原有九宫格 `KP_*` 数字键保持不变；
   - 九宫格：第一行 `7 8 9`、第二行 `4 5 6`、第三行 `1 2 3`，第四行 `0` 横跨三列（`7` 键副标签保留 `，。？！`）；
   - 左列：中文标点 `， 。 ？ ！`（`char` 直出）；右列：退格（`⌫ 退格`，`KP_Decimal`）、方向键十字区 `← ↑ →` / `↓`、确认（`↵ 确认`，`KP_Enter`）；
   - 方向键修正为上游十字布局且语义未反转：`←`（`KP_Divide`）→ Rime `Page_Up`（上页）、`→`（`KP_Multiply`）→ `Page_Down`（下页）、`↑`（`KP_Subtract`）→ `Up`（上选）、`↓`（`KP_Add`）→ `Down`（下选）；键面只显示箭头，tooltip 标明“上页/上选/下页/下选（KP_*）”。上游 `Form1.cs:433-493` 中 `/ * - +` 左键为方向键、右键才发送运算符；Linux 版 Onboard 单键不区分左右键，统一发送对应 `KP_*`，在 Rime `has_menu` 时由 `key_binder`（`scheme/xiaobai_simp.schema.yaml:314-317`）转为翻页/翻选。
 - 启动与选择：
-  - 首选启动：`t9-onboard --layout xiaobai-t9 --size 380x413`（包装器定位系统 `onboard` 并保留参数；无包装器时等价于 `onboard --layout xiaobai-t9 --size 380x413`；`-l` 同时接受布局名与文件路径；实现时会把上述用户目录加入检测，见 8.2 的适配项）；
+  - 首选启动：`t9-onboard --layout xiaobai-t9 --size 380x413`（包装器先自动部署用户布局/在 fcitx4 下部署随包 Rime Lua 运行库，再定位系统 `onboard` 并保留参数；无包装器时等价于 `onboard --layout xiaobai-t9 --size 380x413`；`-l` 同时接受布局名与文件路径；实现时会把上述用户目录加入检测，见 8.2 的适配项）；
   - 设为默认：`gsettings set org.onboard layout xiaobai-t9`（只写入用户设置；控制中心提供“启动屏幕键盘（Onboard）”与“设为默认 Onboard 布局”，不静默改宿主配置）；
   - 显示/隐藏/切换其他布局：D-Bus `org.onboard.Onboard` `/org/onboard/Onboard/Keyboard` 的 `Show`/`Hide`/`ToggleVisible` 与 Onboard 自身界面/托盘；控制中心内置托盘（与 `t9-settings` 同进程，不新增第三程序）经 `OnboardAdapter` 调用这组 D-Bus 方法提供显示/隐藏/切换，控制中心状态页提供启动与设为默认布局（见 8.2 第 6 条）。
 - 按键对照（全部使用小键盘 keysym，使 Rime `key_binder` 生效；上游实现与 Rime 依据均已在源码中核对）：
@@ -98,14 +98,15 @@
 | `， 。 ？ ！`（左列） | 左键直接上屏中文标点（右键 ASCII） | 4 个 `char` 字符键（`，` U+FF0C、`。` U+3002、`？` U+FF1F、`！` U+FF01） | 直接字符输入，不经 `key_binder` |
 | `设置`（顶部左，`settings`） | 上游无对应（Linux 新增） | Onboard 内置 `settings` 按钮（`key_defs.xml:188`，`preferences.svg`） | `BCPreferences` → `run_script("sokSettings")` 打开 Onboard 选项/首选项 |
 | `隐藏`（顶部右，`hide`） | 上游无对应（Linux 新增） | Onboard 内置 `hide` 按钮（`key_defs.xml:189`，`close.svg`） | `BCHide` → `keyboard.set_visible(False)` 隐藏屏幕键盘窗口（不退出进程，可由控制中心/托盘再次显示） |
+| `移动`（顶部中，`move`） | 上游无对应（Linux 新增） | Onboard 内置 `move` 按钮（`key_defs.xml:190`，`move.svg`） | 拖动移动键盘窗口（UOS 20 真桌面验证：窗口从 (455,570) 移至 (535,620)） |
 
 - 不在首版 T9 布局中伪造的按键：语音键（依赖 `t9s2t`）、鼠标键、长按 0 语音、字母层等。
 - 明确的移植缺口（首版不做，需如实告知用户）：
    1. **物理小键盘 NumLock 关闭时的改键**（上游用 `WH_KEYBOARD_LL` 把 `KP_Home/KP_Up/...` 改成数字）：本项目不采用系统级键盘拦截、钩子、设备读取或改键工具（不使用 WH_KEYBOARD_LL 等价机制、evdev/uinput、keyd/kanata/interception、udev hwdb、setxkbmap/xmodmap 等）；首版要求物理小键盘在 NumLock 开启状态使用，由 Rime `key_binder` 映射 `KP_*`。
   2. 悬浮窗拖动/透明度/贴边停靠（onboard 自身窗口行为），长按 `0` 触发语音，开机自启（上游写 HKCU Run；Linux 首版由用户手动从控制中心启动，不擅自写桌面自启项）。
   3. 上游 `Form1` 对 `+ - * /` 的“左键方向键/右键运算符”双语义在 Onboard 单键布局中只保留方向键对应的 `KP_*`（由 Rime 转为翻页/翻选）；`Ctrl`/鼠标/字母层等其余行为不逐一复制。
-- 已验证（隔离环境）：`tst_onboard_layout` 结构测试（1107 checks，解析 XML/核对 31 键/候选行 keysym 与位于原键行之上/布局顺序/方向键十字与顺序防反转/SVG 一一对应，见 `docs/verification.md` §3.6）；隔离 XDG 下用 Onboard 自身 `LayoutLoaderSVG` 加载得到 31 个键且 31 个 SVG 几何全部匹配，`settings`/`hide` 为 `BUTTON_TYPE` 并解析到 `preferences.svg`/`close.svg`。
-- 未验证项：onboard 自定义 SVG+`.onboard` 在真实 X11/Wayland 会话的渲染与用户点击行为，需真实图形会话验收；隔离加载不创建窗口。
+- 已验证：`tst_onboard_layout` 结构测试（1160 checks，解析 XML/核对 32 键/候选行 keysym 与位于原键行之上/布局顺序/方向键十字与顺序防反转/SVG 一一对应，见 `docs/verification.md` §3.6）；隔离 XDG 下用 Onboard 自身 `LayoutLoaderSVG` 加载得到 32 个键且 32 个 SVG 几何全部匹配，`settings`/`move`/`hide` 为 `BUTTON_TYPE` 并解析到 `preferences.svg`/`move.svg`/`close.svg`；t10 在 UOS 20 真桌面以全新 `XDG_DATA_HOME` 运行 `t9-onboard --layout xiaobai-t9`，日志确认自动部署并加载用户目录布局，拖动 `move` 按钮窗口从 (455,570) 移至 (535,620)（截图 `.tmp/t10-{before,after,verified}.png`、日志 `.tmp/uos-transfer/t10-onboard3.log`、`tst_onboard_wrapper` 264 checks）。
+- 未验证项：Onboard 其余按键在真实桌面会话的点击输入、真实输入焦点下的候选交互、`gsettings` 默认布局持久化与不同 Onboard 版本兼容性；隔离加载不创建窗口。
 
 ## 4. numkeyboard → Rime / fcitx5 按键与 onboard 适配
 
@@ -173,10 +174,10 @@
 
 控制中心位于 `linux/settings/`（`t9-settings`，DTK/Qt/C++，链接公共核心库），由主窗口外壳注册 5 个页面并内置托盘（详见 `docs/control-center.md`）：
 
-1. **状态概览**：展示运行环境（系统、内核、输入法框架、运行状态、当前输入法/当前 Rime 方案）、用户 Rime 目录、librime 与插件/共享数据、Onboard 与用户布局（检测 `xiaobai-t9`）、T9 方案启用状态；操作按钮为“打开部署安装器”“启用 T9 方案”“重新部署 Rime”“重载 fcitx”“启动屏幕键盘（Onboard）”“启动 fcitx”“切换到 T9（rime）输入法”“设为默认 Onboard 布局”“刷新状态”。所有写操作与外部命令仅在非离线模式且框架受支持时启用；探测/重载经 `FcitxController`（fcitx5 已实测，fcitx4 在 UOS 20 已验证；fcitx4 当前输入法查询跳过，不传 `-n`），切换输入法经 `fcitx5-remote`/`fcitx-remote -s rime`（不注入按键），Onboard 默认布局经用户级 `gsettings set org.onboard layout xiaobai-t9`，“打开部署安装器”启动同目录 `t9-installer`；
+1. **状态概览**：展示运行环境（系统、内核、输入法框架、运行状态、当前输入法/当前 Rime 方案）、用户 Rime 目录、librime 与插件/共享数据、Onboard 与用户布局（检测 `xiaobai-t9`）、T9 方案启用状态；操作按钮为“打开部署安装器”“启用 T9 方案”“重新部署 Rime”“重载 fcitx”“启动屏幕键盘（Onboard）”“启动 fcitx”“切换到 T9（rime）输入法”“设为默认 Onboard 布局”“刷新状态”。所有写操作与外部命令仅在非离线模式且框架受支持时启用；探测/重载经 `FcitxController`（fcitx5 实测，fcitx4 在 UOS 20 原机 172.16.83.128 验证真实运行状态/重载与 status0 夹具），切换输入法经 `fcitx5-remote`/`fcitx-remote -s rime`（不注入按键），Onboard 默认布局经用户级 `gsettings set org.onboard layout xiaobai-t9`，“打开部署安装器”启动同目录 `t9-installer`；
 2. **T9 设置**：已实现全部受管键的读取/写入与双向映射：`xiaobai_simp.custom.yaml` 的选词记忆、短语组合、编码提示（99/0）、超四字联想、emoji、颜文字、19 组模糊音（逐项）、7 键分隔/筛选、方向键光标/翻页、多一码、`speller/algebra` 与 `key_binder/bindings` 整表替换；`default.custom.yaml` 的候选数量（`menu/page_size` 1–9，默认 9）；以及 `bmzs.txt` 数字/拼音编码展示。合并保留用户已有其他 patch 键，应用前校验，应用后事务化写入并部署 Rime、在运行中时重载 fcitx，失败回滚并展示错误；支持“恢复默认”（仅回退受管键，保留 `simplifier/opencc_config` 等）与“重新读取”；离线只读禁用写入。联想提示（predictor）、输入码提示、候选大小、候选方向在 Linux 无对应能力，只做说明（不写无效 patch）；语音为范围外；
 3. **皮肤**：管理 fcitx5 classicui 用户级主题（内置 4 个预设：清朗·浅色/清朗·深色/高对比·浅色/高对比·深色，另发现系统只读主题如 deepin-dark），支持应用、创建副本、删除、导出/导入 `.t9skin`、保存编辑、离线预览、事务回滚与外部变更检测；8 组图片支持生成/选择 PNG/重置；同时提供用户级 Onboard 背景图设置，写入 `$XDG_CONFIG_HOME/t9linux/onboard-background.png`（≤2 MiB、单边 ≤4096 像素、仅常规文件不跟随符号链接），仅对经 `t9-onboard` 启动的 Onboard 生效。仅写用户 XDG，`classicui.conf` 按键级补丁保留其他键与注释；详见 `docs/control-center.md` 与 `docs/skin-audit.md`；
-4. **诊断与修复**：实现 helpme 映射（见第 6 节）的只读诊断与 6 个修复动作（启用方案、部署、重载、启动 fcitx、启动 Onboard、切换输入法）；离线只读 21 项，在线且识别到受支持框架时追加当前输入法与当前 Rime 方案两项共 23 项；每条诊断展示分组/级别/标题/详情，修复动作二次确认并展示结果；
+4. **诊断与修复**：实现 helpme 映射（见第 6 节）的只读诊断与 7 个修复动作（打开部署安装器、重新部署 Rime、重载 fcitx、启动 fcitx、切换到 rime 输入法、启动屏幕键盘、部署随包 Rime Lua 运行库）；离线只读 21 项，在线且识别到受支持框架时追加当前输入法与当前 Rime 方案两项共 23 项；每条诊断展示分组/级别/标题/详情，修复动作二次确认并展示结果；
 5. **关于**：版本、应用身份（appid）、Qt/DTK 版本、数据路径与安全边界说明；
 6. **内置托盘**：与 `t9-settings` 同进程的 StatusNotifierItem（SNI）+ DBusMenu 托盘，不新增第三程序；菜单提供打开控制中心、启动/显示、隐藏、切换 Onboard 与退出；无会话总线/无 Watcher/无宿主时静默降级，状态可由 `status()` 读取；只调用 `OnboardAdapter`（D-Bus `Show`/`Hide`/`ToggleVisible`、启动），不监听、不合成键盘事件。
 
@@ -202,19 +203,19 @@
 | --- | --- | --- |
 | 启动语音/硬件小键盘 | 不适用（t9s2t/numkeyboard 首版不在） | 不拉起不存在的程序 |
 | 引导覆盖层/鼠标钩子 | 不迁移 | Linux 桌面环境差异大，无跨桌面覆盖层方案 |
-| Win+Space 切输入法 | 调用 `fcitx5-remote -s <im>` / `fcitx5-remote --check` / `fcitx5-remote -n`（fcitx4 用 `fcitx-remote`，UOS 20 已验证；不支持 `-n`，当前输入法查询跳过） | 实测与适配语义：`fcitx5-remote --check` 在会话总线不可达时退出 1；总线可连但未检测到 fcitx5 进程时曾观察到退出 0 并输出 `1`（状态码），因此仅凭退出码不能判为运行中。代码判定：非 0 退出不运行；退出 0 时输出 `0`/`2` 需会话总线可连或匹配的 fcitx5 进程之一，空输出需两者之一，输出 `1` 需两者同时成立，其他输出或证据不足不判运行中并给出原因。`-n` 输出当前输入法名；`-r` 重载配置（仅在二次确认运行中后调用）；`-s <im>` 切换输入法。宿主 fcitx5 验证时未运行，真实重载/切换效果未实测；fcitx4 的 UOS 20 真实只读检查与测试覆盖见 `docs/verification.md` §7、§10.2 |
+| Win+Space 切输入法 | 调用 `fcitx5-remote -s <im>` / `fcitx5-remote --check` / `fcitx5-remote -n`（fcitx4 经 `fcitx-remote` 适配，UOS 20 原机验证运行状态/重载与 status0 夹具；真实切换/输入未验收） | 实测与适配语义：fcitx4 `fcitx-remote` 退出 0 且 stdout `0`/`1`/`2` 均判守护进程运行中（`0`=未激活/关闭，非未运行），仅非 0 退出码判未运行，退出 0 但空/未知输出报无法确认（§16.1、§16.3）。`fcitx5-remote --check` 在会话总线不可达时退出 1；总线可连但未检测到 fcitx5 进程时曾观察到退出 0 并输出 `1`（状态码），因此仅凭退出码不能判为运行中。代码判定：非 0 退出不运行；退出 0 时输出 `0`/`2` 需会话总线可连或匹配的 fcitx5 进程之一，空输出需两者之一，输出 `1` 需两者同时成立，其他输出或证据不足不判运行中并给出原因。`-n` 输出当前输入法名；`-r` 重载配置（仅在二次确认运行中后调用）；`-s <im>` 切换输入法。验证时宿主 fcitx5 未运行，真实重载/切换效果未实测 |
 | 确保输入法中文模式/方案 | 查询 fcitx5-rime D-Bus `/rime` 接口 `org.fcitx.Fcitx.Rime1`：`GetCurrentSchema`、`ListAllSchemas`、`SetSchema`、`IsAsciiMode`、`SetAsciiMode` | 本环境只读内省已验证接口与方法签名；只读查询不改变宿主 |
 | 部署/修复 Rime | `rime_deployer --build <rime_user_dir> <rime_shared_data_dir>`；必要时 `fcitx5-remote -r` 或重启 fcitx5（用户确认后） | 复用核心库 `rime_deployer.h`/`fcitx_controller.h`；不修改 `/usr/share/rime-data` |
 | 模拟输入 `64486` 自测 | 控制中心提供可聚焦输入框与操作说明，由用户在真实输入焦点下通过物理/onboard 小键盘手动输入自测；**不进行任何系统级键盘模拟或注入**（不使用 xdotool/ydotool/wtype/XTest 等） | 不伪造系统级键盘模拟；不依赖特定 Windows 键盘布局 |
 
 - 首版诊断项清单（与部署工具一致，全部只读探测后给出中文状态与修复入口）：
-  1. 运行环境：Qt/DTK 版本、会话类型（X11/Wayland）、fcitx5/fcitx4 是否安装与运行、是否存在 Rime 插件（fcitx5：`/usr/share/fcitx5/addon/rime.conf` 与 `inputmethod/rime.conf`；fcitx4：`/usr/share/fcitx/addon/fcitx-rime.conf`，UOS 20 已验证）；
-  2. Rime 数据：用户目录是否存在/可写（fcitx5：`$XDG_DATA_HOME/fcitx5/rime`；fcitx4：`$XDG_CONFIG_HOME/fcitx/rime`）、共享数据目录是否存在（`/usr/share/rime-data`）、`rime_deployer` 是否可执行、Lua 插件是否可用；
+  1. 运行环境：Qt/DTK 版本、会话类型（X11/Wayland）、fcitx5/fcitx4 是否安装与运行、是否存在 Rime 插件（fcitx5：`/usr/share/fcitx5/addon/rime.conf` 与 `inputmethod/rime.conf`；fcitx4 路径已在 UOS 20 实机验证只读探测）；
+  2. Rime 数据：用户目录是否存在/可写（fcitx5：`$XDG_DATA_HOME/fcitx5/rime`；fcitx4：`$XDG_CONFIG_HOME/fcitx/rime`）、共享数据目录是否存在（`/usr/share/rime-data`）、`rime_deployer` 是否可执行、Lua 插件是否可用（fcitx4 下检查系统插件或随包 Rime Lua 运行库的有效性/用户目录部署状态）；
   3. 方案状态：`xiaobai_simp` 是否在用户补丁的 `schema_list` 中、`default.custom.yaml`/`xiaobai_simp.custom.yaml` 是否合法、`bmzs.txt` 当前值、当前 fcitx5 输入法/方案；
   4. Onboard：可执行文件、系统布局列表、自定义 `xiaobai-t9` 布局文件是否齐全、onboard 是否运行（D-Bus `org.onboard.Onboard`）；
-  5. 修复操作：启用方案（合并 `default.custom.yaml`）、部署 Rime、重载/启动 fcitx5、启动/显示 onboard、设置默认 onboard 布局；每个操作显示命令/结果，失败给出原因，不静默修改宿主。
+  5. 修复操作（7 个）：打开部署安装器、启用方案（合并 `default.custom.yaml`）、部署 Rime、重载/启动 fcitx5、启动/显示 onboard、切换到 rime 输入法、部署随包 Rime Lua 运行库（仅 fcitx4）；每个操作显示命令/结果，失败给出原因，不静默修改宿主。
 
-> 诊断项数量随探测模式变化：离线只读（`--offline`/`--screenshot` 或探针关闭）为 21 项（含 `fcitx-running`/`onboard-running` 的离线降级说明）；在线且识别到受支持框架时追加 `input-method`（当前输入法：fcitx5 执行 `fcitx5-remote -n`；fcitx4 的 `fcitx-remote` 不支持 `-n`，按设计跳过并说明）与 `current-schema`（当前 Rime 方案，fcitx5 经只读 D-Bus，fcitx4 仅提示未实现）共 23 项；输入法未运行时这两项标注跳过查询。`tst_settings_core` 单元测试覆盖离线 21 项与在线（运行中/未运行）23 项的计数、追加项与跳过分支，以及 UOS 20 的 fcitx4 查询不传 `-n`、Lua/共享数据/Onboard 适配提示；交付截图为离线 21 项。
+> 诊断项数量随探测模式变化：离线只读（`--offline`/`--screenshot` 或探针关闭）为 21 项（含 `fcitx-running`/`onboard-running` 的离线降级说明）；在线且识别到受支持框架时追加 `input-method`（当前输入法，fcitx5 为 `fcitx5-remote -n`；fcitx4 的 `fcitx-remote` 不支持 `-n`，按设计跳过）与 `current-schema`（当前 Rime 方案，fcitx5 经只读 D-Bus，fcitx4 仅提示未实现）共 23 项；输入法未运行时这两项标注跳过查询。fcitx4 下 `rime-lua` 行在随包 Rime Lua 运行库已部署/可用时分别给出通过说明，并带 7 个修复动作中的“部署 Rime Lua 运行库”（`install-rime-runtime`）。`tst_settings_core` 单元测试覆盖离线 21 项与在线（运行中/未运行）23 项的计数、追加项与跳过分支；`tst_installer_core`/`tst_installer_offscreen` 覆盖新增动作与诊断行；交付截图为离线 21 项。
 
 ## 7. t9s2t、ceui、t9skin 与其他边界
 
@@ -243,29 +244,30 @@
 ### 8.1 给 gui-installer（一键部署安装工具）
 
 1. **依赖/环境检查必须包含**（均可通过公共核心库探测）：
-   - fcitx5 与 fcitx5-rime 插件（`/usr/share/fcitx5/addon/rime.conf`、`/usr/share/fcitx5/inputmethod/rime.conf`）；fcitx4（`fcitx`、`fcitx-rime`、`librime-data` 系列）已在 UOS 20 最终复验中验证；
-   - `rime_deployer`、共享数据目录 `/usr/share/rime-data`、`librime-plugin-lua`（`xiaobai_emoji`/`xiaobai_learning`/`t9_code_comment` 需要 Lua）；
+   - fcitx5 与 fcitx5-rime 插件（`/usr/share/fcitx5/addon/rime.conf`、`/usr/share/fcitx5/inputmethod/rime.conf`）；fcitx4（`fcitx`、`fcitx-rime`、`librime-data` 系列）已在 UOS 20 工作树（t17 收尾 t3）完成全量构建（127/127 步）、CTest（28/28、7056 checks）与 `--check` 实机验证；
+   - `rime_deployer`、共享数据目录 `/usr/share/rime-data`、Lua 插件（fcitx5 用 `librime-plugin-lua`；fcitx4 由随包 Rime Lua 运行库部署到用户目录提供）（`xiaobai_emoji`/`xiaobai_learning`/`t9_code_comment` 需要 Lua）；
    - `onboard`（1.4.x）及用户布局目录 `$XDG_DATA_HOME/onboard/layouts/`；`fcitx5-remote`；可选 `fcitx5-configtool`（用于外观设置入口）；
    - **不要**检查/安装 `librime-plugin-predict`（首版不支持联想提示）、`t9s2t` 资产。
-2. **安装内容**（仅用户级方案文件与布局；Rime 引擎、librime、fcitx5-rime、rime_deployer 直接复用系统现有安装，不打包/编译/替换）：
+2. **安装内容**（仅用户级方案文件、布局与 fcitx4 Rime Lua 运行库；Rime 引擎、librime、fcitx5-rime、rime_deployer 直接复用系统现有安装，不替换系统库；默认构建不编译 Rime，随包运行库在 UOS 20 上预编译）：
    - Rime 方案装入选定的 Rime 用户目录（fcitx5 默认 `$XDG_DATA_HOME/fcitx5/rime`，绝不写 `/usr/share/rime-data`）；
-   - onboard 资源安装到 `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`（随安装事务备份/回滚，不覆盖系统 `/usr/share/onboard`）；
-   - 启用方案通过 `RimeCustomPatch` 合并 `default.custom.yaml` 的 `schema_list/+`，不覆盖用户已有配置；部署用 `rime_deployer --build`；
-   - 已安装 fcitx5 时按需合并/启用 Rime 输入法（仅用户配置，修改前备份并可回滚）。
-3. **诊断复用**：安装工具与 6.2 的诊断项保持一致，安装完成后给出“下一步”：从控制中心启动 onboard T9 布局、验证 `64486` 输入。
+   - onboard 资源安装到 `$XDG_DATA_HOME/onboard/layouts/xiaobai-t9.onboard` 与 `xiaobai-t9.svg`（随安装事务备份/回滚，不覆盖系统 `/usr/share/onboard`；`t9-onboard` 启动前也会幂等自动部署）；
+   - 启用方案通过 `RimeCustomPatch` 按共享目录实际存在的 `<id>.schema.yaml` 生成/合并用户 `default.custom.yaml` 的**显式 `schema_list`**（保留可用共享项、用户可用项与注释/其它 patch 键，确保 `xiaobai_simp`，幂等；移除旧 `schema_list/+` 追加语义；共享 `default.yaml` 不可解析时回退旧追加行为），不覆盖用户已有配置、不写 `/usr/share/rime-data`；部署用 `rime_deployer --build`；
+   - 已安装 fcitx5 时按需合并/启用 Rime 输入法（仅用户配置，修改前备份并可回滚）；
+   - fcitx4 下把随包 Rime Lua 运行库的 `fcitx-rime.so` 与 `librime.so.1` 部署到 `$XDG_CONFIG_HOME/fcitx/lib`，并写入标记 `$XDG_DATA_HOME/t9linux/rime-lua/installed.json`（仅用户目录、原子替换、拒绝符号链接/非普通文件；fcitx5 跳过）。
+3. **诊断复用**：安装工具与 6.2 的诊断项及 7 个修复动作（含 `install-rime-runtime`）保持一致，安装完成后给出“下一步”：从控制中心启动 onboard T9 布局、验证 `64486` 输入。
 
 ### 8.2 原审计缺口与 t3/t6 落实结果
 
-1. **`OnboardAdapter` 用户布局目录（已落实）**：`availableLayouts()` 合并 `$XDG_DATA_HOME/onboard/layouts/*.onboard`（用户优先去重），`isLayoutAvailable("xiaobai-t9")` 与 `startCommand()` 识别自定义布局，默认布局优先 `xiaobai-t9`（否则 Phone/Compact）；布局与 SVG 由安装器事务安装到用户布局目录，控制中心“启动屏幕键盘（Onboard）”与三个桌面入口均使用 `t9-onboard --layout xiaobai-t9 --size 380x413`（包装器按用户配置绘制背景，跳过自身定位系统 onboard，参数原样透传；找不到 onboard 时以退出码 127 报错）。
+1. **`OnboardAdapter` 用户布局目录（已落实）**：`availableLayouts()` 合并 `$XDG_DATA_HOME/onboard/layouts/*.onboard`（用户优先去重），`isLayoutAvailable("xiaobai-t9")` 与 `startCommand()` 识别自定义布局，默认布局优先 `xiaobai-t9`（否则 Phone/Compact）；布局与 SVG 由安装器事务安装到用户布局目录，`t9-onboard` 启动前也会幂等自动部署（t10）；控制中心“启动屏幕键盘（Onboard）”与三个桌面入口均使用 `t9-onboard --layout xiaobai-t9 --size 380x413`（包装器按用户配置绘制背景，启动前自动部署用户布局与 fcitx4 下的随包 Rime Lua 运行库，跳过自身定位系统 onboard，参数原样透传；找不到 onboard 时以退出码 127 报错）。
 2. **`RimeCustomPatch` 方案级 `xiaobai_simp.custom.yaml`（已落实）**：支持用户 Rime 目录内 `xiaobai_simp.custom.yaml` 的 `patch:` 合并/移除，保留用户已有其他键；仍禁止写共享 schema/共享数据目录。`bmzs.txt` 由控制中心/用户目录写入，`t9_code_comment.lua` 已改为读取 `rime_api.get_user_data_dir() .. '/bmzs.txt'`。
 3. **控制中心设置范围（已实现）**：T9 设置页实现全部受管键：选词记忆、短语组合、编码提示（99/0）、数字/拼音编码展示（`bmzs.txt` 1/0）、候选数量（1–9）、超四字联想、emoji、颜文字、19 组模糊音（逐项）、7 键分隔/筛选、方向键光标/翻页、多一码，并提供应用（保存 + 部署 + 重载）与恢复 T9 默认（仅回退受管键，保留 `simplifier/opencc_config` 等用户键）；写入经事务、失败回滚并展示错误，离线只读。联想提示、输入码提示、候选大小、候选方向在 Linux 无对应能力，只做说明（不写无效 patch）；语音为范围外；皮肤由皮肤页管理（见 §7.3）。受管键协议（`docs/rime-audit.md` §5.7）已通过隔离部署与 keysym 探针验证（§7.4）；上游 `hua => fa` 标签与实际规则（`derive/^f([ao])/hu$1/`）相反，界面按实际规则呈现。
-4. **Lua 依赖（已落实）**：rime-scheme 交付的 `t9_code_comment.lua` 从 Rime 用户目录读取 `bmzs.txt`，不再使用 `%APPDATA%\Rime`。
+4. **Lua 依赖（已落实）**：rime-scheme 交付的 `t9_code_comment.lua` 从 Rime 用户目录读取 `bmzs.txt`，不再使用 `%APPDATA%\Rime`；fcitx4 缺少 `librime-plugin-lua` 时由随包 Rime Lua 运行库（`linux/vendor/rime-lua/`）提供 Lua 能力，安装器、控制中心 `install-rime-runtime` 修复动作与 `t9-onboard` 启动前均会将其部署到用户 `$XDG_CONFIG_HOME/fcitx/lib`。
 5. **fcitx5-rime 实测接口**（已用于控制中心/安装工具）：
    - `fcitx5-remote --check`（退出码 0=运行）、`fcitx5-remote`（状态 0/1/2）、`-n`（当前输入法名）、`-r`（重载配置）、`-s <im>`（切换输入法）；
-   - D-Bus（会话总线）：服务 `org.fcitx.Fcitx5`；`/rime` 接口 `org.fcitx.Fcitx.Rime1` 方法 `GetCurrentSchema()`、`IsAsciiMode()`、`ListAllSchemas()`、`SetAsciiMode(b)`、`SetSchema(s)`；`/controller` 接口 `org.fcitx.Fcitx.Controller1` 方法含 `ReloadConfig()`、`ReloadAddonConfig(s)`、`SetCurrentIM(s)` 等（以上为本环境只读内省实测）；fcitx4 对应接口未验证；
+   - D-Bus（会话总线）：服务 `org.fcitx.Fcitx5`；`/rime` 接口 `org.fcitx.Fcitx.Rime1` 方法 `GetCurrentSchema()`、`IsAsciiMode()`、`ListAllSchemas()`、`SetAsciiMode(b)`、`SetSchema(s)`；`/controller` 接口 `org.fcitx.Fcitx.Controller1` 方法含 `ReloadConfig()`、`ReloadAddonConfig(s)`、`SetCurrentIM(s)` 等（以上为本环境只读内省实测）；fcitx4 使用 `fcitx-remote` 与用户 profile 路径，运行状态判定已按真实语义修复并在 UOS 20 原机复核（§16.1、§16.3）；未实现 fcitx4 Rime D-Bus 方案查询（`current-schema` 在 fcitx4 下提示未实现），真实写 fcitx4 profile 与端到端输入未实机验收；
    - 部署：`rime_deployer --build [user_data_dir] [shared_data_dir] [staging_dir]`；patch 辅助：`rime_patch config_id key [yaml]`；
    - fcitx5-rime 配置键（字符串核实）：`PreeditMode`、`SwitchInputMethodBehavior`、`Shared Input State`、`UserDataDir`；classicui 配置 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 键：`Vertical Candidate List`、`Font`、`MenuFont`、`Theme`、`DarkTheme`等。
-6. **Onboard 显隐与控制（现状）**：控制中心状态页提供以 `xiaobai-t9` 启动、设为用户默认布局与打开安装器；控制中心内置托盘经 `OnboardAdapter` 调用 D-Bus `Show`/`Hide`/`ToggleVisible`，实现显示、隐藏、切换；在控制中心内切换任意其他 Onboard 布局仍未实现，由 Onboard 自身界面负责。fcitx4 落盘 profile 与 Qt5/DTK5 已在 UOS 20 最终复验中验证（全量构建、CTest 与真实只读检查）；主树 Deepin 25 环境未运行 fcitx4。
+6. **Onboard 显隐与控制（现状）**：控制中心状态页提供以 `xiaobai-t9` 启动、设为用户默认布局与打开安装器；控制中心内置托盘经 `OnboardAdapter` 调用 D-Bus `Show`/`Hide`/`ToggleVisible`，实现显示、隐藏、切换；在控制中心内切换任意其他 Onboard 布局仍未实现，由 Onboard 自身界面负责。Qt5/DTK5 与 fcitx4 路径已在 UOS 20 原机 172.16.83.128 工作树完成 alpha1-3 全量构建、CTest 28/28（7215 checks，见 `docs/verification.md` §16.2；历史 alpha1-2 7189 checks 见 §15；t17 收尾历史 127/127 步、7056 checks 见 §13.3）、真实 DDE 运行状态/重载与 status0 夹具复核（§16.3）、真桌面标题栏/页面核验与 `t9-onboard` 布局加载/`move` 拖动验证（t17/t10/t11）；fcitx4 profile 写入与端到端输入仍未实机验收；主树 Deepin 25 环境未运行 fcitx4。
 
 ### 8.3 需与 rime-scheme 对齐的事项（已对齐，t1 定稿）
 
@@ -277,7 +279,9 @@
 
 ## 9. 验证记录（可复现证据）
 
-分支基线说明：主工作树 `wip/t9-linux-polish-20261222-1717` 是 t16 集成基线并含 t17 的 F1 修复（`kMapping` 26 字母映射）与 t18 的 F3 打包依赖修正；UOS 20 最终同步与复验记录写在 `master-uos-v20` 工作树（`.tmp/uos-v20`）的 `docs/verification.md` 并回传主树。两份工作树均保持开放，未执行 `commit`/`push`/`merge`。
+分支基线说明：主工作树 `wip/t9-linux-polish-20261222-1717` 当前为 alpha1-3 fcitx4 运行状态判定修复与文档/翻译同步后的最终状态（2026-12-26；含 DTK 原生重构、t10–t16、t12 许可证、t7 文档/翻译、t17 双分支标题栏收尾、alpha1-2 T0 修复与 alpha1-3 fcitx4 修复）：当前最终 Debian 包版本 `0.1.0.0~alpha1-3`（运行时/`version.h`/`--version` 仍 `0.1.0.0~alpha1`，为既定设计）；Deepin 25 上 `.tmp/fcitx4-fix/deepin` 全新构建、CTest 28/28（7054 checks：C++ 6790 + wrapper 264）；UOS 20 工作树 `.tmp/uos-v20`（`master-uos-v20`，未提交）在原机 172.16.83.128 Ninja 干净构建、CTest 28/28（7215 checks：C++ 6951 + wrapper 264）、真实 DDE fcitx4 运行状态/重载与 status0 夹具复核（§16.3）；历史 alpha1-2 真机 Rime 部署事务全链路（§15）与真桌面 DXCB 单标题栏/页面核验（§13.3）保留。alpha1-3 包：Deepin 25 12,167,928 字节（SHA-256 `14dec235…b26f0`，t4）、UOS 20 12,100,532 字节（SHA-256 `f6e0c206…0daf`，t3）；历史 alpha1-2 包（Deepin 25 12,161,568 字节 `f04aa556…9b5e4d`、UOS 20 12,100,996 字节 `53200a12…41b97`）、alpha1-1 包（Deepin 25 12,151,244 字节 `bfb238ba…b2e657`、UOS 20 12,086,728 字节 `4bec3dc6…d932375`）、中间 alpha2 `.deb`（主树 t18 11,155,128 字节、UOS t11 12,068,040 字节，SHA-256 `4728eeb1…4264e`）与 UOS t3 旧规则 alpha1 包仅作历史；历史归档 `.tmp/uos-transfer/t9-uos-final-20261223-0015.tar.gz`（15,434,191 字节，SHA-256 `ae2860f8…5602a`）保留。记录写在主树 `docs/verification.md` §1–§3、§13–§16、`docs/packaging.md` §5 与该工作树文档（历史 t5/t6 见 §7、§12）。两份工作树均保持开放，未执行 `commit`/`push`/`merge`。
+
+> 编号说明：历史 t17（2026-12-22）指设置 algebra 字母映射修复（`settings_store.cpp` kMapping）；本轮 t17（2026-12-24）指双分支标题栏收尾，二者不是同一批工作，见 `docs/verification.md` §13 与 §10.3。
 
 | 检查 | 命令/来源 | 结果 |
 | --- | --- | --- |
@@ -285,12 +289,19 @@
 | fcitx5 运行状态 | `.tmp/toolchain/bin/t9-host-run /run/host/rootfs/usr/bin/fcitx5-remote --check` / `fcitx5-remote` / `fcitx5-remote -n` | 退出码 0；状态 `2`；当前输入法 `rime`（仅只读探测） |
 | fcitx5-rime D-Bus | `dbus-send --session --print-reply --dest=org.fcitx.Fcitx5 /rime org.freedesktop.DBus.Introspectable.Introspect`；调用 `GetCurrentSchema` | 接口 `org.fcitx.Fcitx.Rime1` 及 5 个方法已确认；当前方案只读查询为 `wubi86` |
 | Rime 工具 | 阅读 `/usr/share/doc`/二进制字符串与核心头文件 | `rime_deployer --build`、`rime_patch` 存在；librime 无 predict 插件符号 |
-| T9 设置项方案支持（t1） | `docs/rime-audit.md` §5.7 与 §7.4；隔离夹具 `.tmp/probe/t1-settings/`（每用例独立 Rime 用户目录，rootfs 加载器调用宿主 `rime_deployer --build` + `rime_probe` 注入 `KP_*` keysym）；补丁样例 `patch-fuzzy-zh_ch_sh_to_zcs`、`patch-duoyima`、`patch-delim7`、`patch-filter`、`patch-dirs-page`、`patch-dirs-cursor`、`patch-kaomoji.yaml`、`patch-spell0.yaml` | 模糊音单组/19 组全开、多一码、7 键分隔/筛选、方向键光标/翻页、emoji 开关、颜文字开关及全部组合均部署成功（含 2 success/0 failure）并探针验证；`scheme/xiaobai_simp.schema.yaml` 增挂 `lua_translator@*xiaobai_kaomoji`，`scheme/lua/xiaobai_emoji.lua` 增 `xiaobai/emoji` guard，新增 `scheme/lua/xiaobai_kaomoji.lua` 与 `scheme/dicts/ywz.dict.yaml`；共享 `/usr/share/rime-data/default.yaml` SHA-256 保持 `dd55653a…45382`、mtime 不变 |
-| 上游配置/键位 | `.tmp/upstreams/xiaobai-t9/output/data/xiaobai_simp.schema.yaml`、`weasel.yaml`、`lua/*.lua`、各工具 `*.cs` | 见正文逐项引用（未修改上游文件） |
+| T9 设置项方案支持（t1） | `docs/rime-audit.md` §5.7 与 §7.4；隔离夹具 `.tmp/probe/t1-settings/`（历史夹具，已清理；每用例独立 Rime 用户目录，rootfs 加载器调用宿主 `rime_deployer --build` + `rime_probe` 注入 `KP_*` keysym）；补丁样例 `patch-fuzzy-zh_ch_sh_to_zcs`、`patch-duoyima`、`patch-delim7`、`patch-filter`、`patch-dirs-page`、`patch-dirs-cursor`、`patch-kaomoji.yaml`、`patch-spell0.yaml` | 模糊音单组/19 组全开、多一码、7 键分隔/筛选、方向键光标/翻页、emoji 开关、颜文字开关及全部组合均部署成功（含 2 success/0 failure）并探针验证；`scheme/xiaobai_simp.schema.yaml` 增挂 `lua_translator@*xiaobai_kaomoji`，`scheme/lua/xiaobai_emoji.lua` 增 `xiaobai/emoji` guard，新增 `scheme/lua/xiaobai_kaomoji.lua` 与 `scheme/dicts/ywz.dict.yaml`；共享 `/usr/share/rime-data/default.yaml` SHA-256 保持 `dd55653a…45382`、mtime 不变 |
+| 上游配置/键位 | 临时副本路径 `.tmp/upstreams/xiaobai-t9/output/data/xiaobai_simp.schema.yaml`、`weasel.yaml`、`lua/*.lua`、各工具 `*.cs`（历史临时路径，已清理） | 见正文逐项引用（未修改上游文件） |
 | 控制中心 GUI（历史：t17 复验承接 t16；t18 独立复审再次确认） | `linux/scripts/build.sh --build-dir .tmp/repair2-build`（t17）与干净构建 `.tmp/t18-build`（t18）；CTest 16/16、2038 checks（`.tmp/repair2-build.log`，49.43 s；`.tmp/t18-logs/ctest.log`，46.55 s）；隔离 XDG 下运行 `--screenshot` 冒烟 | t17/t18 当时（方案 19 个负载、16 项测试）构建与测试通过，其中 `tst_settings_core` 182 项、`tst_settings_ui` 181 项全部 PASS；一次性临时目录已清理，数据仅作历史；当前结果见下一行 |
-| 集成回归（t8，2026-12-22，当前） | `.tmp/t8-build`（Qt6/DTK6、fcitx5、`T9_BUILD_SETTINGS=ON`、`T9_BUILD_TESTS=ON`）；`.tmp/toolchain/bin/t9-run setpriv --bounding-set=-dac_override ctest --test-dir /mnt/.tmp/t8-build --output-on-failure` | **26/26 通过、6257 checks**（C++ 25 项 6153 + `tst_onboard_wrapper` 104）；控制中心 5 页与安装器 4 页交付截图重新生成；详见 `docs/verification.md` §1–§3 |
-| 集成回归（t8） | `.tmp/t8-build` 全量 CTest 与 `.tmp/t8-doc` 隔离夹具 | 26/26 通过（含 `tst_t9_settings_page` 464、`tst_skin_store` 1009、`tst_skin_page` 501、`tst_onboard_background` 153、`tst_tray` 158、`tst_control_center_e2e` 71、`tst_onboard_layout` 1107、`tst_onboard_wrapper`、`tst_package_layout`、`tst_install_tree`、`tst_i18n`）；详见 `docs/verification.md` |
-| F1 修复回归（t17，2026-12-22） | `.tmp/t17-build` 全新配置/编译；`ctest --test-dir /mnt/.tmp/t17-build`（另跑 `-V`） | **26/26 通过、6335 checks**（`tst_settings_core` 274）；26 字母映射含 `'z'→'3'`、本地/Filter xform 无 NUL；详见 `docs/verification.md` §3.1、§10.3 |
-| UOS 20 最终同步复验（t9+t19，2026-12-23，当前） | `.tmp/uos-v20`（`master-uos-v20`）同步至 UOS 后，`~/t9-uos/build-final`（`T9_QT_MAJOR=5 T9_DTK_MAJOR=5 T9_BUILD_SETTINGS=ON`）；`ctest -V` 与真实只读 `--check` | **26/26 通过、6506 checks**（C++ 25 项 6402 + `tst_onboard_wrapper` 104）；`tst_settings_core` 326（含 t17 78 项回归与 UOS 2 个测试块）、`tst_package_layout` 151；真实只读 `--check` 选中 fcitx4、`selectionValid=true`、缺失仅 `librime-data-stroke`；详见 `docs/verification.md` §7、§10.2–§10.3 |
+| 集成回归（t8，2026-12-22） | `.tmp/t8-build`（Qt6/DTK6、fcitx5、`T9_BUILD_SETTINGS=ON`、`T9_BUILD_TESTS=ON`）；`.tmp/toolchain/bin/t9-run setpriv --bounding-set=-dac_override ctest --test-dir /mnt/.tmp/t8-build --output-on-failure` | **26/26 通过、6257 checks**（C++ 25 项 6153 + `tst_onboard_wrapper` 104）；控制中心 5 页与安装器 4 页交付截图重新生成；详见 `docs/verification.md` §1–§3 |
+| F1 修复回归（t17，2026-12-22） | `.tmp/t17-build` 全新配置/编译；`.tmp/toolchain/bin/t9-run setpriv --bounding-set=-dac_override ctest --test-dir /mnt/.tmp/t17-build --output-on-failure`（另跑 `-V`） | **26/26 通过、6335 checks**（C++ 25 项 6231 + `tst_onboard_wrapper` 104）；`tst_settings_core` 274 checks（+78：26 字母映射含 `'z'→'3'`、默认 52 条/Filter 54 条 xform、落盘无 NUL 且保留用户键）；详见 `docs/verification.md` §3.1、§10.3 |
+| 集成回归（t8，2026-12-22，历史） | `.tmp/t8-build` 全量 CTest 与 `.tmp/t8-doc` 隔离夹具 | 26/26 通过（含 `tst_t9_settings_page` 464、`tst_skin_store` 1009、`tst_skin_page` 501、`tst_onboard_background` 153、`tst_tray` 158、`tst_control_center_e2e` 71、`tst_onboard_layout` 1107、`tst_onboard_wrapper`、`tst_package_layout`、`tst_install_tree`、`tst_i18n`）；详见 `docs/verification.md` |
+| alpha1-3 fcitx4 运行状态修复回归（t1/t3/t4，2026-12-26） | 主树 `.tmp/fcitx4-fix/deepin` 全新构建与全量 CTest；UOS 原机 172.16.83.128 `.tmp/uos-v20` 构建/CTest + 真实 DDE fcitx4 运行状态/重载/status0 夹具复核；`.tmp/fcitx4-fix/{impl,uos,deepin}/report.md` | **28/28 通过**：主树/Deepin 25 7054 checks（C++ 6790 + wrapper 264）、UOS 原机 7215 checks（C++ 6951 + wrapper 264）；`fcitx-remote` 退出 0 且 stdout `0`/`1`/`2` 均判运行中、仅非 0 退出码判未运行、空/未知输出无法确认；alpha1-3 deb：Deepin 12,167,928 B（`14dec235…`）、UOS 12,100,532 B（`f6e0c206…`）；见 `docs/verification.md` §16 |
+| 历史 alpha1-2 双树修复回归（t1/t3/t4/t9/t11/t12，2026-12-25） | 主树 `.tmp/t0-uos-rime/deepin/build` 全新构建与全量 CTest；UOS 真机 `~/t9-uos/t0-uos-rime/final-build-on` 构建与全量 CTest + 安装事务全链路；`.tmp/t0-uos-rime/{impl,uos,deepin}/report.md` | **28/28 通过**：主树 7028 checks（C++ 6764 + wrapper 264，`tst_rime_patch` 197、`tst_dependency_installer` 78、`tst_install_service` 250、`tst_installer_core` 322、`tst_package_layout` 162）；UOS 真机 7189 checks（C++ 6925 + wrapper 264，`tst_installer_core` 404、`tst_dependency_installer` 82）；T0 Rime 部署修复（显式 `schema_list` 合并）与 UOS/Deepin 方案包映射（仅建议不自动安装）；alpha1-2 deb：Deepin 12,161,568 B（`f04aa556…`）、UOS 12,100,996 B（`53200a12…`）；见 `docs/verification.md` §15 |
+| 主树 t17 收尾回归（t1/t2/t4，2026-12-24，历史） | `.tmp/t20-build`（Qt 6.8.0 / DTK 6.7.52）干净配置/构建；`.tmp/toolchain/bin/t9-run ctest --test-dir /mnt/.tmp/t20-build`；真桌面 `t9-settings`/`t9-installer`；`.tmp/t17-docs/logs/ctest-main-verbose.log` | **28/28 通过、6885 checks**（C++ 27 项 6621 + wrapper 264，含 `tst_window_platform` 42）；真桌面单条 DTK 标题栏（图标/居中标题/关于·退出菜单/窗口按钮）、五页与侧栏、四页与 6 开关高级选项、`--self-test` 通过；9 张截图重拍；见 `docs/verification.md` §13.2、§3.5 |
+| 主树历史回归（t5，2026-12-23，历史） | `.tmp/toolchain/bin/t9-cmake --build .tmp/t5-deepin-build -j6`；`.tmp/toolchain/bin/t9-run setpriv --bounding-set=-dac_override ctest --test-dir /mnt/.tmp/t5-deepin-build --output-on-failure` | 27 项全部通过、6843 checks（C++ 26 项 6579 + `tst_onboard_wrapper` 264）；9 张 docs/images 截图由当时最终构建重生成并目检；见 `docs/verification.md` §1–§3、§12 |
+| UOS 20 t17 收尾回归（t1/t3/t4，2026-12-24） | 远端 `~/t9-uos/t20-build` 干净构建与全量 CTest；真桌面生产前缀运行 `t9-settings`/`t9-installer`（`QT_QPA_PLATFORM=xcb`、bwrap、隔离 XDG）；`xprop`/`xwininfo`；`.tmp/t17-docs/logs/ctest-uos-verbose.log` | **127/127 步、28/28 CTest、7056 checks**（C++ 27 项 6792 + wrapper 264）；DXCB extents `1,1,1,1`、单条 DTK 标题栏（设置绿图标/安装器蓝图标）、五页/侧栏与四页/6 开关高级选项、三模式 `--self-test` 通过；9 张截图重拍；历史归档与 t11 probe 证据保留；已知 F1 见 §13.3；见 `docs/verification.md` §13.3 |
+| UOS 20 历史复验（t6/t11，2026-12-23，历史） | `.tmp/uos-v20` 干净构建与全量 CTest；真桌面运行 `t9-settings`/`t9-installer`/`t9-onboard`；`t9-installer --check` 与 probe9 | 123/123 目标、27 项全部通过、7014 checks（C++ 26 项 6750 + wrapper 264）；真桌面五页/四页核验、t10 布局自动部署与 `move` 拖动、t11 随包 Rime Lua 运行库 probe9 通过、alpha2 `.deb` 12,068,040 字节（SHA-256 `4728eeb1…4264e`）；见 `docs/verification.md` §7、§12 |
+| DTK 原生界面重构回归（t2/t3/t4，2026-12-23） | 主树 t5 与 UOS t6 构建/ctest；离屏截图与 `tst_settings_ui`/`tst_t9_settings_page`/`tst_skin_page`/`tst_installer_offscreen` | 设置外壳/五个页面、T9、皮肤（10 项颜色编辑 + 8 组图片）、诊断/关于页与安装器四页均切换为 DTK 原生控件；`tst_installer_offscreen` 101（主）/108（UOS）、`tst_skin_page` 664、`tst_t9_settings_page` 464；见 `docs/verification.md` §12.1 |
+| 许可证/翻译/文档终态（t7/t12，2026-12-23；t4 复核 2026-12-24；alpha1-3 t5 同步 2026-12-25） | `lupdate`/`lrelease`、SPDX/许可证核对、文档同步 | GPL-3.0-or-later 与 GPLv3 全文落盘，SPDX 两树各 109 文件；翻译（alpha1-2 t5 按最终代码 `lupdate -no-obsolete` 同步并 `lrelease`）：主树与 UOS 树各 4 份 `.ts`（t9-installer/t9-settings × en_US/zh_CN）均 0 unfinished / 0 obsolete / 0 空翻译（条数以各树 `.ts` 为准，见 `docs/verification.md` §3.3 与 §15）；`tst_i18n` 105 checks 通过；文档双树按 alpha1-3 同步；见 `docs/verification.md` §3.3、§13.4、§15 |
 
-隔离 XDG 下的 `xiaobai_simp.custom.yaml` patch 经 `rime_deployer` 部署与输入探针（`KP_6`/`KP_4` → `64`）已由 t14/t16/t18 历史集成验证完成（当时方案 19 个负载），见 `docs/verification.md` §4；t8 当前树用假 `rime_deployer` 夹具验证安装事务（21 个负载、25 路径）。仍需补做：onboard 自定义布局在真实桌面会话中的渲染与用户按键行为；fcitx4 与 Qt5/DTK5 已在 UOS 20 最终复验中完成全量构建、CTest 与真实只读检查（见 `docs/verification.md` §7、§10.2–§10.3）。
+隔离 XDG 下的 `xiaobai_simp.custom.yaml` patch 经 `rime_deployer` 部署与输入探针（`KP_6`/`KP_4` → `64`）已由 t14/t16/t18 历史集成验证完成（当时方案 19 个负载），见 `docs/verification.md` §4；t8 当时树用假 `rime_deployer` 夹具验证安装事务（21 个负载、25 路径）。UOS 20 t11 probe9 已用随包 Rime Lua 运行库验证 emoji、编码提示、选词记忆与短语组合；Onboard 自定义布局已在 UOS 真桌面验证加载用户布局与 `move` 拖动（t10）。仍需补做：Onboard 其余按键的正确点击输入、真实 fcitx5 重载与切换、真实 fcitx4 端到端输入、UOS 深色主题与 1.5× 缩放、真实 `.deb` 安装/卸载以及真实托盘宿主渲染；主树 Deepin 25 环境仍不运行 fcitx4。

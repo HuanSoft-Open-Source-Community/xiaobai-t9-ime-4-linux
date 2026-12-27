@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Onboard 虚拟键盘适配：探测布局、构造启动命令、切换布局、运行时显隐。
 #pragma once
 

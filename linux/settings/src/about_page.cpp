@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心“关于”页实现。
 #include "about_page.h"
 
@@ -136,7 +136,7 @@ AboutPage::AboutPage(const XdgPaths &paths, bool offline, QWidget *parent)
     infoLayout->addWidget(aboutMakePanelTitle(tr("许可证与项目链接"), infoPanel));
 
     auto *licenseLabel = aboutMakeValue(
-        tr("许可证：Linux 新增代码采用 MIT；方案负载源自上游小白 T9，遵循 GNU GPL v3。"), infoPanel);
+        tr("许可证：Linux 新增代码与方案负载均采用 GNU GPL v3（GPL-3.0-or-later）；随包第三方组件许可见项目文档。"), infoPanel);
     licenseLabel->setObjectName(QStringLiteral("aboutLicense"));
     infoLayout->addWidget(licenseLabel);
 
@@ -146,12 +146,15 @@ AboutPage::AboutPage(const XdgPaths &paths, bool offline, QWidget *parent)
     linkGrid->setColumnMinimumWidth(0, 96);
     linkGrid->setColumnStretch(1, 1);
 
-    homepageButton_ = new Dtk::Widget::DCommandLinkButton(homepageUrl(), infoPanel);
+    // 链接按钮显示简短名称，完整 URL 放在可访问描述与提示中，避免把长 URL 直接铺在界面上。
+    homepageButton_ = new Dtk::Widget::DCommandLinkButton(tr("项目官网"), infoPanel);
     homepageButton_->setObjectName(QStringLiteral("aboutHomepageButton"));
     homepageButton_->setAccessibleName(tr("打开项目官网"));
-    upstreamButton_ = new Dtk::Widget::DCommandLinkButton(upstreamUrl(), infoPanel);
+    homepageButton_->setAccessibleDescription(homepageUrl());
+    upstreamButton_ = new Dtk::Widget::DCommandLinkButton(tr("上游仓库"), infoPanel);
     upstreamButton_->setObjectName(QStringLiteral("aboutUpstreamButton"));
     upstreamButton_->setAccessibleName(tr("打开上游仓库"));
+    upstreamButton_->setAccessibleDescription(upstreamUrl());
 
     linkGrid->addWidget(aboutMakeFieldLabel(tr("项目官网"), infoPanel), 0, 0);
     linkGrid->addWidget(homepageButton_, 0, 1);
@@ -237,10 +240,14 @@ void AboutPage::refresh()
     appIdValue_->setText(app_identity::appId());
 
     const bool linksEnabled = !offline_;
-    for (Dtk::Widget::DCommandLinkButton *button : {homepageButton_, upstreamButton_}) {
-        button->setEnabled(linksEnabled);
-        button->setToolTip(linksEnabled ? tr("在默认浏览器中打开") : tr("离线模式下禁用外部链接"));
-    }
+    const QString enabledTip = tr("在默认浏览器中打开");
+    const QString disabledTip = tr("离线模式下禁用外部链接");
+    homepageButton_->setEnabled(linksEnabled);
+    homepageButton_->setToolTip(linksEnabled ? enabledTip + QLatin1Char('\n') + homepageUrl()
+                                             : disabledTip);
+    upstreamButton_->setEnabled(linksEnabled);
+    upstreamButton_->setToolTip(linksEnabled ? enabledTip + QLatin1Char('\n') + upstreamUrl()
+                                             : disabledTip);
 }
 
 void AboutPage::openLink(const QString &url, const QString &title)

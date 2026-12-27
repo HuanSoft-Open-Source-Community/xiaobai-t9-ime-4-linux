@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤核心库实现。详见 skin_store.h 与 docs/skin-audit.md §7。
 #include "skin_store.h"
 

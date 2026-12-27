@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 安装器端到端离屏测试：以隔离环境启动真正的 t9-installer 可执行文件，
 // 验证 --help/--version/--check/--install/--uninstall/--deps-plan/--screenshot/--self-test。
 // 依赖环境变量 T9_INSTALLER_BIN（由 CMake/CTest 注入）指向被测可执行文件。
@@ -88,6 +88,25 @@ bool isPngFile(const QString &path)
 {
     const QByteArray content = readFile(path);
     return content.size() > 8 && content.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8));
+}
+
+/// 读取 PNG IHDR 中的宽高；窗口默认尺寸与文档一致（940×760）由截图测试锁定。
+bool pngSize(const QString &path, int *width, int *height)
+{
+    const QByteArray content = readFile(path);
+    if (content.size() < 24 || !content.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))
+        || content.mid(12, 4) != QByteArray("IHDR")) {
+        return false;
+    }
+    const auto readBigEndian = [&content](int offset) {
+        return (static_cast<int>(static_cast<quint8>(content.at(offset))) << 24)
+            | (static_cast<int>(static_cast<quint8>(content.at(offset + 1))) << 16)
+            | (static_cast<int>(static_cast<quint8>(content.at(offset + 2))) << 8)
+            | static_cast<int>(static_cast<quint8>(content.at(offset + 3)));
+    };
+    *width = readBigEndian(16);
+    *height = readBigEndian(20);
+    return *width > 0 && *height > 0;
 }
 
 void reportFailure(const char *label, const RunResult &result)
@@ -238,6 +257,11 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("截图已保存："));
         T9_CHECK(ctx, QFileInfo(shot).isFile() && QFileInfo(shot).size() > 1000);
         T9_CHECK(ctx, isPngFile(shot));
+        int width = 0;
+        int height = 0;
+        T9_CHECK(ctx, pngSize(shot, &width, &height));
+        T9_CHECK_EQ(ctx, width, 940);
+        T9_CHECK_EQ(ctx, height, 760);
     }
 
     // --self-test（离屏启动窗口、切换页面、验证诊断数据并截图）
@@ -251,7 +275,17 @@ int main(int argc, char **argv)
             reportFailure("self-test", result);
         }
         T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("自检通过"));
+        // 标题栏与高级选项开关的可见性回归断言（DTitlebar 嵌入模式标题栏空白、
+        // DCheckBox 在 Chameleon 主题下勾选态不可见）。
+        T9_CHECK_CONTAINS(ctx, result.standardOutput, QStringLiteral("标题栏显示标题内容：通过"));
+        T9_CHECK_CONTAINS(ctx, result.standardOutput,
+                          QStringLiteral("高级选项开关渲染正常（6 项）：通过"));
         T9_CHECK(ctx, isPngFile(shot));
+        int width = 0;
+        int height = 0;
+        T9_CHECK(ctx, pngSize(shot, &width, &height));
+        T9_CHECK_EQ(ctx, width, 940);
+        T9_CHECK_EQ(ctx, height, 760);
     }
 
     // --install --yes --json：事务安装到隔离用户目录

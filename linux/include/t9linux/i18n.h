@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Qt i18n 基础设施：语言标签解析、翻译目录解析与运行时 QTranslator 加载。
 //
 // 约定：

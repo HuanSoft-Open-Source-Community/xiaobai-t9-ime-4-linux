@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // EnvironmentProbe 单元测试：隔离 sysroot 下的系统/os-release/librime/插件/fcitx/onboard 探测。
 #include "test_support.h"
 
@@ -44,7 +44,7 @@ Fixture makeFixture(const QString &name)
     writeScript(f.bin + "/fcitx5", "exit 0\n");
     writeScript(f.bin + "/fcitx5-remote", "exit 0\n");
     writeScript(f.bin + "/fcitx", "exit 0\n");
-    // fcitx4 兼容设计：运行状态以 fcitx-remote 的输出 0/1/2 表达（此处默认运行中）。
+    // fcitx4（UOS V20 已验证）：运行状态以 fcitx-remote 的输出 0/1/2 表达（此处默认运行中）。
     writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
     writeScript(f.bin + "/onboard", "exit 0\n");
     writeScript(f.bin + "/gsettings", "exit 0\n");
@@ -240,6 +240,24 @@ int main()
         options.environment = f.env;
         const Environment emptyWithBus = EnvironmentProbe::detect(options);
         T9_CHECK(ctx, emptyWithBus.fcitx5.running);
+    }
+
+    // ---------- fcitx4 运行探测回归：fcitx-remote 输出 0 / exit 0 → 运行中 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("tst_env_fcitx4_state0"));
+        writeScript(f.bin + "/fcitx-remote", "echo 0\nexit 0\n");
+        ProbeOptions options;
+        options.environment = f.env;
+        options.detectRunning = true;
+        const Environment env = EnvironmentProbe::detect(options);
+        T9_CHECK(ctx, env.fcitx4.installed);
+        T9_CHECK(ctx, env.fcitx4.running);
+        T9_CHECK_NOT_CONTAINS(ctx, env.summary(), QStringLiteral("fcitx4 未在运行"));
+
+        // 非 0 退出码视为未运行。
+        writeScript(f.bin + "/fcitx-remote", "exit 1\n");
+        const Environment stopped = EnvironmentProbe::detect(options);
+        T9_CHECK(ctx, !stopped.fcitx4.running);
     }
 
     // ---------- 仅 fcitx4 ----------

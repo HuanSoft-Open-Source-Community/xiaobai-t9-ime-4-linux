@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Rime 部署适配：只调用 rime_deployer 读取共享数据、写入用户目录，绝不修改共享目录。
 #pragma once
 

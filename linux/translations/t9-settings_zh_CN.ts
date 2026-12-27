@@ -20,8 +20,8 @@
         <translation>许可证与项目链接</translation>
     </message>
     <message>
-        <source>许可证：Linux 新增代码采用 MIT；方案负载源自上游小白 T9，遵循 GNU GPL v3。</source>
-        <translation>许可证：Linux 新增代码采用 MIT；方案负载源自上游小白 T9，遵循 GNU GPL v3。</translation>
+        <source>许可证：Linux 新增代码与方案负载均采用 GNU GPL v3（GPL-3.0-or-later）；随包第三方组件许可见项目文档。</source>
+        <translation>许可证：Linux 新增代码与方案负载均采用 GNU GPL v3（GPL-3.0-or-later）；随包第三方组件许可见项目文档。</translation>
     </message>
     <message>
         <source>打开项目官网</source>
@@ -246,6 +246,10 @@
     <message>
         <source>正在执行修复：%1…</source>
         <translation>正在执行修复：%1…</translation>
+    </message>
+    <message>
+        <source>诊断检查列表</source>
+        <translation>诊断检查列表</translation>
     </message>
 </context>
 <context>
@@ -702,6 +706,18 @@
         <source>fcitx4 的当前方案查询未实现（fcitx4 仅提供状态查询）</source>
         <translation>fcitx4 的当前方案查询未实现（fcitx4 仅提供状态查询）</translation>
     </message>
+    <message>
+        <source>部署 Rime Lua 运行库</source>
+        <translation>部署 Rime Lua 运行库</translation>
+    </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</source>
+        <translation>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</translation>
+    </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，可部署随包 Rime Lua 运行库（%1）到用户目录，无需系统插件包</source>
+        <translation>系统 librime 缺少 Lua 插件，可部署随包 Rime Lua 运行库（%1）到用户目录，无需系统插件包</translation>
+    </message>
 </context>
 <context>
     <name>SettingsCli</name>
@@ -1035,6 +1051,46 @@
     <message>
         <source>未知的修复动作：%1</source>
         <translation>未知的修复动作：%1</translation>
+    </message>
+    <message>
+        <source>部署 Rime Lua 运行库</source>
+        <translation>部署 Rime Lua 运行库</translation>
+    </message>
+    <message>
+        <source>当前输入法框架不需要随包 Rime Lua 运行库（仅 fcitx4 使用）</source>
+        <translation>当前输入法框架不需要随包 Rime Lua 运行库（仅 fcitx4 使用）</translation>
+    </message>
+    <message>
+        <source>随包 Rime Lua 运行库无效：%1</source>
+        <translation>随包 Rime Lua 运行库无效：%1</translation>
+    </message>
+    <message>
+        <source>未找到随包 Rime Lua 运行库：%1</source>
+        <translation>未找到随包 Rime Lua 运行库：%1</translation>
+    </message>
+    <message>
+        <source>部署 Rime Lua 运行库失败：%1</source>
+        <translation>部署 Rime Lua 运行库失败：%1</translation>
+    </message>
+    <message>
+        <source>Rime Lua 运行库已是最新（%1）</source>
+        <translation>Rime Lua 运行库已是最新（%1）</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1 并重启 %2</source>
+        <translation>已部署 Rime Lua 运行库 %1 并重启 %2</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</source>
+        <translation>已部署 Rime Lua 运行库 %1，但重启 %2 失败：%3</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，重启 %2 后生效</source>
+        <translation>已部署 Rime Lua 运行库 %1，重启 %2 后生效</translation>
+    </message>
+    <message>
+        <source>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</source>
+        <translation>已部署 Rime Lua 运行库 %1，%2 未运行，下次启动时生效</translation>
     </message>
 </context>
 <context>
@@ -1462,28 +1518,12 @@
         <translation>提示：%1</translation>
     </message>
     <message>
-        <source>选择受管主题后可编辑图片组；预设与只读主题可先“创建副本”。</source>
-        <translation>选择受管主题后可编辑图片组；预设与只读主题可先“创建副本”。</translation>
-    </message>
-    <message>
-        <source>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组，请先“创建副本”。</source>
-        <translation>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组，请先“创建副本”。</translation>
-    </message>
-    <message>
-        <source>正在编辑受管主题“%1”：图片组修改只保存在内存中，点击“保存编辑”后写入。</source>
-        <translation>正在编辑受管主题“%1”：图片组修改只保存在内存中，点击“保存编辑”后写入。</translation>
-    </message>
-    <message>
         <source>无法读取受管主题“%1”的草稿：%2</source>
         <translation>无法读取受管主题“%1”的草稿：%2</translation>
     </message>
     <message>
         <source>受管主题“%1”当前不可编辑。</source>
         <translation>受管主题“%1”当前不可编辑。</translation>
-    </message>
-    <message>
-        <source>“%1”为只读主题；请先“创建副本”再编辑图片组。</source>
-        <translation>“%1”为只读主题；请先“创建副本”再编辑图片组。</translation>
     </message>
     <message>
         <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝）</source>
@@ -1919,6 +1959,178 @@
         <source>[成功] 已清除软键盘背景（Onboard 恢复默认背景；重启 Onboard 后生效）</source>
         <translation>[成功] 已清除软键盘背景（Onboard 恢复默认背景；重启 Onboard 后生效）</translation>
     </message>
+    <message>
+        <source>主题列表</source>
+        <translation>主题列表</translation>
+    </message>
+    <message>
+        <source>选择要预览、应用或编辑的 fcitx5 classicui 主题</source>
+        <translation>选择要预览、应用或编辑的 fcitx5 classicui 主题</translation>
+    </message>
+    <message>
+        <source>%1的模式</source>
+        <translation>%1的模式</translation>
+    </message>
+    <message>
+        <source>为%1选择 PNG</source>
+        <translation>为%1选择 PNG</translation>
+    </message>
+    <message>
+        <source>重置图片组：%1</source>
+        <translation>重置图片组：%1</translation>
+    </message>
+    <message>
+        <source>重置全部颜色</source>
+        <translation>重置全部颜色</translation>
+    </message>
+    <message>
+        <source>把全部颜色恢复为读取主题时的值（尚未保存）</source>
+        <translation>把全部颜色恢复为读取主题时的值（尚未保存）</translation>
+    </message>
+    <message>
+        <source>编辑 fcitx5 classicui 主题的文字与底色：修改实时反映在下方离线预览中，点击“保存编辑”后与图片组一起原子写入。输入格式为 #RRGGBB 或 #RRGGBBAA；面板/高亮/菜单底色会同步对应图片组的填充色。</source>
+        <translation>编辑 fcitx5 classicui 主题的文字与底色：修改实时反映在下方离线预览中，点击“保存编辑”后与图片组一起原子写入。输入格式为 #RRGGBB 或 #RRGGBBAA；面板/高亮/菜单底色会同步对应图片组的填充色。</translation>
+    </message>
+    <message>
+        <source>颜色项</source>
+        <translation>颜色项</translation>
+    </message>
+    <message>
+        <source>色块</source>
+        <translation>色块</translation>
+    </message>
+    <message>
+        <source>十六进制</source>
+        <translation>十六进制</translation>
+    </message>
+    <message>
+        <source>主题键</source>
+        <translation>主题键</translation>
+    </message>
+    <message>
+        <source>fcitx5 classicui 主题键：%1</source>
+        <translation>fcitx5 classicui 主题键：%1</translation>
+    </message>
+    <message>
+        <source>选择颜色（%1）</source>
+        <translation>选择颜色（%1）</translation>
+    </message>
+    <message>
+        <source>选择颜色：%1</source>
+        <translation>选择颜色：%1</translation>
+    </message>
+    <message>
+        <source>输入 #RRGGBB 或 #RRGGBBAA，例如 #112233 或 #112233ff。</source>
+        <translation>输入 #RRGGBB 或 #RRGGBBAA，例如 #112233 或 #112233ff。</translation>
+    </message>
+    <message>
+        <source>%1（十六进制）</source>
+        <translation>%1（十六进制）</translation>
+    </message>
+    <message>
+        <source>恢复为读取主题时的值（尚未保存）</source>
+        <translation>恢复为读取主题时的值（尚未保存）</translation>
+    </message>
+    <message>
+        <source>重置颜色：%1</source>
+        <translation>重置颜色：%1</translation>
+    </message>
+    <message>
+        <source>选择受管主题后可编辑图片组与颜色；预设与只读主题可先“创建副本”。</source>
+        <translation>选择受管主题后可编辑图片组与颜色；预设与只读主题可先“创建副本”。</translation>
+    </message>
+    <message>
+        <source>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组或颜色，请先“创建副本”。</source>
+        <translation>内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。若要自定义图片组或颜色，请先“创建副本”。</translation>
+    </message>
+    <message>
+        <source>正在编辑受管主题“%1”：图片组与颜色修改只保存在内存中，点击“保存编辑”后写入。</source>
+        <translation>正在编辑受管主题“%1”：图片组与颜色修改只保存在内存中，点击“保存编辑”后写入。</translation>
+    </message>
+    <message>
+        <source>“%1”为只读主题；请先“创建副本”再编辑图片组与颜色。</source>
+        <translation>“%1”为只读主题；请先“创建副本”再编辑图片组与颜色。</translation>
+    </message>
+    <message>
+        <source>颜色输入无效，请先修正或重置。</source>
+        <translation>颜色输入无效，请先修正或重置。</translation>
+    </message>
+    <message>
+        <source>候选文字颜色</source>
+        <translation>候选文字颜色</translation>
+    </message>
+    <message>
+        <source>预编辑高亮文字颜色</source>
+        <translation>预编辑高亮文字颜色</translation>
+    </message>
+    <message>
+        <source>预编辑高亮底色</source>
+        <translation>预编辑高亮底色</translation>
+    </message>
+    <message>
+        <source>高亮候选文字颜色</source>
+        <translation>高亮候选文字颜色</translation>
+    </message>
+    <message>
+        <source>菜单文字颜色</source>
+        <translation>菜单文字颜色</translation>
+    </message>
+    <message>
+        <source>菜单高亮文字颜色</source>
+        <translation>菜单高亮文字颜色</translation>
+    </message>
+    <message>
+        <source>菜单高亮底色</source>
+        <translation>菜单高亮底色</translation>
+    </message>
+    <message>
+        <source>选择颜色 - %1</source>
+        <translation>选择颜色 - %1</translation>
+    </message>
+    <message>
+        <source>已修改颜色“%1”（尚未保存）。</source>
+        <translation>已修改颜色“%1”（尚未保存）。</translation>
+    </message>
+    <message>
+        <source>已重置颜色“%1”为读取时的值（尚未保存）。</source>
+        <translation>已重置颜色“%1”为读取时的值（尚未保存）。</translation>
+    </message>
+    <message>
+        <source>已重置全部颜色为读取时的值（尚未保存）。</source>
+        <translation>已重置全部颜色为读取时的值（尚未保存）。</translation>
+    </message>
+    <message>
+        <source>当前颜色与读取主题时一致</source>
+        <translation>当前颜色与读取主题时一致</translation>
+    </message>
+    <message>
+        <source>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</source>
+        <translation>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</translation>
+    </message>
+    <message>
+        <source>、</source>
+        <translation>、</translation>
+    </message>
+    <message>
+        <source>预编辑高亮字</source>
+        <translation>预编辑高亮字</translation>
+    </message>
+    <message>
+        <source>预编辑高亮底</source>
+        <translation>预编辑高亮底</translation>
+    </message>
+    <message>
+        <source>菜单高亮字</source>
+        <translation>菜单高亮字</translation>
+    </message>
+    <message>
+        <source>菜单高亮底</source>
+        <translation>菜单高亮底</translation>
+    </message>
+    <message>
+        <source>[失败] 保存编辑：颜色输入无效（%1），请输入 #RRGGBB 或 #RRGGBBAA。</source>
+        <translation>[失败] 保存编辑：颜色输入无效（%1），请输入 #RRGGBB 或 #RRGGBBAA。</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
@@ -2230,6 +2442,10 @@
         <source>未检测到受支持的输入法框架（UOS V20 需要 fcitx4）</source>
         <translation>未检测到受支持的输入法框架（UOS V20 需要 fcitx4）</translation>
     </message>
+    <message>
+        <source>Rime Lua 运行库：%1（用户目录）</source>
+        <translation>Rime Lua 运行库：%1（用户目录）</translation>
+    </message>
 </context>
 <context>
     <name>T9CheckBox</name>
@@ -2525,6 +2741,10 @@
     <message>
         <source>[失败] 未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法写入设置。</source>
         <translation>[失败] 未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法写入设置。</translation>
+    </message>
+    <message>
+        <source>每页候选数</source>
+        <translation>每页候选数</translation>
     </message>
 </context>
 <context>

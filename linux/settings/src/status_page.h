@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心“状态概览”页：展示环境、框架、运行状态、路径与版本，并提供显式操作。
 // 安装级问题（启用方案、依赖、Onboard 布局）只提供“打开部署安装器”入口，不在本页承担安装生命周期。
 #pragma once
@@ -8,10 +8,10 @@
 #include <QCoreApplication>
 #include <QString>
 
+#include <DPushButton>
+
 #include "settings_page.h"
 #include "settings_service.h"
-
-class QPushButton;
 
 namespace Dtk {
 namespace Widget {
@@ -54,14 +54,14 @@ private:
     Dtk::Widget::DLabel *versionValue_ = nullptr;
     Dtk::Widget::DLabel *resultLabel_ = nullptr;
 
-    QPushButton *installBtn_ = nullptr;
+    Dtk::Widget::DPushButton *installBtn_ = nullptr;
     Dtk::Widget::DSuggestButton *deployBtn_ = nullptr;
-    QPushButton *reloadBtn_ = nullptr;
-    QPushButton *startFcitxBtn_ = nullptr;
-    QPushButton *onboardBtn_ = nullptr;
-    QPushButton *activateRimeBtn_ = nullptr;
-    QPushButton *onboardDefaultBtn_ = nullptr;
-    QPushButton *refreshBtn_ = nullptr;
+    Dtk::Widget::DPushButton *reloadBtn_ = nullptr;
+    Dtk::Widget::DPushButton *startFcitxBtn_ = nullptr;
+    Dtk::Widget::DPushButton *onboardBtn_ = nullptr;
+    Dtk::Widget::DPushButton *activateRimeBtn_ = nullptr;
+    Dtk::Widget::DPushButton *onboardDefaultBtn_ = nullptr;
+    Dtk::Widget::DPushButton *refreshBtn_ = nullptr;
 };
 
 } // namespace t9

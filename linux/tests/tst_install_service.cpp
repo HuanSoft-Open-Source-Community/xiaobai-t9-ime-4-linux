@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // InstallService 集成测试：预检、事务式安装、合并用户配置、回滚、重载与卸载恢复。
 #include "test_support.h"
 
@@ -109,6 +109,29 @@ void writePayload(const QString &src,
     writeFile(src + "/default.custom.yaml", QByteArray("patch: {}\n"));
 }
 
+/// UOS 20 真实共享 default.yaml 的 schema_list（8 项）；共享目录仅 luna_pinyin、
+/// stroke 的 .schema.yaml 存在，bopomofo/bopomofo_tw/cangjie5/terra_pinyin 缺失
+/// （对应 UOS 20 librime-data 方案包缺装的真机回归场景）。
+const char *const kUosSharedSchemaList =
+        "schema_list:\n"
+        "    - schema: luna_pinyin\n"
+        "    - schema: luna_pinyin_simp\n"
+        "    - schema: luna_pinyin_fluency\n"
+        "    - schema: bopomofo\n"
+        "    - schema: bopomofo_tw\n"
+        "    - schema: cangjie5\n"
+        "    - schema: stroke\n"
+        "    - schema: terra_pinyin\n";
+
+void writeUosSharedDirs(const QString &sysroot)
+{
+    const QString dir = sysroot + "/usr/share/rime-data";
+    writeFile(dir + "/default.yaml", kUosSharedSchemaList);
+    // 共享目录仅保留真实 UOS 20 存在的方案文件；缺失方案不写文件。
+    writeFile(dir + "/luna_pinyin.schema.yaml", QByteArray("schema:\n  schema_id: luna_pinyin\n"));
+    writeFile(dir + "/stroke.schema.yaml", QByteArray("schema:\n  schema_id: stroke\n"));
+}
+
 } // namespace
 
 int main()
@@ -166,7 +189,7 @@ int main()
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("识别框架：Fcitx 5（fcitx5）"));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("Rime 用户目录：%1").arg(userDir));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("复制方案文件 2 个：%1 → %2").arg(f.src, userDir));
-        T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("合并用户补丁：%1/default.custom.yaml（启用方案 xiaobai_simp）").arg(userDir));
+        T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("合并用户补丁：%1/default.custom.yaml（启用方案 xiaobai_simp，仅保留实际可用的方案清单）").arg(userDir));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("更新 fcitx profile：%1（启用 rime 并设为默认）").arg(profile));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("部署 Rime：%1/rime_deployer --build %2 %3/usr/share/rime-data")
                                              .arg(f.bin, userDir, f.sysroot));
@@ -264,8 +287,10 @@ int main()
         T9_CHECK_EQ(ctx, readFile(userDir + "/xiaobai_simp.dict.yaml"), QByteArray("config_version: '1'\n"));
         const QByteArray patch = readFile(userDir + "/default.custom.yaml");
         T9_CHECK(ctx, patch.contains("patch:"));
-        T9_CHECK(ctx, patch.contains("schema_list/+:"));
+        // 新语义：写入显式 schema_list（共享清单 + 启用方案），不再追加 schema_list/+。
+        T9_CHECK(ctx, patch.contains("schema_list:"));
         T9_CHECK(ctx, patch.contains("- schema: xiaobai_simp"));
+        T9_CHECK_NOT_CONTAINS(ctx, patch, QByteArray("schema_list/+"));
         const QByteArray profileContent = readFile(profile);
         T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("[Groups/0]"));
         T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("DefaultIM=rime"));
@@ -520,6 +545,8 @@ int main()
     {
         Fixture f = makeFixture(QStringLiteral("t9_install_preserve"));
         writePayload(f.src);
+        // 真实 UOS 共享清单：可用 luna_pinyin/stroke + 缺失 4 项 + xiaobai_simp 由安装器写入。
+        writeUosSharedDirs(f.sysroot);
         const XdgPaths paths(f.env);
         const InstallService service(paths);
         const QString userDir = userDirFor(f, FcitxFramework::Fcitx5);
@@ -568,9 +595,32 @@ int main()
         const QByteArray mergedPatch = readFile(userDir + "/default.custom.yaml");
         T9_CHECK_CONTAINS(ctx, mergedPatch, QByteArray("# user settings"));
         T9_CHECK_CONTAINS(ctx, mergedPatch, QByteArray("\"menu/page_size\": 7"));
-        T9_CHECK_CONTAINS(ctx, mergedPatch, QByteArray("schema_list:\n    - schema: pinyin"));
-        T9_CHECK_CONTAINS(ctx, mergedPatch, QByteArray("schema_list/+:\n    - schema: xiaobai_simp"));
-        T9_CHECK(ctx, mergedPatch.contains("schema_list/+:"));
+        // 有效 schema_list：共享可用项（luna_pinyin、stroke）按共享顺序保留，
+        // 用户列出的 pinyin 因共享目录无文件被过滤，末尾确保 xiaobai_simp。
+        T9_CHECK_CONTAINS(ctx, mergedPatch, QByteArray("schema_list:\n    - schema: luna_pinyin\n"
+                                                       "    - schema: stroke\n"
+                                                       "    - schema: xiaobai_simp\n"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("- schema: pinyin"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("luna_pinyin_simp"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("luna_pinyin_fluency"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("bopomofo"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("cangjie5"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("terra_pinyin"));
+        T9_CHECK_NOT_CONTAINS(ctx, mergedPatch, QByteArray("schema_list/+"));
+
+        // 幂等：以当前内容重复合并，无变化；有效清单不变。
+        {
+            QByteArray again;
+            bool changed = true;
+            QString listError;
+            T9_CHECK(ctx, RimeCustomPatch::mergeEffectiveSchemaList(
+                    mergedPatch, {QStringLiteral("luna_pinyin"), QStringLiteral("stroke"),
+                                  QStringLiteral("xiaobai_simp")},
+                    &again, &changed, &listError));
+            T9_CHECK(ctx, listError.isEmpty());
+            T9_CHECK_EQ(ctx, again, mergedPatch);
+            T9_CHECK_EQ(ctx, changed, false);
+        }
 
         const QByteArray mergedProfile = readFile(profile);
         T9_CHECK_CONTAINS(ctx, mergedProfile, QByteArray("Name=pinyin"));

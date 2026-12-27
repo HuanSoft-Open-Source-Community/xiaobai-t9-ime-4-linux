@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // tst_skin_page：皮肤设置页（SkinPage）离屏界面测试（不依赖 QtTest；临时文件仅落在 T9_TEST_TMP）。
 //
 // 覆盖：
@@ -21,7 +21,6 @@
 #include <QAbstractItemModel>
 #include <QApplication>
 #include <QBuffer>
-#include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -38,11 +37,12 @@
 #include <QStringList>
 
 #include <DApplication>
-#include <DCheckBox>
 #include <DComboBox>
 #include <DLabel>
+#include <DLineEdit>
 #include <DListView>
 #include <DPushButton>
+#include <DSwitchButton>
 #include <DWarningButton>
 
 using namespace t9;
@@ -369,6 +369,26 @@ int main(int argc, char **argv)
         auto *offlineNote = page.findChild<QLabel *>(QStringLiteral("skinOfflineNote"));
         T9_CHECK(ctx, offlineNote && offlineNote->isVisible());
         T9_CHECK(ctx, offlineNote && offlineNote->text().contains(QStringLiteral("离线模式")));
+
+        // 开关控件：DTK 原生 DSwitchButton（Chameleon 下 QCheckBox 勾选指示不绘制，不再使用）。
+        auto *pairSwitch = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinPairCheck"));
+        auto *saveApplySwitch =
+            page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinSaveApplyCheck"));
+        T9_CHECK(ctx, pairSwitch != nullptr && pairSwitch->isCheckable() && !pairSwitch->isChecked());
+        T9_CHECK(ctx, pairSwitch && pairSwitch->accessibleName() == QStringLiteral("深浅色配对（跟随系统）"));
+        T9_CHECK(ctx, pairSwitch && pairSwitch->sizeHint().width() > 0);
+        T9_CHECK(ctx, saveApplySwitch != nullptr && saveApplySwitch->isCheckable()
+                          && !saveApplySwitch->isChecked());
+        T9_CHECK(ctx, saveApplySwitch
+                          && saveApplySwitch->accessibleName() == QStringLiteral("保存后立即应用"));
+        T9_CHECK(ctx, saveApplySwitch && saveApplySwitch->sizeHint().width() > 0);
+        T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("深浅色配对（跟随系统）")));
+        T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("保存后立即应用")));
+        auto *pairLabel = page.findChild<QLabel *>(QStringLiteral("skinPairLabel"));
+        auto *saveApplyLabel = page.findChild<QLabel *>(QStringLiteral("skinSaveApplyLabel"));
+        T9_CHECK(ctx, pairLabel && pairSwitch && pairLabel->isEnabled() == pairSwitch->isEnabled());
+        T9_CHECK(ctx, saveApplyLabel && saveApplySwitch
+                          && saveApplyLabel->isEnabled() == saveApplySwitch->isEnabled());
 
         // 主题列表：4 预设 + 受管主题（当前/受管）+ 自定义受管 + 只读用户主题。
         const QStringList rows = rowTexts(&page);
@@ -705,7 +725,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, page.currentDraft().modes[2] == SkinImageMode::Native);
         T9_CHECK(ctx, page.isDirty());
         T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinSaveApplyCheck")));
-        auto *saveApply = page.findChild<QCheckBox *>(QStringLiteral("skinSaveApplyCheck"));
+        auto *saveApply = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinSaveApplyCheck"));
         T9_CHECK(ctx, saveApply != nullptr);
         if (saveApply) {
             saveApply->setChecked(true);
@@ -731,10 +751,289 @@ int main(int argc, char **argv)
     }
 
     // =====================================================================================
+    // B2. 颜色编辑：十六进制输入/校验/实时预览/重置/保存持久化/只读与离线禁用
+    // =====================================================================================
+    {
+        // 新建独立受管主题，避免影响后续 C 段对“我的主题”的预期。
+        const SkinOperationResult colorCopy =
+            f.store.copyTheme(f.customId, QStringLiteral("颜色测试主题"), false, false);
+        T9_CHECK(ctx, colorCopy.ok);
+        const QString colorThemeId = colorCopy.themeId;
+        T9_CHECK(ctx, !colorThemeId.isEmpty());
+        page.refresh();
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题（受管）")));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+
+        const QList<Dtk::Widget::DLineEdit *> edits = {
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit0")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit1")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit2")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit3")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit4")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit5")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit6")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit7")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit8")),
+            page.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit9")),
+        };
+        bool allEdits = true;
+        for (const Dtk::Widget::DLineEdit *edit : edits) {
+            allEdits = allEdits && edit != nullptr;
+        }
+        T9_CHECK(ctx, allEdits);
+        if (allEdits) {
+            Dtk::Widget::DLineEdit *normalEdit = edits.at(0);
+            Dtk::Widget::DLineEdit *highlightBgEdit = edits.at(2);
+            Dtk::Widget::DLineEdit *panelBgEdit = edits.at(4);
+            Dtk::Widget::DLineEdit *menuTextEdit = edits.at(6);
+            Dtk::Widget::DLineEdit *menuHighlightEdit = edits.at(9);
+            auto *colorError = page.findChild<QLabel *>(QStringLiteral("skinColorError"));
+            T9_CHECK(ctx, colorError != nullptr);
+
+            // 颜色项与 fcitx5 classicui 键一一对应。
+            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey0")), QStringLiteral("InputPanel/NormalColor"));
+            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey4")), QStringLiteral("InputPanel/Background/Color"));
+            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey9")), QStringLiteral("Menu/Highlight/Color"));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("候选文字颜色")));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("预编辑高亮底色")));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("菜单高亮底色")));
+
+            // 初始显示草稿值；受管主题可编辑，重置按钮禁用。
+            const QStringList colorKeys = {
+                QStringLiteral("InputPanel/NormalColor"),
+                QStringLiteral("InputPanel/HighlightColor"),
+                QStringLiteral("InputPanel/HighlightBackgroundColor"),
+                QStringLiteral("InputPanel/HighlightCandidateColor"),
+                QStringLiteral("InputPanel/Background/Color"),
+                QStringLiteral("InputPanel/Highlight/Color"),
+                QStringLiteral("Menu/NormalColor"),
+                QStringLiteral("Menu/HighlightCandidateColor"),
+                QStringLiteral("Menu/Background/Color"),
+                QStringLiteral("Menu/Highlight/Color"),
+            };
+            T9_CHECK_EQ(ctx, edits.size(), colorKeys.size());
+            const SkinDraft initialDraft = page.currentDraft();
+            for (int i = 0; i < edits.size(); ++i) {
+                T9_CHECK(ctx, edits.at(i)->isEnabled());
+                T9_CHECK(ctx, !edits.at(i)->isAlert());
+                T9_CHECK(ctx, edits.at(i)->text() == initialDraft.theme.value(colorKeys.at(i)));
+                T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorReset%1").arg(i)));
+            }
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinColorSwatch0")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+            T9_CHECK(ctx, colorError && !colorError->isVisible());
+            const QImage previewBaseline = page.previewImage();
+            T9_CHECK(ctx, !previewBaseline.isNull());
+
+            // 6 位十六进制：自动补全不透明 alpha，草稿脏、保存/重置可用、预览实时变化。
+            normalEdit->setText(QStringLiteral("#112233"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#112233ff"));
+            T9_CHECK(ctx, page.isDirty());
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinSaveButton")));
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinColorReset0")));
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+            T9_CHECK(ctx, colorError && !colorError->isVisible());
+            T9_CHECK(ctx, pixelDiff(previewBaseline, page.previewImage()) > 50);
+
+            // 8 位十六进制保留 alpha。
+            normalEdit->setText(QStringLiteral("#44556680"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#44556680"));
+            T9_CHECK(ctx, !normalEdit->isAlert());
+
+            // 非法颜色：不写入草稿、不改变预览、显示错误并禁用保存。
+            const QImage previewBeforeInvalid = page.previewImage();
+            normalEdit->setText(QStringLiteral("not-a-color"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#44556680"));
+            T9_CHECK(ctx, normalEdit->isAlert());
+            T9_CHECK(ctx, colorError && colorError->isVisible());
+            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("颜色输入无效")));
+            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("候选文字颜色")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinSaveButton")));
+            T9_CHECK(ctx, pixelDiff(previewBeforeInvalid, page.previewImage()) == 0);
+
+            // 修正为大写 6 位输入：规范化为小写 #rrggbbaa，错误提示消失，预览恢复更新。
+            normalEdit->setText(QStringLiteral("#AABBCC"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#aabbccff"));
+            T9_CHECK(ctx, !normalEdit->isAlert());
+            T9_CHECK(ctx, colorError && !colorError->isVisible());
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinSaveButton")));
+            T9_CHECK(ctx, pixelDiff(previewBaseline, page.previewImage()) > 50);
+
+            // 预编辑高亮文字/底色进入预览（各自单独生效）。
+            const QImage previewAfterNormal = page.previewImage();
+            edits.at(1)->setText(QStringLiteral("#ff00ff"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK(ctx, pixelDiff(previewAfterNormal, page.previewImage()) > 0);
+            const QImage previewAfterHighlightText = page.previewImage();
+            highlightBgEdit->setText(QStringLiteral("#00ff00"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK(ctx, pixelDiff(previewAfterHighlightText, page.previewImage()) > 0);
+            // 还原预编辑颜色，避免干扰后续断言。
+            clickButton(&page, QStringLiteral("skinColorReset1"));
+            clickButton(&page, QStringLiteral("skinColorReset2"));
+
+            // 图片组底色：主题键与配方 fill 同步（保存/预览一致），预览变化。
+            const QImage previewBeforePanel = page.previewImage();
+            panelBgEdit->setText(QStringLiteral("#123456"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/Background/Color")),
+                        QStringLiteral("#123456ff"));
+            T9_CHECK_EQ(ctx, page.currentDraft().recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill,
+                        QStringLiteral("#123456ff"));
+            T9_CHECK(ctx, pixelDiff(previewBeforePanel, page.previewImage()) > 50);
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinColorReset4")));
+
+            // 菜单颜色同样实时反映到预览。
+            const QImage previewBeforeMenu = page.previewImage();
+            menuTextEdit->setText(QStringLiteral("#ffeedd"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("Menu/NormalColor")),
+                        QStringLiteral("#ffeeddff"));
+            T9_CHECK(ctx, pixelDiff(previewBeforeMenu, page.previewImage()) > 0);
+            menuHighlightEdit->setText(QStringLiteral("#abcdef"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("Menu/Highlight/Color")),
+                        QStringLiteral("#abcdefff"));
+            T9_CHECK_EQ(ctx, page.currentDraft().recipes.roles[static_cast<size_t>(SkinImageRole::MenuHighlight)].fill,
+                        QStringLiteral("#abcdefff"));
+
+            // 单项重置：恢复主题键、配方 fill 与输入框文本；其他颜色保留。
+            clickButton(&page, QStringLiteral("skinColorReset4"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/Background/Color")),
+                        initialDraft.theme.value(QStringLiteral("InputPanel/Background/Color")));
+            T9_CHECK_EQ(ctx, page.currentDraft().recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill,
+                        initialDraft.recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill);
+            T9_CHECK(ctx, panelBgEdit->text() == initialDraft.theme.value(QStringLiteral("InputPanel/Background/Color")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorReset4")));
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#aabbccff"));
+
+            // 图片组重置会同步恢复其填充色（颜色输入框、主题键与配方一致）。
+            panelBgEdit->setText(QStringLiteral("#223344"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill,
+                        QStringLiteral("#223344ff"));
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinRoleReset0")));
+            clickButton(&page, QStringLiteral("skinRoleReset0"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/Background/Color")),
+                        initialDraft.theme.value(QStringLiteral("InputPanel/Background/Color")));
+            T9_CHECK_EQ(ctx, page.currentDraft().recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill,
+                        initialDraft.recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill);
+            T9_CHECK(ctx, panelBgEdit->text() == initialDraft.theme.value(QStringLiteral("InputPanel/Background/Color")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinRoleReset0")));
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#aabbccff"));
+
+            // 重置全部颜色：恢复基线、清空错误、草稿不再脏、预览回到基线。
+            normalEdit->setText(QStringLiteral("bad"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+            clickButton(&page, QStringLiteral("skinColorResetAllButton"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK(ctx, !page.isDirty());
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinSaveButton")));
+            T9_CHECK(ctx, colorError && !colorError->isVisible());
+            T9_CHECK(ctx, !normalEdit->isAlert());
+            T9_CHECK(ctx, normalEdit->text() == initialDraft.theme.value(QStringLiteral("InputPanel/NormalColor")));
+            T9_CHECK(ctx, menuTextEdit->text() == initialDraft.theme.value(QStringLiteral("Menu/NormalColor")));
+            T9_CHECK(ctx, pixelDiff(previewBaseline, page.previewImage()) == 0);
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+
+            // 保存：仅保存不应用；写入主题文件并回读一致。
+            auto *saveApply = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinSaveApplyCheck"));
+            T9_CHECK(ctx, saveApply != nullptr);
+            if (saveApply) {
+                saveApply->setChecked(false);
+            }
+            normalEdit->setText(QStringLiteral("#112233"));
+            panelBgEdit->setText(QStringLiteral("#123456"));
+            menuHighlightEdit->setText(QStringLiteral("#abcdef"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK(ctx, page.isDirty());
+            clickButton(&page, QStringLiteral("skinSaveButton"));
+            T9_CHECK(ctx, lastMessage(messages).startsWith(QStringLiteral("ok:")));
+            T9_CHECK(ctx, lastMessage(messages).contains(QStringLiteral("保存编辑")));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            T9_CHECK(ctx, !page.isDirty());
+            T9_CHECK_EQ(ctx, page.selectedThemeId(), colorThemeId);
+            {
+                const SkinThemeDataResult data = f.store.themeData(colorThemeId);
+                T9_CHECK(ctx, data.ok);
+                T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("InputPanel/NormalColor")),
+                            QStringLiteral("#112233ff"));
+                T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("InputPanel/Background/Color")),
+                            QStringLiteral("#123456ff"));
+                T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("Menu/Highlight/Color")),
+                            QStringLiteral("#abcdefff"));
+                T9_CHECK_EQ(ctx, data.recipes.roles[static_cast<size_t>(SkinImageRole::Panel)].fill,
+                            QStringLiteral("#123456ff"));
+                T9_CHECK_EQ(ctx, data.recipes.roles[static_cast<size_t>(SkinImageRole::MenuHighlight)].fill,
+                            QStringLiteral("#abcdefff"));
+                T9_CHECK(ctx, data.modes[static_cast<size_t>(SkinImageRole::Panel)] == SkinImageMode::Generated);
+            }
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorReset0")));
+            T9_CHECK(ctx, normalEdit->text() == QStringLiteral("#112233ff"));
+
+            // 回读：重新 refresh 后颜色与预览保持一致。
+            page.refresh();
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题（受管）")));
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
+                        QStringLiteral("#112233ff"));
+            T9_CHECK(ctx, normalEdit->text() == QStringLiteral("#112233ff"));
+            T9_CHECK(ctx, panelBgEdit->text() == QStringLiteral("#123456ff"));
+            T9_CHECK(ctx, menuHighlightEdit->text() == QStringLiteral("#abcdef")
+                            || menuHighlightEdit->text() == QStringLiteral("#abcdefff"));
+            T9_CHECK(ctx, !page.isDirty());
+
+            // 预设只读：颜色输入/色块/重置全部禁用，程序化 setText 不会改草稿。
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·浅色（内置预设）")));
+            const QString presetNormal = page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor"));
+            for (const Dtk::Widget::DLineEdit *edit : edits) {
+                T9_CHECK(ctx, !edit->isEnabled());
+            }
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorSwatch0")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+            normalEdit->setText(QStringLiteral("#000000"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")), presetNormal);
+
+            // 未登记只读用户主题：同样禁用颜色编辑，并回显其主题值。
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("朴素用户主题（用户·只读）")));
+            T9_CHECK(ctx, !normalEdit->isEnabled());
+            T9_CHECK(ctx, normalEdit->text().contains(QStringLiteral("112233")));
+            T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
+        }
+
+        // 离线页：颜色编辑禁用，不写盘。
+        {
+            SkinPage offlinePage(paths, true);
+            offlinePage.setEnvironment(environment);
+            T9_CHECK(ctx, selectRowContaining(&offlinePage, QStringLiteral("颜色测试主题（受管）")));
+            auto *offlineEdit = offlinePage.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit0"));
+            T9_CHECK(ctx, offlineEdit != nullptr);
+            T9_CHECK(ctx, offlineEdit && !offlineEdit->isEnabled());
+            T9_CHECK(ctx, !buttonEnabled(&offlinePage, QStringLiteral("skinColorSwatch0")));
+            T9_CHECK(ctx, !buttonEnabled(&offlinePage, QStringLiteral("skinColorResetAllButton")));
+            T9_CHECK(ctx, !buttonEnabled(&offlinePage, QStringLiteral("skinSaveButton")));
+        }
+    }
+
+    // =====================================================================================
     // C. 应用预设/应用主题/深浅配对/创建副本
     // =====================================================================================
     {
-        auto *pairCheck = page.findChild<QCheckBox *>(QStringLiteral("skinPairCheck"));
+        auto *pairCheck = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinPairCheck"));
         T9_CHECK(ctx, pairCheck != nullptr);
 
         // ---- 应用 高对比·浅色 预设，重载失败时给出明确警告 ----
@@ -1049,7 +1348,8 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("检测到外部修改：主题目录内容与登记摘要不一致")));
 
             setComboMode(&page, 0, 1); // 生成 → 原生，制造未保存修改
-            auto *saveApplyBox = page.findChild<QCheckBox *>(QStringLiteral("skinSaveApplyCheck"));
+            auto *saveApplyBox =
+                page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinSaveApplyCheck"));
             if (saveApplyBox) {
                 saveApplyBox->setChecked(false); // 仅保存，不应用
             }

@@ -1,16 +1,19 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤设置页实现：DTK 原生控件；全部读写委托 SkinStore，页面自身只做展示、离线预览与
 // 用户交互（危险操作二次确认、外部修改冲突确认、导入导出路径选择）。
 // 布局与预览均在内存中完成，不写系统目录、不保存任何硬编码用户路径。
 #include "skin_page.h"
 
 #include <QAbstractItemView>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QBrush>
 #include <QColor>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDialog>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -38,17 +41,20 @@
 #include <QWidget>
 
 #include <DDialog>
-#include <DCheckBox>
+#include <DColorDialog>
 #include <DComboBox>
+#include <DFileDialog>
 #include <DFontSizeManager>
 #include <DFrame>
 #include <DLabel>
+#include <DLineEdit>
 #include <DListView>
 #include <DPalette>
 #include <DPushButton>
 #include <DStandardItem>
 #include <DStyledItemDelegate>
 #include <DSuggestButton>
+#include <DSwitchButton>
 #include <DWarningButton>
 
 #include "skin_image.h"
@@ -60,11 +66,37 @@ namespace t9 {
 namespace {
 
 constexpr int kListRowHeight = 40;
+constexpr int kListMinVisibleRows = 3;
+constexpr int kListMaxVisibleRows = 8;
 constexpr int kPreviewWidth = 560;
 constexpr int kPreviewHeight = 340;
 constexpr int kOnboardPreviewWidth = 160;
 constexpr int kOnboardPreviewHeight = 100;
 constexpr int kRoleNone = -1;
+
+/// 可在皮肤页中编辑的 fcitx5 classicui 颜色项。
+/// syncRole 非 -1 时表示该键同时是图片组的填充色（保存/预览时会与配方 fill 同步）。
+struct ColorSpec {
+    const char *key;
+    int syncRole;
+};
+
+const QList<ColorSpec> &colorSpecs()
+{
+    static const QList<ColorSpec> specs = {
+        {"InputPanel/NormalColor", kRoleNone},
+        {"InputPanel/HighlightColor", kRoleNone},
+        {"InputPanel/HighlightBackgroundColor", kRoleNone},
+        {"InputPanel/HighlightCandidateColor", kRoleNone},
+        {"InputPanel/Background/Color", static_cast<int>(SkinImageRole::Panel)},
+        {"InputPanel/Highlight/Color", static_cast<int>(SkinImageRole::Highlight)},
+        {"Menu/NormalColor", kRoleNone},
+        {"Menu/HighlightCandidateColor", kRoleNone},
+        {"Menu/Background/Color", static_cast<int>(SkinImageRole::MenuBackground)},
+        {"Menu/Highlight/Color", static_cast<int>(SkinImageRole::MenuHighlight)},
+    };
+    return specs;
+}
 
 Dtk::Widget::DLabel *makeHeading(const QString &text, QWidget *parent)
 {
@@ -99,6 +131,39 @@ Dtk::Widget::DLabel *makeValue(const QString &text, QWidget *parent)
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     DFontSizeManager::instance()->bind(label, DFontSizeManager::T8);
     return label;
+}
+
+/// 颜色色块按钮图标：透明色用棋盘格表示，并加双色描边以同时适配浅色/深色主题。
+QIcon makeColorSwatchIcon(const QColor &color)
+{
+    QPixmap pixmap(32, 20);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF rect(1.5, 1.5, pixmap.width() - 3.0, pixmap.height() - 3.0);
+    painter.setPen(Qt::NoPen);
+    if (color.alpha() == 0) {
+        painter.save();
+        painter.setClipRect(rect);
+        const int cell = 4;
+        for (int y = 0; y < pixmap.height(); y += cell) {
+            for (int x = 0; x < pixmap.width(); x += cell) {
+                const bool odd = ((x / cell) + (y / cell)) % 2 != 0;
+                painter.fillRect(x, y, cell, cell, odd ? QColor(0xcc, 0xcc, 0xcc) : QColor(0x77, 0x77, 0x77));
+            }
+        }
+        painter.restore();
+    } else {
+        painter.setBrush(color);
+        painter.drawRoundedRect(rect, 4, 4);
+    }
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor(0, 0, 0, 120), 1));
+    painter.drawRoundedRect(rect, 4, 4);
+    painter.setPen(QPen(QColor(255, 255, 255, 110), 1));
+    painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 3, 3);
+    painter.end();
+    return QIcon(pixmap);
 }
 
 // ----- 颜色/边距读取（与 skin_theme 规范化值一致） -----
@@ -405,6 +470,10 @@ void SkinPage::setupUi()
     list_->setObjectName(QStringLiteral("skinList"));
     // 与外壳导航及诊断页一致：QStandardItemModel + DStandardItem，由委托按条目字体级别绘制。
     list_->setModel(new QStandardItemModel(list_));
+    // 显式使用 DStyledItemDelegate，确保圆角背景/条目间距由 DTK 委托绘制。
+    list_->setItemDelegate(new Dtk::Widget::DStyledItemDelegate(list_));
+    list_->setAccessibleName(tr("主题列表"));
+    list_->setAccessibleDescription(tr("选择要预览、应用或编辑的 fcitx5 classicui 主题"));
     list_->setFrameShape(QFrame::NoFrame);
     list_->setSelectionMode(QAbstractItemView::SingleSelection);
     list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -430,10 +499,18 @@ void SkinPage::setupUi()
     actionRow1->setSpacing(10);
     applyBtn_ = new Dtk::Widget::DSuggestButton(tr("应用主题"), this);
     applyBtn_->setObjectName(QStringLiteral("skinApplyButton"));
-    pairCheck_ = new Dtk::Widget::DCheckBox(tr("深浅色配对（跟随系统）"), this);
+    const QString pairText = tr("深浅色配对（跟随系统）");
+    pairLabel_ = new Dtk::Widget::DLabel(pairText, this);
+    pairLabel_->setObjectName(QStringLiteral("skinPairLabel"));
+    DFontSizeManager::instance()->bind(pairLabel_, DFontSizeManager::T8);
+    pairCheck_ = new Dtk::Widget::DSwitchButton(this);
     pairCheck_->setObjectName(QStringLiteral("skinPairCheck"));
-    pairCheck_->setToolTip(tr("勾选后：预设按浅/深配对物化并写入 UseDarkTheme=True；主题需存在同族的浅色与深色主题。"));
+    pairCheck_->setAccessibleName(pairText);
+    const QString pairTip = tr("勾选后：预设按浅/深配对物化并写入 UseDarkTheme=True；主题需存在同族的浅色与深色主题。");
+    pairCheck_->setToolTip(pairTip);
+    pairCheck_->setAccessibleDescription(pairTip);
     actionRow1->addWidget(applyBtn_);
+    actionRow1->addWidget(pairLabel_);
     actionRow1->addWidget(pairCheck_);
     actionRow1->addStretch(1);
     root->addLayout(actionRow1);
@@ -497,16 +574,19 @@ void SkinPage::setupUi()
         combo->addItem(modeDisplayName(SkinImageMode::Native));
         combo->addItem(modeDisplayName(SkinImageMode::Custom));
         combo->setMinimumWidth(120);
+        combo->setAccessibleName(tr("%1的模式").arg(roleDisplayName(i)));
         grid->addWidget(combo, i + 1, 1);
         roleMode_[static_cast<size_t>(i)] = combo;
 
         auto *pngBtn = new Dtk::Widget::DPushButton(tr("选择 PNG…"), editorFrame);
         pngBtn->setObjectName(QStringLiteral("skinRolePng%1").arg(i));
+        pngBtn->setAccessibleName(tr("为%1选择 PNG").arg(roleDisplayName(i)));
         grid->addWidget(pngBtn, i + 1, 2);
         rolePngBtn_[static_cast<size_t>(i)] = pngBtn;
 
         auto *resetBtn = new Dtk::Widget::DPushButton(tr("重置"), editorFrame);
         resetBtn->setObjectName(QStringLiteral("skinRoleReset%1").arg(i));
+        resetBtn->setAccessibleName(tr("重置图片组：%1").arg(roleDisplayName(i)));
         grid->addWidget(resetBtn, i + 1, 3);
         roleResetBtn_[static_cast<size_t>(i)] = resetBtn;
 
@@ -529,16 +609,123 @@ void SkinPage::setupUi()
 
     auto *saveRow = new QHBoxLayout;
     saveRow->setSpacing(10);
-    saveApplyCheck_ = new Dtk::Widget::DCheckBox(tr("保存后立即应用"), editorFrame);
+    const QString saveApplyText = tr("保存后立即应用");
+    saveApplyLabel_ = new Dtk::Widget::DLabel(saveApplyText, editorFrame);
+    saveApplyLabel_->setObjectName(QStringLiteral("skinSaveApplyLabel"));
+    DFontSizeManager::instance()->bind(saveApplyLabel_, DFontSizeManager::T8);
+    saveApplyCheck_ = new Dtk::Widget::DSwitchButton(editorFrame);
     saveApplyCheck_->setObjectName(QStringLiteral("skinSaveApplyCheck"));
-    saveApplyCheck_->setToolTip(tr("保存并同事务把该主题设为当前浅色绑定（UseDarkTheme=False），随后重载 fcitx5 classicui。"));
+    saveApplyCheck_->setAccessibleName(saveApplyText);
+    const QString saveApplyTip = tr("保存并同事务把该主题设为当前浅色绑定（UseDarkTheme=False），随后重载 fcitx5 classicui。");
+    saveApplyCheck_->setToolTip(saveApplyTip);
+    saveApplyCheck_->setAccessibleDescription(saveApplyTip);
     saveBtn_ = new Dtk::Widget::DSuggestButton(tr("保存编辑"), editorFrame);
     saveBtn_->setObjectName(QStringLiteral("skinSaveButton"));
+    saveRow->addWidget(saveApplyLabel_);
     saveRow->addWidget(saveApplyCheck_);
     saveRow->addStretch(1);
     saveRow->addWidget(saveBtn_);
     editorLayout->addLayout(saveRow);
     root->addWidget(editorFrame);
+
+    // ----- 颜色编辑（fcitx5 classicui 主题颜色项） -----
+    auto *colorFrame = new Dtk::Widget::DFrame(this);
+    colorFrame->setObjectName(QStringLiteral("skinColorFrame"));
+    colorFrame->setFrameRounded(true);
+    colorFrame->setBackgroundRole(DPalette::ItemBackground);
+    auto *colorLayout = new QVBoxLayout(colorFrame);
+    colorLayout->setContentsMargins(16, 12, 16, 12);
+    colorLayout->setSpacing(8);
+
+    auto *colorHeader = new QHBoxLayout;
+    colorHeader->setSpacing(10);
+    colorHeader->addWidget(makeSectionLabel(tr("颜色"), colorFrame));
+    colorHeader->addStretch(1);
+    colorResetAllBtn_ = new Dtk::Widget::DPushButton(tr("重置全部颜色"), colorFrame);
+    colorResetAllBtn_->setObjectName(QStringLiteral("skinColorResetAllButton"));
+    colorResetAllBtn_->setToolTip(tr("把全部颜色恢复为读取主题时的值（尚未保存）"));
+    colorHeader->addWidget(colorResetAllBtn_);
+    colorLayout->addLayout(colorHeader);
+
+    auto *colorNote = makeDescription(
+        tr("编辑 fcitx5 classicui 主题的文字与底色：修改实时反映在下方离线预览中，点击“保存编辑”后与图片组一起原子写入。"
+           "输入格式为 #RRGGBB 或 #RRGGBBAA；面板/高亮/菜单底色会同步对应图片组的填充色。"),
+        colorFrame);
+    colorNote->setObjectName(QStringLiteral("skinColorNote"));
+    colorLayout->addWidget(colorNote);
+
+    auto *colorGrid = new QGridLayout;
+    colorGrid->setHorizontalSpacing(10);
+    colorGrid->setVerticalSpacing(6);
+    const QStringList colorHeaders = {tr("颜色项"), tr("色块"), tr("十六进制"), QString(), tr("主题键")};
+    for (int col = 0; col < colorHeaders.size(); ++col) {
+        auto *header = makeDescription(colorHeaders.at(col), colorFrame);
+        header->setForegroundRole(DPalette::TextTips);
+        colorGrid->addWidget(header, 0, col);
+    }
+    colorGrid->setColumnStretch(4, 1);
+
+    const QList<ColorSpec> &specs = colorSpecs();
+    colorEdits_.clear();
+    colorSwatchBtns_.clear();
+    colorResetBtns_.clear();
+    for (int i = 0; i < specs.size(); ++i) {
+        const QString key = QString::fromLatin1(specs.at(i).key);
+        const QString name = colorDisplayName(i);
+
+        auto *nameLabel = new Dtk::Widget::DLabel(name, colorFrame);
+        nameLabel->setObjectName(QStringLiteral("skinColorName%1").arg(i));
+        nameLabel->setToolTip(tr("fcitx5 classicui 主题键：%1").arg(key));
+        colorGrid->addWidget(nameLabel, i + 1, 0);
+
+        auto *swatch = new Dtk::Widget::DPushButton(colorFrame);
+        swatch->setObjectName(QStringLiteral("skinColorSwatch%1").arg(i));
+        swatch->setFixedSize(44, 28);
+        swatch->setIconSize(QSize(32, 20));
+        swatch->setToolTip(tr("选择颜色（%1）").arg(name));
+        swatch->setAccessibleName(tr("选择颜色：%1").arg(name));
+        colorGrid->addWidget(swatch, i + 1, 1);
+        colorSwatchBtns_.append(swatch);
+
+        auto *edit = new Dtk::Widget::DLineEdit(colorFrame);
+        edit->setObjectName(QStringLiteral("skinColorEdit%1").arg(i));
+        edit->setPlaceholderText(QStringLiteral("#rrggbbaa"));
+        edit->setMinimumWidth(140);
+        edit->setMaximumWidth(160);
+        edit->setToolTip(tr("输入 #RRGGBB 或 #RRGGBBAA，例如 #112233 或 #112233ff。"));
+        edit->setAccessibleName(tr("%1（十六进制）").arg(name));
+        edit->setAccessibleDescription(tr("fcitx5 classicui 主题键：%1").arg(key));
+        colorGrid->addWidget(edit, i + 1, 2);
+        colorEdits_.append(edit);
+
+        auto *resetBtn = new Dtk::Widget::DPushButton(tr("重置"), colorFrame);
+        resetBtn->setObjectName(QStringLiteral("skinColorReset%1").arg(i));
+        resetBtn->setToolTip(tr("恢复为读取主题时的值（尚未保存）"));
+        resetBtn->setAccessibleName(tr("重置颜色：%1").arg(name));
+        colorGrid->addWidget(resetBtn, i + 1, 3);
+        colorResetBtns_.append(resetBtn);
+
+        auto *keyLabel = new Dtk::Widget::DLabel(key, colorFrame);
+        keyLabel->setObjectName(QStringLiteral("skinColorKey%1").arg(i));
+        keyLabel->setForegroundRole(DPalette::TextTips);
+        keyLabel->setTextFormat(Qt::PlainText);
+        keyLabel->setWordWrap(false);
+        DFontSizeManager::instance()->bind(keyLabel, DFontSizeManager::T8);
+        colorGrid->addWidget(keyLabel, i + 1, 4);
+
+        connect(swatch, &QPushButton::clicked, this, [this, i]() { chooseColor(i); });
+        connect(resetBtn, &QPushButton::clicked, this, [this, i]() { resetColor(i); });
+        connect(edit, &DLineEdit::textChanged, this, [this, i](const QString &text) { onColorTextChanged(i, text); });
+    }
+    colorLayout->addLayout(colorGrid);
+
+    colorError_ = makeDescription(QString(), colorFrame);
+    colorError_->setObjectName(QStringLiteral("skinColorError"));
+    colorError_->setForegroundRole(DPalette::TextWarning);
+    colorError_->setTextFormat(Qt::PlainText);
+    colorError_->setVisible(false);
+    colorLayout->addWidget(colorError_);
+    root->addWidget(colorFrame);
 
     // ----- 离线预览 -----
     auto *previewFrame = new Dtk::Widget::DFrame(this);
@@ -624,7 +811,8 @@ void SkinPage::setupUi()
         refresh();
         emitMessage(tr("皮肤信息已重新读取"), true);
     });
-    connect(pairCheck_, &QCheckBox::toggled, this, [this](bool) { updateActionStates(); });
+    connect(pairCheck_, &QAbstractButton::toggled, this, [this](bool) { updateActionStates(); });
+    connect(colorResetAllBtn_, &QPushButton::clicked, this, [this]() { resetAllColors(); });
     connect(onboardChooseBtn_, &QPushButton::clicked, this, [this]() { chooseOnboardPng(); });
     connect(onboardClearBtn_, &QPushButton::clicked, this, [this]() { clearOnboardBackground(); });
 }
@@ -797,6 +985,9 @@ void SkinPage::rebuildList()
             }
         }
         syncListItemSize();
+        // 主题列表高度随条目数量自适应（最少 3 行、最多 8 行，超出后滚动）。
+        const int visibleRows = qBound(kListMinVisibleRows, rows_.size(), kListMaxVisibleRows);
+        list_->setFixedHeight(visibleRows * kListRowHeight + qMax(0, visibleRows - 1) * 2 + 12);
 
         int target = -1;
         if (previousKind != SelectionKind::None) {
@@ -837,6 +1028,7 @@ void SkinPage::selectRow(int row)
         dirty_ = false;
         updateSelectionDetails();
         updateRoleEditors();
+        updateColorEditors();
         updateActionStates();
         updatePreview();
         return;
@@ -849,6 +1041,7 @@ void SkinPage::selectRow(int row)
     dirty_ = false;
     updateSelectionDetails();
     updateRoleEditors();
+    updateColorEditors();
     updateActionStates();
     updatePreview();
 }
@@ -1118,14 +1311,14 @@ void SkinPage::updateRoleEditors()
 {
     QString note;
     if (selectedKind_ == SelectionKind::None) {
-        note = tr("选择受管主题后可编辑图片组；预设与只读主题可先“创建副本”。");
+        note = tr("选择受管主题后可编辑图片组与颜色；预设与只读主题可先“创建副本”。");
     } else if (selectedKind_ == SelectionKind::Preset) {
         note = tr("内置预设“%1”为只读模板；勾选“深浅色配对”后应用预设会物化为受管主题。"
-                  "若要自定义图片组，请先“创建副本”。")
+                  "若要自定义图片组或颜色，请先“创建副本”。")
                    .arg(selectionDisplayName());
     } else if (const SkinThemeEntry *entry = selectedEntry(); entry && entry->managed) {
         if (editing_) {
-            note = tr("正在编辑受管主题“%1”：图片组修改只保存在内存中，点击“保存编辑”后写入。")
+            note = tr("正在编辑受管主题“%1”：图片组与颜色修改只保存在内存中，点击“保存编辑”后写入。")
                        .arg(selectionDisplayName());
         } else if (!selectionError_.isEmpty()) {
             note = tr("无法读取受管主题“%1”的草稿：%2").arg(selectionDisplayName(), selectionError_);
@@ -1133,7 +1326,7 @@ void SkinPage::updateRoleEditors()
             note = tr("受管主题“%1”当前不可编辑。").arg(selectionDisplayName());
         }
     } else {
-        note = tr("“%1”为只读主题；请先“创建副本”再编辑图片组。").arg(selectionDisplayName());
+        note = tr("“%1”为只读主题；请先“创建副本”再编辑图片组与颜色。").arg(selectionDisplayName());
     }
     editNote_->setText(note);
 
@@ -1168,6 +1361,11 @@ void SkinPage::updateRoleEditors()
         if (roleState_[index]) {
             const QString state = selectedKind_ == SelectionKind::None ? QStringLiteral("—") : roleImageState(i);
             roleState_[index]->setText(state);
+            const bool missingPng = selectedKind_ != SelectionKind::None
+                                    && draft_.modes[index] == SkinImageMode::Custom
+                                    && draft_.customImages[index].data.isEmpty()
+                                    && draft_.theme.value(skinRoleImageKey(static_cast<SkinImageRole>(i))).isEmpty();
+            roleState_[index]->setForegroundRole(missingPng ? DPalette::TextWarning : DPalette::TextTips);
             roleState_[index]->setToolTip(tr("配置节：%1\n当前：%2")
                                               .arg(skinRoleGroupPath(static_cast<SkinImageRole>(i)), state));
         }
@@ -1175,11 +1373,15 @@ void SkinPage::updateRoleEditors()
     if (saveApplyCheck_) {
         saveApplyCheck_->setEnabled(editable);
     }
+    if (saveApplyLabel_) {
+        saveApplyLabel_->setEnabled(editable);
+    }
     dirty_ = draftDirty();
 }
 
 void SkinPage::updateActionStates()
 {
+    dirty_ = draftDirty();
     const bool hasSelection = selectedKind_ != SelectionKind::None;
     const bool canWrite = !offline_ && library_.writable;
     const bool preset = selectedKind_ == SelectionKind::Preset;
@@ -1223,6 +1425,9 @@ void SkinPage::updateActionStates()
         pairCheck_->setEnabled(hasSelection && canWrite);
         pairCheck_->setToolTip(tr("勾选后：预设按浅/深配对物化并写入 UseDarkTheme=True；主题需存在同族的浅色与深色主题。"));
     }
+    if (pairLabel_) {
+        pairLabel_->setEnabled(hasSelection && canWrite);
+    }
     if (copyBtn_) {
         const bool enabled = hasSelection && canWrite && usable;
         applyTip(copyBtn_, enabled, !hasSelection ? tr("请先选择主题。") : (usable ? writeReason : tr("所选主题不可用，无法复制。")),
@@ -1262,12 +1467,14 @@ void SkinPage::updateActionStates()
         applyTip(deleteBtn_, enabled, reason, tr("删除受管主题（会二次确认）；被引用时同事务改绑同族预设或默认主题。"));
     }
     if (saveBtn_) {
-        const bool enabled = canEditNow() && dirty_;
+        const bool enabled = canEditNow() && dirty_ && invalidColorKeys_.isEmpty();
         QString reason;
         if (offline_) {
             reason = offlineReason;
         } else if (!library_.writable) {
             reason = blockedReason;
+        } else if (!invalidColorKeys_.isEmpty()) {
+            reason = tr("颜色输入无效，请先修正或重置。");
         } else if (!editing_) {
             reason = tr("仅受管主题可编辑。");
         } else {
@@ -1275,6 +1482,7 @@ void SkinPage::updateActionStates()
         }
         applyTip(saveBtn_, enabled, reason, tr("校验并保存当前图片组草稿（原子换入）；勾选“保存后立即应用”时同事务绑定并重载。"));
     }
+    updateColorState();
 }
 
 // ---------------------------------------------------------------------------
@@ -1323,6 +1531,273 @@ void SkinPage::updatePreview()
     }
     if (previewNote_) {
         previewNote_->setText(error.isEmpty() ? offlineHint : offlineHint + tr(" 预览提示：%1").arg(error));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 颜色编辑（fcitx5 classicui 主题颜色项）
+// ---------------------------------------------------------------------------
+
+QString SkinPage::colorDisplayName(int index) const
+{
+    switch (index) {
+    case 0:
+        return tr("候选文字颜色");
+    case 1:
+        return tr("预编辑高亮文字颜色");
+    case 2:
+        return tr("预编辑高亮底色");
+    case 3:
+        return tr("高亮候选文字颜色");
+    case 4:
+        return tr("面板底色");
+    case 5:
+        return tr("高亮底色");
+    case 6:
+        return tr("菜单文字颜色");
+    case 7:
+        return tr("菜单高亮文字颜色");
+    case 8:
+        return tr("菜单底色");
+    case 9:
+        return tr("菜单高亮底色");
+    default:
+        return QString();
+    }
+}
+
+bool SkinPage::colorDirty(int index) const
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    if (index < 0 || index >= specs.size()) {
+        return false;
+    }
+    const ColorSpec &spec = specs.at(index);
+    const QString key = QString::fromLatin1(spec.key);
+    if (draft_.theme.value(key) != loadedDraft_.theme.value(key)) {
+        return true;
+    }
+    if (spec.syncRole != kRoleNone) {
+        const auto roleIndex = static_cast<size_t>(spec.syncRole);
+        return draft_.recipes.roles[roleIndex].fill != loadedDraft_.recipes.roles[roleIndex].fill;
+    }
+    return false;
+}
+
+void SkinPage::setColorEditText(int index, const QString &text)
+{
+    if (index < 0 || index >= colorEdits_.size()) {
+        return;
+    }
+    auto *edit = colorEdits_.at(index);
+    if (!edit) {
+        return;
+    }
+    const QSignalBlocker blocker(edit);
+    edit->setText(text);
+}
+
+bool SkinPage::applyColorValue(int index, const QString &text, bool updateText)
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    if (index < 0 || index >= specs.size()) {
+        return false;
+    }
+    const ColorSpec &spec = specs.at(index);
+    const QString key = QString::fromLatin1(spec.key);
+    bool ok = false;
+    const QString normalized = SkinTheme::normalizeColor(text.trimmed(), &ok);
+    if (!ok) {
+        if (!invalidColorKeys_.contains(key)) {
+            invalidColorKeys_.append(key);
+        }
+        return false;
+    }
+    if (!canEditNow()) {
+        return false;
+    }
+    invalidColorKeys_.removeAll(key);
+    draft_.theme.setValue(key, normalized);
+    if (spec.syncRole != kRoleNone) {
+        const auto roleIndex = static_cast<size_t>(spec.syncRole);
+        // 始终同步配方 fill：生成/自定义模式下保存与预览使用 fill；原生模式保存时也由主题键回填，
+        // 这样之后切换到生成/自定义模式不会丢失本次颜色修改。
+        draft_.recipes.roles[roleIndex].fill = normalized;
+    }
+    if (updateText) {
+        setColorEditText(index, normalized);
+    }
+    return true;
+}
+
+void SkinPage::onColorTextChanged(int index, const QString &text)
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    if (index < 0 || index >= specs.size() || !canEditNow()) {
+        updateColorState();
+        return;
+    }
+    const bool valid = applyColorValue(index, text, false);
+    updateColorState();
+    updateRoleEditors();
+    updateActionStates();
+    if (valid) {
+        updatePreview();
+    }
+}
+
+void SkinPage::chooseColor(int index)
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    if (index < 0 || index >= specs.size() || !canEditNow()) {
+        return;
+    }
+    const QString key = QString::fromLatin1(specs.at(index).key);
+    QColor initial = SkinTheme::toColor(draft_.theme.value(key));
+    if (!initial.isValid()) {
+        initial = SkinTheme::toColor(loadedDraft_.theme.value(key));
+    }
+    if (!initial.isValid()) {
+        initial = QColor(Qt::black);
+    }
+    Dtk::Widget::DColorDialog dialog(initial, this);
+    dialog.setWindowTitle(tr("选择颜色 - %1").arg(colorDisplayName(index)));
+    dialog.setOption(QColorDialog::ShowAlphaChannel, true);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const QColor color = dialog.selectedColor();
+    if (!color.isValid()) {
+        return;
+    }
+    if (!applyColorValue(index, SkinTheme::formatColor(color), true)) {
+        updateColorState();
+        return;
+    }
+    const QString message = tr("已修改颜色“%1”（尚未保存）。").arg(colorDisplayName(index));
+    showResult(message, true);
+    emitMessage(message, true);
+    updateRoleEditors();
+    updateColorState();
+    updateActionStates();
+    updatePreview();
+}
+
+void SkinPage::resetColor(int index)
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    if (index < 0 || index >= specs.size() || !canEditNow()) {
+        return;
+    }
+    const ColorSpec &spec = specs.at(index);
+    const QString key = QString::fromLatin1(spec.key);
+    const QString baseline = loadedDraft_.theme.value(key);
+    draft_.theme.setValue(key, baseline);
+    if (spec.syncRole != kRoleNone) {
+        const auto roleIndex = static_cast<size_t>(spec.syncRole);
+        draft_.recipes.roles[roleIndex].fill = loadedDraft_.recipes.roles[roleIndex].fill;
+    }
+    invalidColorKeys_.removeAll(key);
+    setColorEditText(index, baseline);
+    const QString text = tr("已重置颜色“%1”为读取时的值（尚未保存）。").arg(colorDisplayName(index));
+    showResult(text, true);
+    emitMessage(text, true);
+    updateRoleEditors();
+    updateColorState();
+    updateActionStates();
+    updatePreview();
+}
+
+void SkinPage::resetAllColors()
+{
+    if (!canEditNow()) {
+        return;
+    }
+    const QList<ColorSpec> &specs = colorSpecs();
+    for (int i = 0; i < specs.size(); ++i) {
+        const ColorSpec &spec = specs.at(i);
+        const QString key = QString::fromLatin1(spec.key);
+        const QString baseline = loadedDraft_.theme.value(key);
+        draft_.theme.setValue(key, baseline);
+        if (spec.syncRole != kRoleNone) {
+            const auto roleIndex = static_cast<size_t>(spec.syncRole);
+            draft_.recipes.roles[roleIndex].fill = loadedDraft_.recipes.roles[roleIndex].fill;
+        }
+        setColorEditText(i, baseline);
+    }
+    invalidColorKeys_.clear();
+    const QString text = tr("已重置全部颜色为读取时的值（尚未保存）。");
+    showResult(text, true);
+    emitMessage(text, true);
+    updateRoleEditors();
+    updateColorState();
+    updateActionStates();
+    updatePreview();
+}
+
+void SkinPage::updateColorEditors()
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    invalidColorKeys_.clear();
+    for (int i = 0; i < specs.size(); ++i) {
+        const QString value = draft_.theme.value(QString::fromLatin1(specs.at(i).key));
+        if (auto *edit = colorEdits_.value(i)) {
+            const QSignalBlocker blocker(edit);
+            edit->setText(value);
+            edit->setAlert(false);
+        }
+    }
+    updateColorState();
+}
+
+void SkinPage::updateColorState()
+{
+    const QList<ColorSpec> &specs = colorSpecs();
+    const bool editable = canEditNow();
+    bool anyDirty = false;
+    QStringList invalidLabels;
+    for (int i = 0; i < specs.size(); ++i) {
+        const ColorSpec &spec = specs.at(i);
+        const QString key = QString::fromLatin1(spec.key);
+        const bool dirty = colorDirty(i);
+        anyDirty = anyDirty || dirty;
+        if (auto *edit = colorEdits_.value(i)) {
+            edit->setEnabled(editable);
+            const bool invalid = invalidColorKeys_.contains(key);
+            edit->setAlert(invalid);
+            if (invalid && !invalidLabels.contains(colorDisplayName(i))) {
+                invalidLabels.append(colorDisplayName(i));
+            }
+        }
+        if (auto *swatch = colorSwatchBtns_.value(i)) {
+            swatch->setEnabled(editable);
+            QColor color = SkinTheme::toColor(draft_.theme.value(key));
+            if (!color.isValid()) {
+                color = SkinTheme::toColor(loadedDraft_.theme.value(key));
+            }
+            if (!color.isValid()) {
+                color = QColor(0x30, 0x30, 0x30, 255);
+            }
+            swatch->setIcon(makeColorSwatchIcon(color));
+        }
+        if (auto *resetBtn = colorResetBtns_.value(i)) {
+            resetBtn->setEnabled(editable && dirty);
+            resetBtn->setToolTip(dirty ? tr("恢复为读取主题时的值（尚未保存）")
+                                       : tr("当前颜色与读取主题时一致"));
+        }
+    }
+    if (colorResetAllBtn_) {
+        colorResetAllBtn_->setEnabled(editable && (anyDirty || !invalidColorKeys_.isEmpty()));
+    }
+    if (colorError_) {
+        if (invalidColorKeys_.isEmpty()) {
+            colorError_->clear();
+            colorError_->setVisible(false);
+        } else {
+            colorError_->setText(
+                tr("颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。").arg(invalidLabels.join(tr("、"))));
+            colorError_->setVisible(true);
+        }
     }
 }
 
@@ -1384,15 +1859,33 @@ QImage SkinPage::renderPreviewImage(const SkinDraft &draft, const QString &theme
     const QRectF content = panelRect.adjusted(cl, ct, -cr, -cb);
     const QColor normalText = colorOf(theme, QStringLiteral("InputPanel/NormalColor"), QColor(0, 0, 0, 255));
     const QColor highlightText = colorOf(theme, QStringLiteral("InputPanel/HighlightCandidateColor"), QColor(255, 255, 255, 255));
+    const QColor preeditHighlightText = colorOf(theme, QStringLiteral("InputPanel/HighlightColor"), QColor(255, 255, 255, 255));
+    const QColor preeditHighlightBg = colorOf(theme, QStringLiteral("InputPanel/HighlightBackgroundColor"),
+                                              QColor(0xa5, 0xa5, 0xa5, 255));
 
     QFont textFont = painter.font();
     textFont.setPixelSize(14);
     painter.setFont(textFont);
-    painter.setPen(normalText);
-    // 预览内容为示例文本（非界面文案）。
-    painter.drawText(QPointF(content.left(), content.top() + 16), QStringLiteral("ni hao"));
-
     const QFontMetricsF textMetrics(painter.font());
+    // 预览内容为示例文本（非界面文案）：预编辑串“ni ”使用普通文字色，“hao”使用高亮文字/底色。
+    const QString preeditNormal = QStringLiteral("ni ");
+    const QString preeditHighlight = QStringLiteral("hao");
+    const qreal preeditBaseline = content.top() + 16;
+    painter.setPen(normalText);
+    painter.drawText(QPointF(content.left(), preeditBaseline), preeditNormal);
+    const qreal preeditHighlightX = content.left() + textMetrics.horizontalAdvance(preeditNormal);
+    const qreal preeditHighlightWidth = textMetrics.horizontalAdvance(preeditHighlight);
+    if (preeditHighlightBg.alpha() > 0) {
+        const QRectF preeditBg(preeditHighlightX - 1, preeditBaseline - textMetrics.ascent() - 1,
+                               preeditHighlightWidth + 2, textMetrics.height() + 2);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(preeditHighlightBg);
+        painter.drawRoundedRect(preeditBg, 2, 2);
+        painter.setBrush(Qt::NoBrush);
+    }
+    painter.setPen(preeditHighlightText);
+    painter.drawText(QPointF(preeditHighlightX, preeditBaseline), preeditHighlight);
+
     const QStringList candidates = {QStringLiteral("1 你好"), QStringLiteral("2 拟好"), QStringLiteral("3 你"),
                                     QStringLiteral("4 尼")};
     const qreal rowTop = content.top() + 26;
@@ -1478,11 +1971,15 @@ QImage SkinPage::renderPreviewImage(const SkinDraft &draft, const QString &theme
     };
     const QVector<Swatch> swatches = {
         {QStringLiteral("InputPanel/NormalColor"), tr("候选文字")},
+        {QStringLiteral("InputPanel/HighlightColor"), tr("预编辑高亮字")},
+        {QStringLiteral("InputPanel/HighlightBackgroundColor"), tr("预编辑高亮底")},
         {QStringLiteral("InputPanel/HighlightCandidateColor"), tr("高亮文字")},
         {QStringLiteral("InputPanel/Background/Color"), tr("面板底色")},
         {QStringLiteral("InputPanel/Highlight/Color"), tr("高亮底色")},
         {QStringLiteral("Menu/NormalColor"), tr("菜单文字")},
+        {QStringLiteral("Menu/HighlightCandidateColor"), tr("菜单高亮字")},
         {QStringLiteral("Menu/Background/Color"), tr("菜单底色")},
+        {QStringLiteral("Menu/Highlight/Color"), tr("菜单高亮底")},
     };
     QFont legendFont = painter.font();
     legendFont.setPixelSize(9);
@@ -1492,8 +1989,8 @@ QImage SkinPage::renderPreviewImage(const SkinDraft &draft, const QString &theme
     for (int i = 0; i < swatches.size(); ++i) {
         const int col = i % 2;
         const int row = i / 2;
-        const qreal x = 20 + col * 136;
-        const qreal y = 190 + row * 26;
+        const qreal x = 20 + col * 140;
+        const qreal y = 190 + row * 24;
         const QColor color = colorOf(theme, swatches.at(i).key, QColor(0x30, 0x30, 0x30, 255));
         painter.setPen(QPen(QColor(255, 255, 255, 90), 1));
         painter.setBrush(color.alpha() == 0 ? QColor(0x30, 0x30, 0x30, 255) : color);
@@ -1586,11 +2083,26 @@ QString SkinPage::choosePath(bool directory, const QString &title, const QString
     if (start.isEmpty() || !QDir(start).exists()) {
         start = paths_.home();
     }
+    // 使用 DTK 原生文件对话框（保持各平台/主题一致外观），仅用于选择，不直接写盘。
+    Dtk::Widget::DFileDialog dialog(this);
+    dialog.setWindowTitle(title);
+    dialog.setDirectory(start);
     if (directory) {
-        return QFileDialog::getExistingDirectory(this, title, start,
-                                                 QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+        dialog.setFileMode(QFileDialog::Directory);
+        dialog.setOption(QFileDialog::ShowDirsOnly, true);
+        dialog.setOption(QFileDialog::DontResolveSymlinks, true);
+    } else {
+        dialog.setFileMode(QFileDialog::ExistingFile);
+        dialog.setAcceptMode(QFileDialog::AcceptOpen);
+        if (!nameFilter.isEmpty()) {
+            dialog.setNameFilter(nameFilter);
+        }
     }
-    return QFileDialog::getOpenFileName(this, title, start, nameFilter);
+    if (dialog.exec() != QDialog::Accepted) {
+        return QString();
+    }
+    const QStringList selected = dialog.selectedFiles();
+    return selected.isEmpty() ? QString() : selected.first();
 }
 
 // ---------------------------------------------------------------------------
@@ -1789,6 +2301,20 @@ void SkinPage::saveEdited()
     if (!canEditNow() || !dirty_) {
         return;
     }
+    if (!invalidColorKeys_.isEmpty()) {
+        QStringList invalidLabels;
+        const QList<ColorSpec> &specs = colorSpecs();
+        for (int i = 0; i < specs.size(); ++i) {
+            if (invalidColorKeys_.contains(QString::fromLatin1(specs.at(i).key))) {
+                invalidLabels.append(colorDisplayName(i));
+            }
+        }
+        const QString text = tr("[失败] 保存编辑：颜色输入无效（%1），请输入 #RRGGBB 或 #RRGGBBAA。")
+                                 .arg(invalidLabels.join(tr("、")));
+        showResult(text, false);
+        emitMessage(text, false);
+        return;
+    }
     QString error;
     if (!SkinStore::validateDraft(draft_, &error)) {
         const QString text = tr("[失败] 保存编辑：%1").arg(error);
@@ -1855,6 +2381,18 @@ void SkinPage::resetRole(int role)
     draft_.modes[index] = loadedDraft_.modes[index];
     draft_.recipes.roles[index] = loadedDraft_.recipes.roles[index];
     draft_.customImages[index] = loadedDraft_.customImages[index];
+    // 该图片组的填充色同时是颜色编辑项：一并恢复到读取时的值，保持颜色输入框、主题键与配方一致。
+    const QList<ColorSpec> &specs = colorSpecs();
+    for (int c = 0; c < specs.size(); ++c) {
+        if (specs.at(c).syncRole != role) {
+            continue;
+        }
+        const QString key = QString::fromLatin1(specs.at(c).key);
+        const QString baseline = loadedDraft_.theme.value(key);
+        draft_.theme.setValue(key, baseline);
+        invalidColorKeys_.removeAll(key);
+        setColorEditText(c, baseline);
+    }
     const QString text = tr("已重置图片组“%1”为读取时的设置（尚未保存）。").arg(roleDisplayName(role));
     showResult(text, true);
     emitMessage(text, true);

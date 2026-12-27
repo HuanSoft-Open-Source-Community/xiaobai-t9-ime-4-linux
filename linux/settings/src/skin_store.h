@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤核心库：预设物化、主题发现、事务化应用/编辑/删除/重置、导入导出、外部变更检测与重载。
 //
 // 设计依据 docs/skin-audit.md §7、§8：

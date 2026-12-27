@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 软键盘背景图（Onboard）实现：仅写用户 XDG 配置目录；PNG 校验复用皮肤核心库；
 // 保存走同目录临时文件 + 原子替换，失败保留旧文件且不残留临时文件。
 #include "onboard_background.h"

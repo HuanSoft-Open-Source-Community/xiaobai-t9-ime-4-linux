@@ -17,7 +17,7 @@
 | `xiaobai_simp.schema.yaml` | 主方案；在 `engine.translators` 增挂 `lua_translator@*xiaobai_kaomoji`（其余与上游 `output/data/xiaobai_simp.schema.yaml` 一致；SHA-256 `75a441f5…30f536a4`） |
 | `xiaobai_simp.dict.yaml` | 主词典配置（从上游发布安装包重建，见 §2） |
 | `xiaobai_simp.custom.yaml` | 用户级补丁初始内容：指定 `simplifier/opencc_config: /usr/share/opencc/t2s.json`；T9 设置受管键由控制中心/安装器按 `docs/rime-audit.md` §5.7 合并写入，不在此预置 |
-| `default.custom.yaml` | 用户级启用补丁参考：`schema_list/+` 追加 `xiaobai_simp` |
+| `default.custom.yaml` | 用户级启用补丁参考（手工直接复制场景）：`schema_list/+` 追加 `xiaobai_simp`；**安装器路径不再使用该追加语义**——安装时按共享目录实际可用 schema 生成/合并显式 `schema_list`（见 §3.3 与 `docs/installer.md` §5），且安装器跳过复制本文件 |
 | `dicts/`（14 个） | 13 个 `xiaobai_simp.dict.yaml` 启用导入词典（均与上游 `output/data/dicts/` 字节一致）+ `dicts/ywz.dict.yaml`（上游颜文字词库，644 行/16,828 B，含 628 条可解析 `7+拼音` 码、8 分类；**不并入** `import_tables`，仅由 `xiaobai_kaomoji.lua` 读取） |
 | `lua/t9_code_comment.lua` | 候选编码显示过滤器；修复了用户目录路径（见 §3） |
 | `lua/xiaobai_emoji.lua` | 颜文字/emoji 翻译器；增加 `xiaobai/emoji` 开关 guard（默认开启，见 §3） |
@@ -53,8 +53,8 @@
    - 若目标发行版路径不同，只需改用户目录的 `xiaobai_simp.custom.yaml`，或重装时提供自己的补丁。
    - 沙箱内 `/usr/share/opencc` 不存在，验证时在临时用户目录把该路径映射为宿主 rootfs 等价文件 `/run/host/rootfs/usr/share/opencc/t2s.json`；负载中仍保留标准 `/usr/share/opencc/t2s.json`。
 3. **启用方案（`default.custom.yaml`）**
-   - 安装器通过公共核心库 `RimeCustomPatch::enableSchema()` 在用户目录 `default.custom.yaml` 写 `schema_list/+`（追加 `xiaobai_simp`），保留用户已有 `schema_list`；不覆盖系统 `/usr/share/rime-data/default.yaml`。安装器读取本目录的 `default.custom.yaml` 时会**跳过复制**并按当前用户目录合并，避免覆盖用户已有配置（与 `tst_install_service.cpp` 的 `writePayload` 约定一致）。
-   - 手工直接复制本目录做临时验证时，`default.custom.yaml` 的 `schema_list/+` 会在共享默认方案列表（luna_pinyin 等）后追加 `xiaobai_simp`，实测部署出 9 个方案、0 失败。
+   - **安装器路径（alpha1-2，T0 修复）**：安装器通过公共核心库 `RimeCustomPatch` 按共享目录实际存在的 `<id>.schema.yaml` 在用户目录 `default.custom.yaml` 生成/合并**显式 `schema_list`**——`analyzeSharedSchemaList()` 分析共享 `default.yaml` 的 `schema_list` 中实际可用的方案，`effectiveSchemaList()` 保留可用共享项与用户可用项并在末尾确保 `xiaobai_simp`，`mergeEffectiveSchemaList()` 写入显式 `schema_list`、移除旧 `schema_list/+`、保留其它 patch 键/注释/换行且幂等；不覆盖系统 `/usr/share/rime-data/default.yaml` 或该目录下任何文件（见 `docs/installer.md` §5 与 `docs/verification.md` §15）。旧的 `enableSchema()` `schema_list/+` 追加语义仅在共享 `default.yaml` 不可解析时作为回退。安装器读取本目录的 `default.custom.yaml` 时会**跳过复制**并按当前用户目录合并，避免覆盖用户已有配置（与 `tst_install_service.cpp` 的 `writePayload` 约定一致）。
+   - **手工直接复制场景（本文件模板语义，未变）**：手工直接复制本目录做临时验证时，`default.custom.yaml` 的 `schema_list/+` 是 Rime 原生追加语义，会在共享默认方案列表（luna_pinyin 等）后追加 `xiaobai_simp`，实测部署出 9 个方案、0 失败（§6、§7 记录）；注意该模板文件内注释仍描述旧安装器行为，以本说明为准（文件本身不在 alpha1-2 变更范围内）。
 4. **Lua 依赖**
    - `t9_code_comment.lua`、`xiaobai_emoji.lua`、`xiaobai_learning.lua` 均需系统 `librime-plugin-lua`；上游 schema 的 3 个 Lua 组件和 `lua_filter@*t9_code_comment` 保持启用。普通 librime 会报无法创建 Lua 组件，这不是负载缺文件。
    - `xiaobai_learning.lua` 使用 `rime_api.get_user_data_dir()` 写 `xiaobai_learned.tsv`，适配 fcitx4/fcitx5 两种用户目录，不依赖 Windows 路径。

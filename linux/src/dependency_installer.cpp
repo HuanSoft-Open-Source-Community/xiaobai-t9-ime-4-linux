@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/dependency_installer.h"
+
+#include "t9linux/rime_patch.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -50,6 +52,19 @@ QString DependencyInstaller::packageForEnvironment(const Environment &environmen
     if (packageName == QLatin1String("rime-data-stroke")) {
         return QStringLiteral("librime-data-stroke");
     }
+    // UOS 20 方案数据包的官方源命名（librime-data-*）。
+    if (packageName == QLatin1String("rime-data-bopomofo")) {
+        return QStringLiteral("librime-data-bopomofo");
+    }
+    if (packageName == QLatin1String("rime-data-cangjie5")) {
+        return QStringLiteral("librime-data-cangjie5");
+    }
+    if (packageName == QLatin1String("rime-data-terra-pinyin")) {
+        return QStringLiteral("librime-data-terra-pinyin");
+    }
+    if (packageName == QLatin1String("rime-data-luna-pinyin")) {
+        return QStringLiteral("librime-data-luna-pinyin");
+    }
     if (packageName == QLatin1String("libopencc-data")) {
         return QStringLiteral("libopencc2-data");
     }
@@ -63,7 +78,8 @@ QString DependencyInstaller::packageForEnvironment(const Environment &environmen
     return packageName;
 }
 
-QStringList DependencyInstaller::missingPackageSuggestions(const Environment &environment)
+QStringList DependencyInstaller::missingPackageSuggestions(const Environment &environment,
+                                                           const QStringList &missingSchemaIds)
 {
     QStringList packages;
     const bool uos = isUosEnvironment(environment);
@@ -99,7 +115,9 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
     if (!environment.rime.rimeDeployerFound) {
         addPackage(QStringLiteral("librime-bin"));
     }
-    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua"))) {
+    const bool luaFromBundledRuntime = environment.activeFramework == FcitxFramework::Fcitx4
+            && environment.rime.runtimeValid;
+    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua")) && !luaFromBundledRuntime) {
         addPackage(QStringLiteral("librime-plugin-lua"));
     }
     if (!environment.rime.rimePlugins.contains(QStringLiteral("octagram"))) {
@@ -116,6 +134,41 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
     // 可选提权入口依赖。
     if (!environment.pkexecFound) {
         addPackage(QStringLiteral("pkexec"));
+    }
+
+    // Rime 方案数据：按发行版把缺失方案映射到官方源包名（去重、保持顺序）。
+    // 未知或没有对应包的方案跳过；仅生成建议，不自动安装、不提权。
+    // 若调用方未显式给出 missingSchemaIds 且环境有共享数据目录，则自动分析
+    // 共享 default.yaml 与已安装方案文件，推导出缺失方案（与主树语义一致）。
+    QStringList effectiveSchemaIds = missingSchemaIds;
+    if (effectiveSchemaIds.isEmpty() && !environment.rime.rimeSharedDataDirs.isEmpty()) {
+        const RimeSchemaListAnalysis analysis =
+                RimeCustomPatch::analyzeSharedSchemaList(environment.rime.rimeSharedDataDirs);
+        if (analysis.parsed && !analysis.missingSchemas.isEmpty()) {
+            effectiveSchemaIds = analysis.missingSchemas;
+        }
+    }
+
+    for (const QString &schemaId : effectiveSchemaIds) {
+        QString package;
+        if (schemaId == QLatin1String("bopomofo") || schemaId == QLatin1String("bopomofo_tw")) {
+            package = QStringLiteral("rime-data-bopomofo");
+        } else if (schemaId == QLatin1String("cangjie5")) {
+            package = QStringLiteral("rime-data-cangjie5");
+        } else if (schemaId == QLatin1String("terra_pinyin")) {
+            package = QStringLiteral("rime-data-terra-pinyin");
+        } else if (schemaId == QLatin1String("stroke")) {
+            package = QStringLiteral("rime-data-stroke");
+        } else if (schemaId == QLatin1String("luna_pinyin") || schemaId == QLatin1String("luna_pinyin_simp")
+                   || schemaId == QLatin1String("luna_pinyin_fluency") || schemaId == QLatin1String("luna_pinyin_tw")
+                   || schemaId == QLatin1String("luna_quanpin")) {
+            package = QStringLiteral("rime-data-luna-pinyin");
+        } else {
+            continue;
+        }
+        // UOS 20 官方源包名为 librime-data-*；经 packageForEnvironment 转换，
+        // 其它环境原样返回。
+        addPackage(package);
     }
     return packages;
 }

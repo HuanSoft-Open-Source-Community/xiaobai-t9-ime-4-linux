@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // RimeDeployer 单元测试：可执行文件解析、构建命令、参数校验与注入执行器。
 #include "test_support.h"
 

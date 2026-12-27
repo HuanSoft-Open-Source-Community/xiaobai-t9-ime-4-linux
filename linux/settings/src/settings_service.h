@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心业务层：读取/写入 T9 设置、Rime 部署、fcitx 重载、Onboard 启动与运行期修复。
 //
 // 边界（见 docs/tool-mapping.md §5.3）：控制中心只负责日常使用与个性化；
@@ -72,6 +72,7 @@ public:
 
     /// 执行 Diagnostics 报告中的修复动作。
     OperationResult repair(const QString &action);
+    OperationResult installRimeRuntime();
 
 private:
     OperationResult runDeploy();
