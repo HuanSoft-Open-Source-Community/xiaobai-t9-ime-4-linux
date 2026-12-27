@@ -321,7 +321,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
         return false;
     }
-    // fcitx4：UOS V20 默认输入法框架（已在 UOS V20 验证）。
+    // fcitx4：设计适配（未在 fcitx4 环境验证）。
     for (const QString &dataDir : dataDirs) {
         const QString addon = dataDir + QStringLiteral("/fcitx/addon/fcitx-rime.conf");
         if (isRegularFile(addon)) {
@@ -332,7 +332,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
     }
     if (detail) {
-        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf）");
+        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf；fcitx4 路径为设计适配，未验证）");
     }
     return false;
 }
@@ -585,12 +585,24 @@ ProcessResult FcitxController::restart(int exitTimeoutMs, int startTimeoutMs) co
     if (!exitResult.success()) {
         return exitResult;
     }
-    // 等待旧进程退出（最多约 2 秒），避免新守护进程与旧实例竞争。
-    for (int i = 0; i < 20; ++i) {
+    // 等待旧进程真正退出（最多 3 秒），避免新守护进程与旧实例争抢 userdb/LOCK。
+    // 契约 §3.10：超时不得继续启动新进程，必须如实报错。
+    bool exited = false;
+    for (int i = 0; i < 30; ++i) {
         if (!isRunning(nullptr, 1000)) {
+            exited = true;
             break;
         }
         QThread::msleep(100);
+    }
+    if (!exited) {
+        ProcessResult timedOut;
+        timedOut.started = true;
+        timedOut.timedOut = true;
+        timedOut.exitCode = -1;
+        timedOut.errorString = QStringLiteral("等待旧 %1 进程退出超时，已取消重新启动以避免 userdb 锁冲突")
+                                   .arg(displayName());
+        return timedOut;
     }
     return start(startTimeoutMs);
 }

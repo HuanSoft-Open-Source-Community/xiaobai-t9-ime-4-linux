@@ -26,7 +26,6 @@
 #include <DSuggestButton>
 #include <DSwitchButton>
 
-#include "t9linux/environment.h"
 #include "settings_service.h"
 
 using namespace Dtk::Widget;
@@ -398,6 +397,9 @@ T9SettingsPage::T9SettingsPage(const XdgPaths &paths, bool offline, QWidget *par
     resetBtn_->setObjectName(QStringLiteral("t9ResetButton"));
     reloadBtn_ = new Dtk::Widget::DPushButton(tr("重新读取"), this);
     reloadBtn_->setObjectName(QStringLiteral("t9ReloadButton"));
+    registerBusyButton(applyBtn_);
+    registerBusyButton(resetBtn_);
+    registerBusyButton(reloadBtn_);
     buttons->addWidget(applyBtn_);
     buttons->addWidget(resetBtn_);
     buttons->addWidget(reloadBtn_);
@@ -532,20 +534,20 @@ void T9SettingsPage::loadFromDisk()
 {
     offlineNote_->setVisible(offline_);
     managedKeysLabel_->setText(managedKeysText());
+    lastLoadOk_ = true;
+    lastLoadError_.clear();
 
     const FcitxFramework framework = environment_.activeFramework;
     if (framework == FcitxFramework::Unknown) {
         setWidgets(T9Settings::defaults());
         setFormEnabled(false);
-        const bool uos = isUosEnvironment(environment_);
-        pathLabel_->setText(uos
-            ? tr("未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法定位用户 Rime 目录。")
-            : tr("未识别到受支持的输入法框架（fcitx4 / fcitx5），无法定位用户 Rime 目录。"));
+        pathLabel_->setText(tr("未识别到受支持的输入法框架（fcitx4 / fcitx5），无法定位用户 Rime 目录。"));
         updateSchemeFileStatus();
-        hintLabel_->setText(uos
-            ? tr("请安装并启用 fcitx-rime，或使用一键部署工具完成部署，然后点击“重新读取”。")
-            : tr("请安装并启用 fcitx5-rime（或 fcitx-rime），或使用一键部署工具完成部署，然后点击“重新读取”。"));
+        hintLabel_->setText(tr(
+            "请安装并启用 fcitx5-rime（或 fcitx-rime），或使用一键部署工具完成部署，然后点击“重新读取”。"));
         hintLabel_->setVisible(true);
+        lastLoadOk_ = false;
+        lastLoadError_ = tr("未识别到受支持的输入法框架（fcitx4 / fcitx5）");
         return;
     }
 
@@ -559,6 +561,8 @@ void T9SettingsPage::loadFromDisk()
         hints << tr("读取提示：%1").arg(warning);
     if (!loaded.ok)
         hints << tr("读取失败：%1").arg(loaded.error);
+    lastLoadOk_ = loaded.ok;
+    lastLoadError_ = loaded.error;
     if (offline_)
         hints << tr("离线模式：应用设置与恢复默认已禁用。");
     hintLabel_->setText(hints.join(QLatin1Char('\n')));
@@ -573,13 +577,10 @@ void T9SettingsPage::loadFromDisk()
 
 void T9SettingsPage::applySettings()
 {
-    if (offline_)
+    if (offline_ || isBusy())
         return;
     if (environment_.activeFramework == FcitxFramework::Unknown) {
-        showResult(isUosEnvironment(environment_)
-                       ? tr("[失败] 未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法写入设置。")
-                       : tr("[失败] 未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入设置。"),
-                   false);
+        showResult(tr("[失败] 未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入设置。"), false);
         return;
     }
 
@@ -593,58 +594,84 @@ void T9SettingsPage::applySettings()
 
     const bool deploy = deployBox_->isChecked();
     const bool reloadAfter = reloadBox_->isChecked();
-    if (onMessage)
-        onMessage(tr("正在写入 T9 设置…"), true);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    SettingsService service(paths_, environment_);
-    const ApplySettingsResult result = service.applySettings(normalized, deploy, reloadAfter);
-    QApplication::restoreOverrideCursor();
-
+    PageBusyGuard guard(this, tr("正在写入 T9 设置…"));
+    if (!guard.active())
+        return;
+    ApplySettingsResult result;
+    try {
+        SettingsService service(paths_, environment_);
+        result = service.applySettings(normalized, deploy, reloadAfter);
+    } catch (...) {
+        loadFromDisk();
+        showResult(tr("[失败] 写入 T9 设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。"),
+                   false);
+        return;
+    }
     loadFromDisk();
     showResult(resultText(result.title, result.ok, result.detail, result.warnings), result.ok);
 }
 
 void T9SettingsPage::resetDefaults()
 {
-    if (offline_)
+    if (offline_ || isBusy())
         return;
     if (environment_.activeFramework == FcitxFramework::Unknown) {
-        showResult(isUosEnvironment(environment_)
-                       ? tr("[失败] 未识别到受支持的输入法框架（UOS V20 需要 fcitx4），无法写入设置。")
-                       : tr("[失败] 未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入设置。"),
-                   false);
+        showResult(tr("[失败] 未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入设置。"), false);
         return;
     }
 
     const bool deploy = deployBox_->isChecked();
     const bool reloadAfter = reloadBox_->isChecked();
-    if (onMessage)
-        onMessage(tr("正在恢复 T9 默认设置…"), true);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    SettingsService service(paths_, environment_);
-    const ApplySettingsResult result = service.resetDefaults(deploy, reloadAfter);
-    QApplication::restoreOverrideCursor();
-
+    PageBusyGuard guard(this, tr("正在恢复 T9 默认设置…"));
+    if (!guard.active())
+        return;
+    ApplySettingsResult result;
+    try {
+        SettingsService service(paths_, environment_);
+        result = service.resetDefaults(deploy, reloadAfter);
+    } catch (...) {
+        loadFromDisk();
+        showResult(tr("[失败] 恢复默认设置时发生异常，配置已保留但未生效，可重试或手动重启 fcitx。"),
+                   false);
+        return;
+    }
     loadFromDisk();
     showResult(resultText(result.title, result.ok, result.detail, result.warnings), result.ok);
 }
 
 void T9SettingsPage::reload()
 {
-    if (onMessage)
-        onMessage(tr("正在重新读取设置…"), true);
-    if (onEnvironmentChanged && !offline_)
+    if (isBusy())
+        return;
+    bool ok = false;
+    QString error;
+    PageBusyGuard guard(this, tr("正在重新读取设置…"));
+    if (!guard.active())
+        return;
+    if (onEnvironmentChanged && !offline_) {
+        // 主窗口环境探测完成后会调用本页 loadFromDisk()；读取失败会通过 showResult 报告。
         onEnvironmentChanged();
-    else
+        ok = lastLoadOk_;
+        if (!ok)
+            error = lastLoadError_;
+    } else {
         loadFromDisk();
-    showResult(tr("[成功] 已从磁盘重新读取设置。"), true);
+        ok = lastLoadOk_;
+        if (!ok)
+            error = lastLoadError_;
+    }
+    if (ok) {
+        showResult(tr("[成功] 已从磁盘重新读取设置。"), true);
+    } else {
+        showResult(error.isEmpty() ? tr("[失败] 读取设置失败，请检查用户 Rime 目录。")
+                                   : tr("[失败] 读取设置失败：%1").arg(error),
+                   false);
+    }
 }
 
 void T9SettingsPage::showResult(const QString &text, bool ok)
 {
-    resultLabel_->setForegroundRole(ok ? DPalette::TextLively : DPalette::TextWarning);
+    resultLabel_->setForegroundRole(ok ? DPalette::TextTitle : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)

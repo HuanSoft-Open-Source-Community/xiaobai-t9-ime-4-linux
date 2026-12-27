@@ -1069,9 +1069,10 @@ int main(int argc, char **argv)
         if (reloadBtn2) {
             reloadBtn2->click();
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            // F-C11：未识别框架下按真实重载结果提示失败，不无条件报成功。
             T9_CHECK(ctx, !messages2.isEmpty()
-                            && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
-            T9_CHECK(ctx, messages2.last().contains(QStringLiteral("已从磁盘重新读取设置")));
+                            && messages2.last().startsWith(QStringLiteral("fail:[失败] ")));
+            T9_CHECK(ctx, messages2.last().contains(QStringLiteral("读取设置失败")));
         }
         T9_CHECK_EQ(ctx, logLines(deployLog), deployBeforeUnknown);
         page.close();
@@ -1132,11 +1133,12 @@ int main(int argc, char **argv)
                     QStringLiteral("echo \"$*\" >> %1\nexit 0\n").arg(shellQuote(deployLog)).toUtf8());
     }
 
-    // ================= G. 回归：key_binder/bindings 写盘后能回读（send_sequence 项不误判） =================
+    // ================= G. 回归：key_binder/bindings 写盘后能回读（librime 1.4.0 退化表不误判） =================
     {
-        // 模板包含 `{accept: 1, send_sequence: "{1}{Return}", when: always}` 等仅含
-        // send_sequence 的映射项；此前 parseBindingMap 会把它们判为非映射，导致每次
-        // load() 都误报“与 T9 模板不一致”并把方向键模式强制回光标。
+        // 按 captain 书面裁决（.tmp/uos-control-center-audit/captain-ruling-fc03.md），
+        // 默认空版本对应 librime <1.5 的退化全量表：10 条 `{accept: N, send: N, when: always}`、
+        // 不含 send_sequence；1.5+ 才使用 send_sequence。此前 parseBindingMap 会把单字段
+        // 映射项判为非映射，导致每次 load() 误报“与 T9 模板不一致”并强制回光标模式。
         const XdgPaths gPaths(f.env);
         SettingsStore gStore(gPaths, FcitxFramework::Fcitx5);
         T9Settings gExpected = T9Settings::defaults();
@@ -1146,7 +1148,10 @@ int main(int argc, char **argv)
         const QByteArray gContent = readFile(f.customPath);
         T9_CHECK(ctx, gContent.contains("{accept: Left, send: Page_Up, when: has_menu}"));
         T9_CHECK(ctx, gContent.contains("{accept: Right, send: Page_Down, when: has_menu}"));
-        T9_CHECK(ctx, gContent.contains("{accept: 1, send_sequence: \"{1}{Return}\", when: always}"));
+        T9_CHECK(ctx, gContent.contains("{accept: 1, send: 1, when: always}"));
+        T9_CHECK(ctx, gContent.contains("{accept: 9, send: 9, when: always}"));
+        T9_CHECK(ctx, gContent.contains("{accept: 0, send: 0, when: always}"));
+        T9_CHECK(ctx, !gContent.contains("send_sequence"));
 
         const SettingsLoadResult gLoaded = gStore.load();
         T9_CHECK(ctx, gLoaded.ok);

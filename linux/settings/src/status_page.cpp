@@ -3,6 +3,7 @@
 #include "status_page.h"
 
 #include <QApplication>
+#include <QAbstractButton>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFont>
@@ -107,6 +108,40 @@ Dtk::Widget::DFrame *statusMakePanel(QWidget *parent)
 
 } // namespace
 
+// 页面级 single-flight 忙状态：禁用已登记按钮、设置等待游标，
+// 只派发 ExcludeUserInputEvents 以完成重绘，不派发用户输入/定时器/D-Bus 事件。
+bool SettingsPage::enterBusy(const QString &pending)
+{
+    if (busy_)
+        return false;
+    busy_ = true;
+    buttonStates_.clear();
+    for (QAbstractButton *button : busyButtons_) {
+        if (!button)
+            continue;
+        buttonStates_.append(qMakePair(button, button->isEnabled()));
+        button->setEnabled(false);
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    if (onMessage && !pending.isEmpty())
+        onMessage(pending, true);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 0);
+    return true;
+}
+
+// 恢复忙状态前的按钮可用性、游标与忙标志；由 RAII 守卫在任意退出路径调用。
+void SettingsPage::leaveBusy()
+{
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 0);
+    QApplication::restoreOverrideCursor();
+    for (const auto &entry : buttonStates_) {
+        if (entry.first)
+            entry.first->setEnabled(entry.second);
+    }
+    buttonStates_.clear();
+    busy_ = false;
+}
+
 StatusPage::StatusPage(const XdgPaths &paths, bool offline, QWidget *parent)
     : SettingsPage(parent), paths_(paths), offline_(offline)
 {
@@ -196,6 +231,14 @@ StatusPage::StatusPage(const XdgPaths &paths, bool offline, QWidget *parent)
     onboardDefaultBtn_->setObjectName(QStringLiteral("onboardDefaultButton"));
     refreshBtn_ = new Dtk::Widget::DPushButton(tr("刷新状态"), actionPanel);
     refreshBtn_->setObjectName(QStringLiteral("refreshStatusButton"));
+    registerBusyButton(installBtn_);
+    registerBusyButton(deployBtn_);
+    registerBusyButton(reloadBtn_);
+    registerBusyButton(startFcitxBtn_);
+    registerBusyButton(activateRimeBtn_);
+    registerBusyButton(onboardBtn_);
+    registerBusyButton(onboardDefaultBtn_);
+    registerBusyButton(refreshBtn_);
 
     auto *buttonGrid = new QGridLayout;
     buttonGrid->setHorizontalSpacing(10);
@@ -257,8 +300,11 @@ StatusPage::StatusPage(const XdgPaths &paths, bool offline, QWidget *parent)
         });
     });
     connect(refreshBtn_, &QPushButton::clicked, this, [this]() {
-        if (onMessage)
-            onMessage(tr("正在刷新环境状态…"), true);
+        if (isBusy())
+            return;
+        PageBusyGuard guard(this, tr("正在刷新环境状态…"));
+        if (!guard.active())
+            return;
         if (onEnvironmentChanged)
             onEnvironmentChanged();
         else
@@ -449,16 +495,17 @@ void StatusPage::refresh()
 
 void StatusPage::runAction(const QString &pending, const std::function<OperationResult()> &operation)
 {
-    if (offline_ || busy_)
+    if (offline_ || isBusy())
         return;
-    busy_ = true;
-    if (onMessage)
-        onMessage(pending, true);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const OperationResult result = operation();
-    QApplication::restoreOverrideCursor();
-    busy_ = false;
+    PageBusyGuard guard(this, pending);
+    if (!guard.active())
+        return;
+    OperationResult result;
+    try {
+        result = operation();
+    } catch (...) {
+        throw;
+    }
     showResult(result);
     if (onEnvironmentChanged)
         onEnvironmentChanged();
@@ -469,7 +516,7 @@ void StatusPage::runAction(const QString &pending, const std::function<Operation
 void StatusPage::showResult(const OperationResult &result)
 {
     const QString text = statusResultText(result.title, result.ok, result.detail, result.warnings);
-    resultLabel_->setForegroundRole(result.ok ? DPalette::TextLively : DPalette::TextWarning);
+    resultLabel_->setForegroundRole(result.ok ? DPalette::TextTitle : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)

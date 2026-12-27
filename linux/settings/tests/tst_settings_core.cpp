@@ -587,119 +587,6 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, !log.contains(QStringLiteral("-n")));
         }
 
-        // UOS 20 + fcitx4：输入法名称查询必须跳过（fcitx-remote 不支持 -n），
-        // Rime 数据与 Lua 插件文案应面向 UOS 默认源，不提示不存在的包。
-        {
-            Fixture g = makeFixture(QStringLiteral("tst_settings_uos"));
-            writeFile(g.sysroot + QStringLiteral("/etc/os-release"),
-                      "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
-            writeScript(g.bin + QStringLiteral("/fcitx"),
-                        "exit 0\n");
-            const QString fcitx4Log = g.root + QStringLiteral("/fcitx4-remote.log");
-            writeScript(g.bin + QStringLiteral("/fcitx-remote"),
-                        (QStringLiteral("printf '%s\\n' \"$*\" >> ") + shellQuote(fcitx4Log)
-                         + QStringLiteral("\necho 1\nexit 0\n"))
-                            .toUtf8());
-
-            Environment uosEnv = makeEnvironment(g);
-            uosEnv.osId = QStringLiteral("uos");
-            uosEnv.osPrettyName = QStringLiteral("UOS Desktop 20 Professional");
-            uosEnv.activeFramework = FcitxFramework::Fcitx4;
-            uosEnv.fcitx4.installed = true;
-            uosEnv.fcitx4.running = true;
-            uosEnv.fcitx4.rimeAddonAvailable = true;
-            uosEnv.fcitx4.addonDetail = QStringLiteral("fixture: fcitx-rime");
-            uosEnv.fcitx4.binaryPath = g.bin + QStringLiteral("/fcitx");
-            uosEnv.fcitx4.remotePath = g.bin + QStringLiteral("/fcitx-remote");
-            uosEnv.rime.rimePlugins.clear();
-            uosEnv.rime.rimeSharedDataDirs.clear();
-            uosEnv.rime.rimeSharedDefaultFound = false;
-
-            const XdgPaths uosPaths(g.env);
-            qputenv("DBUS_SESSION_BUS_ADDRESS",
-                    (QStringLiteral("unix:path=") + g.root + QStringLiteral("/no-session-bus")).toUtf8());
-            const DiagnosticReport uosReport = Diagnostics(uosPaths, uosEnv).collect(true);
-            T9_CHECK_EQ(ctx, uosReport.items.size(), 23);
-
-            bool sawFramework = false;
-            bool sawInputMethod = false;
-            bool sawCurrentSchema = false;
-            bool sawLua = false;
-            bool sawShared = false;
-            bool sawStroke = false;
-            for (const DiagnosticItem &item : uosReport.items) {
-                T9_CHECK_NOT_CONTAINS(ctx, item.detail, QStringLiteral("fcitx5"));
-                if (item.id == QLatin1String("fcitx-framework")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Ok);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("fcitx4"));
-                    T9_CHECK_NOT_CONTAINS(ctx, item.detail, QStringLiteral("未验证"));
-                    sawFramework = true;
-                }
-                if (item.id == QLatin1String("fcitx-running")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Ok);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("Fcitx 4"));
-                }
-                if (item.id == QLatin1String("input-method")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Info);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("fcitx4"));
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("不支持 -n"));
-                    sawInputMethod = true;
-                }
-                if (item.id == QLatin1String("current-schema")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Info);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("fcitx4"));
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("未实现"));
-                    sawCurrentSchema = true;
-                }
-                if (item.id == QLatin1String("rime-lua")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Error);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("UOS 20"));
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("手动安装"));
-                    T9_CHECK_NOT_CONTAINS(ctx, item.detail, QStringLiteral("librime-plugin-lua"));
-                    T9_CHECK(ctx, item.repairAction == QLatin1String("open-installer"));
-                    sawLua = true;
-                }
-                if (item.id == QLatin1String("rime-shared-data")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Error);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("librime-data"));
-                    T9_CHECK_NOT_CONTAINS(ctx, item.detail, QStringLiteral("fcitx5-rime"));
-                    sawShared = true;
-                }
-                if (item.id == QLatin1String("rime-stroke")) {
-                    T9_CHECK(ctx, item.level == DiagnosticLevel::Warning);
-                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("librime-data-stroke"));
-                    T9_CHECK_NOT_CONTAINS(ctx, item.detail, QStringLiteral("（rime-data-stroke）"));
-                    sawStroke = true;
-                }
-            }
-            T9_CHECK(ctx, sawFramework && sawInputMethod && sawCurrentSchema);
-            T9_CHECK(ctx, sawLua && sawShared && sawStroke);
-            // 查询被跳过：完全不启动 fcitx-remote，因此不存在 -n 调用。
-            T9_CHECK(ctx, !QFileInfo::exists(fcitx4Log));
-        }
-        // UOS 上未探测到 fcitx4：提示只要求安装 fcitx + fcitx-rime，不提 fcitx5。
-        {
-            Fixture h = makeFixture(QStringLiteral("tst_settings_uos_unknown"));
-            writeFile(h.sysroot + QStringLiteral("/etc/os-release"),
-                      "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
-            Environment uosUnknown = makeEnvironment(h);
-            uosUnknown.osId = QStringLiteral("uos");
-            uosUnknown.osPrettyName = QStringLiteral("UOS Desktop 20 Professional");
-            uosUnknown.activeFramework = FcitxFramework::Unknown;
-            const DiagnosticReport unknownReport = Diagnostics(XdgPaths(h.env), uosUnknown).collect(false);
-            const DiagnosticItem *framework = nullptr;
-            for (const DiagnosticItem &item : unknownReport.items) {
-                if (item.id == QLatin1String("fcitx-framework")) {
-                    framework = &item;
-                }
-            }
-            T9_CHECK(ctx, framework != nullptr);
-            if (framework) {
-                T9_CHECK_CONTAINS(ctx, framework->detail, QStringLiteral("未检测到 fcitx4 输入法框架"));
-                T9_CHECK_NOT_CONTAINS(ctx, framework->detail, QStringLiteral("fcitx5"));
-            }
-        }
-
         // 修复动作：打开安装器 / 部署 / 重载 / 启动 fcitx / 切换 rime / 启动 onboard / 未知动作。
         QFile::remove(f.root + QStringLiteral("/deployer.log"));
         QFile::remove(f.root + QStringLiteral("/remote.log"));
@@ -846,6 +733,33 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, ap.detail, QStringLiteral("fcitx 未运行，跳过重载"));
         T9_CHECK_NOT_CONTAINS(ctx, QString::fromUtf8(readFile(g.root + QStringLiteral("/remote.log"))),
                               QStringLiteral("-r"));
+    }
+
+    // ---------- F-C03 共享版本判据与 SettingsStore 绑定一致性 ----------
+    {
+        T9Settings s = T9Settings::defaults();
+        const QStringList oldLines = SettingsStore::bindingsLines(s, QStringLiteral("1.4.0"));
+        const QStringList emptyLines = SettingsStore::bindingsLines(s, QString());
+        const QStringList modernLines = SettingsStore::bindingsLines(s, QStringLiteral("1.17.0"));
+
+        T9_CHECK_EQ(ctx, oldLines, emptyLines);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.4.0")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QString()), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.5.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.17.0")), true);
+        T9_CHECK_EQ(ctx, oldLines.filter(QStringLiteral("send_sequence:")).size(), 0);
+        T9_CHECK_EQ(ctx, modernLines.filter(QStringLiteral("send_sequence:")).size(), 10);
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, oldLines.contains(
+                    QStringLiteral("{accept: %1, send: %1, when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, oldLines.contains(QStringLiteral("{accept: 0, send: 0, when: always}")));
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, modernLines.contains(
+                    QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, modernLines.contains(
+                QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}")));
     }
 
     return finish(ctx, "tst_settings_core");

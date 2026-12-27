@@ -1475,4 +1475,209 @@ bool RimeCustomPatch::mergeEffectiveSchemaList(const QByteArray &existing,
     return true;
 }
 
+namespace {
+
+/// 解析主版本.次版本；无法识别时返回 false。
+bool parseLibraryVersion(const QString &version, int *major, int *minor)
+{
+    static const QRegularExpression versionRe(QStringLiteral("^([0-9]+)\\.([0-9]+)"));
+    const QRegularExpressionMatch match = versionRe.match(version.trimmed());
+    if (!match.hasMatch()) {
+        return false;
+    }
+    *major = match.captured(1).toInt();
+    *minor = match.captured(2).toInt();
+    return true;
+}
+
+void setAdaptError(QString *error, const QString &message)
+{
+    if (error) {
+        *error = message;
+    }
+}
+
+/// 在 YAML 文本行中定位 `key: value` 型键；返回键起始列与冒号位置。
+bool keyColumn(const QString &line, int *colon, int *indent)
+{
+    bool tab = false;
+    const int spaces = leadingSpaces(line, &tab);
+    if (tab) {
+        return false;
+    }
+    *indent = spaces;
+    const int colonPos = line.indexOf(QLatin1Char(':'), spaces);
+    if (colonPos <= spaces) {
+        return false;
+    }
+    *colon = colonPos;
+    return true;
+}
+
+QString keyText(const QString &line, int indent, int colon)
+{
+    return normalizeKey(line.mid(indent, colon - indent).trimmed());
+}
+
+/// 精确匹配数字选词上屏绑定中的一条，并给出退化后的替换文本。
+bool matchDigitSequenceBinding(const QString &line, int indent, QString *replacement)
+{
+    // 花括号体内允许 {1}{Return} 这类嵌套花括号，贪婪匹配到行尾最后一支右花括号。
+    static const QRegularExpression itemRe(
+            QStringLiteral("^\\s*-\\s*\\{(.*)\\}\\s*(?:#.*)?$"));
+    const QRegularExpressionMatch match = itemRe.match(line.mid(indent));
+    if (!match.hasMatch()) {
+        return false;
+    }
+    const QString body = match.captured(1);
+    static const QRegularExpression acceptRe(
+            QStringLiteral("(?:^|[,{])\\s*accept\\s*:\\s*([0-9]+)\\s*(?:,|$)"));
+    static const QRegularExpression seqRe(
+            QStringLiteral("(?:^|[,{])\\s*send_sequence\\s*:\\s*[\"']\\{([0-9]+)\\}\\{Return\\}[\"']\\s*(?:,|$)"));
+    static const QRegularExpression whenRe(
+            QStringLiteral("(?:^|[,{])\\s*when\\s*:\\s*always\\s*(?:,|$)"));
+    const QRegularExpressionMatch a = acceptRe.match(body);
+    const QRegularExpressionMatch s = seqRe.match(body);
+    const QRegularExpressionMatch w = whenRe.match(body);
+    if (!a.hasMatch() || !s.hasMatch() || !w.hasMatch()) {
+        return false;
+    }
+    const QString digit = a.captured(1);
+    if (digit != s.captured(1)
+        || !(digit == QStringLiteral("0")
+             || (digit.size() == 1 && digit.at(0) >= QLatin1Char('1')
+                 && digit.at(0) <= QLatin1Char('9')))) {
+        return false;
+    }
+    const QString suffix = line.mid(indent + match.capturedEnd(0));
+    *replacement = line.left(indent)
+                   + QStringLiteral("- {accept: %1, send: %1, when: always}").arg(digit) + suffix;
+    return true;
+}
+
+} // namespace
+
+bool rimeSupportsSendSequence(const QString &librimeVersion)
+{
+    int major = 0;
+    int minor = 0;
+    if (!parseLibraryVersion(librimeVersion, &major, &minor)) {
+        return false;
+    }
+    return major > 1 || (major == 1 && minor >= 5);
+}
+
+bool adaptSchemaBindingsForLibrime(const QByteArray &source,
+                                   const QString &librimeVersion,
+                                   QByteArray *adapted,
+                                   QString *error)
+{
+    if (!adapted) {
+        setAdaptError(error, QStringLiteral("输出参数为空"));
+        return false;
+    }
+    if (rimeSupportsSendSequence(librimeVersion)) {
+        *adapted = source;
+        return true;
+    }
+    RawDoc raw;
+    if (!loadRaw(source, &raw, error)) {
+        return false;
+    }
+    // 定位顶层 key_binder 块及其 bindings 子块（按 YAML 缩进结构，不做全局文本替换）。
+    int keyBinderIndent = -1;
+    int keyBinderLine = -1;
+    int bindingsIndent = -1;
+    int bindingsLine = -1;
+    for (int i = 0; i < raw.lines.size(); ++i) {
+        const QString &line = raw.lines.at(i);
+        if (isBlank(line) || isComment(line)) {
+            continue;
+        }
+        int colon = -1;
+        int indent = -1;
+        if (!keyColumn(line, &colon, &indent)) {
+            continue;
+        }
+        const QString key = keyText(line, indent, colon);
+        if (keyBinderLine < 0) {
+            if (indent == 0 && key == QStringLiteral("key_binder")) {
+                keyBinderIndent = 0;
+                keyBinderLine = i;
+            }
+            continue;
+        }
+        if (indent <= keyBinderIndent) {
+            break;
+        }
+        if (bindingsLine < 0 && key == QStringLiteral("bindings")) {
+            bindingsIndent = indent;
+            bindingsLine = i;
+            break;
+        }
+    }
+    if (bindingsLine < 0) {
+        // 无 key_binder/bindings 区块：视为已适配/无需适配，原样通过。
+        *adapted = source;
+        return true;
+    }
+
+    QSet<QString> foundDigits;
+    QList<int> replaceLines;
+    QStringList replacements;
+    static const QRegularExpression acceptRe(
+            QStringLiteral("(?:^|[,{])\\s*accept\\s*:\\s*([0-9]+)\\s*(?:,|$)"));
+    static const QRegularExpression seqRe(
+            QStringLiteral("(?:^|[,{])\\s*send_sequence\\s*:"));
+    for (int i = bindingsLine + 1; i < raw.lines.size(); ++i) {
+        const QString &line = raw.lines.at(i);
+        if (isBlank(line) || isComment(line)) {
+            continue;
+        }
+        bool tab = false;
+        const int indent = leadingSpaces(line, &tab);
+        if (tab) {
+            continue;
+        }
+        if (indent <= bindingsIndent) {
+            break;
+        }
+        const QString trimmed = line.mid(indent);
+        if (!trimmed.startsWith(QLatin1Char('-'))) {
+            continue;
+        }
+        const QRegularExpressionMatch acceptMatch = acceptRe.match(line);
+        QString replacement;
+        if (matchDigitSequenceBinding(line, indent, &replacement)) {
+            foundDigits.insert(acceptMatch.captured(1));
+            replaceLines.append(i);
+            replacements.append(replacement);
+            continue;
+        }
+        if (seqRe.match(line).hasMatch() && acceptMatch.hasMatch()) {
+            setAdaptError(error, QStringLiteral("key_binder/bindings 中存在未预期的 send_sequence 绑定：%1")
+                                       .arg(line.trimmed()));
+            return false;
+        }
+    }
+
+    if (foundDigits.isEmpty()) {
+        // 0 条匹配：已适配（幂等）或本模板本无该 10 条绑定。
+        *adapted = source;
+        return true;
+    }
+    if (foundDigits.size() != 10) {
+        setAdaptError(error,
+                      QStringLiteral("key_binder/bindings 中数字上屏 send_sequence 绑定不完整（找到 %1/10 条），拒绝部分适配")
+                              .arg(foundDigits.size()));
+        return false;
+    }
+    for (int k = 0; k < replaceLines.size(); ++k) {
+        raw.lines[replaceLines.at(k)] = replacements.at(k);
+    }
+    QByteArray candidate = assembleRaw(raw);
+    *adapted = candidate;
+    return true;
+}
+
 } // namespace t9

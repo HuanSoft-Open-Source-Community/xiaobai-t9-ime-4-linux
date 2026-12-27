@@ -58,7 +58,6 @@ private:
 
     XdgPaths paths_;
     bool offline_ = false;
-    bool busy_ = false;
     Environment environment_;
     DiagnosticReport report_;
 

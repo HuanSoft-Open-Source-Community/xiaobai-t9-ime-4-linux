@@ -37,6 +37,14 @@ struct RestoreResult {
 /// 失败时可 rollback() 恢复原状；commit() 后备份保留，供卸载时 restore()/restoreAll() 恢复。
 class FileTransaction {
 public:
+    /// 在调用 writeFile 前为不可写既有目标临时恢复写权限时的处理方式：
+    /// None 表示未改权限；OnWriteFailure 表示提交后按事务记录的原 mode 还原权限，
+    /// 且 writeFile 失败时把目标恢复为调用前权限。
+    enum class AdjustPermissions {
+        None,
+        OnWriteFailure
+    };
+
     explicit FileTransaction(const XdgPaths &paths = XdgPaths(), const QString &label = QString());
     ~FileTransaction();
 
@@ -49,7 +57,8 @@ public:
     /// 写入（新建或覆盖）目标文件。首次触碰某路径时自动备份原状态；
     /// 目标若为符号链接或目录则拒绝。mode 为 -1 时：保留已存在文件权限，新文件 0644。
     /// 若事务尚未 begin 会自动 begin。父目录不存在时逐级创建并记入清单，回滚时清理。
-    bool writeFile(const QString &path, const QByteArray &content, int mode = -1, QString *error = nullptr);
+    bool writeFile(const QString &path, const QByteArray &content, int mode = -1, QString *error = nullptr,
+                   AdjustPermissions adjustPermissions = AdjustPermissions::None);
 
     /// 将 sourcePath 的内容复制到 targetPath（记录在事务中）。
     bool copyFile(const QString &sourcePath, const QString &targetPath, QString *error = nullptr);

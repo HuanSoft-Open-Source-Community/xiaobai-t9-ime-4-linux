@@ -82,7 +82,7 @@ struct SettingsApplyResult {
 
 /// 受管键全部写入用户级补丁；绝不触碰共享 schema 或 /usr/share/rime-data/default.yaml。
 ///
-/// 文件布局（fcitx5；fcitx4 为 $XDG_CONFIG_HOME/fcitx/rime，已在 UOS V20 验证）：
+/// 文件布局（fcitx5；fcitx4 为 $XDG_CONFIG_HOME/fcitx/rime，代码级兼容未验证）：
 ///   <rimeUserDir>/xiaobai_simp.custom.yaml : xiaobai/learning、xiaobai/combine、
 ///                                            translator/spelling_hints、
 ///                                            custom_phrase/enable_completion、
@@ -124,7 +124,8 @@ public:
     /// 按 §5.7.2 生成 speller/algebra 规则行（不含列表前缀 `- `）。
     static QStringList algebraLines(const T9Settings &settings);
     /// 按 §5.7.4 生成 key_binder/bindings 映射行（不含列表前缀 `- `）。
-    static QStringList bindingsLines(const T9Settings &settings);
+    /// librimeVersion 为空或 <1.5 时禁用 send_sequence，使用 1.4.0 兼容的 send: 语法。
+    static QStringList bindingsLines(const T9Settings &settings, const QString &librimeVersion = QString());
     /// speller/delimiter 的 YAML 标量文本：`"7"` 或 `""`。
     static QString delimiterYaml(const T9Settings &settings);
 
@@ -134,6 +135,9 @@ public:
 private:
     XdgPaths paths_;
     FcitxFramework framework_;
+
+    /// 读取当前环境的 librime 版本，供 apply() 决定 key_binder 分支。
+    QString detectLibraryVersion() const;
 };
 
 } // namespace t9

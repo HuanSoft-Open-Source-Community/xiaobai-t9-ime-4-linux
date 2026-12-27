@@ -1022,6 +1022,77 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, !QFileInfo::exists(f.rimeDir + QStringLiteral("/default.custom.yaml")));
 }
 
+// ---- F-C04：single-flight 防重入、交互禁用与忙游标 RAII 恢复 ----
+void testBusyGuardReentrancy(Context &ctx, UiFixture &f, const XdgPaths &paths)
+{
+    // 用一张继承自 StatusPage 的可控页面在同步操作内尝试重复触发与跨操作触发；
+    // 既能断言 PageBusyGuard 状态机，也覆盖真实按钮的登记与禁用/恢复行为。
+    class BusyProbePage : public StatusPage {
+    public:
+        BusyProbePage(const XdgPaths &p, bool off)
+            : StatusPage(p, off)
+        {
+        }
+        void setEnvironment(const Environment &e) override { StatusPage::setEnvironment(e); }
+    };
+
+    Environment env;
+    env.osPrettyName = QStringLiteral("Test Linux 25");
+    env.activeFramework = FcitxFramework::Fcitx5;
+    env.fcitx5.installed = true;
+    env.fcitx5.running = true;
+    env.fcitx5.rimeAddonAvailable = true;
+    env.rime.librimeFound = true;
+    env.rime.rimeDeployerFound = true;
+    env.rime.rimeDeployerPath = f.bin + QStringLiteral("/rime_deployer");
+    BusyProbePage page(paths, false);
+    page.resize(1000, 1400);
+    page.show();
+    QStringList messages;
+    page.onMessage = [&](const QString &text, bool ok) {
+        messages << (ok ? QStringLiteral("ok:") : QStringLiteral("fail:")) + text;
+    };
+    page.setEnvironment(env);
+    pump();
+
+    QPushButton *refreshBtn = page.findChild<QPushButton *>(QStringLiteral("refreshStatusButton"));
+    QAbstractButton *settleBtn = findButton(&page, "deployRimeButton");
+    T9_CHECK(ctx, refreshBtn != nullptr);
+    T9_CHECK(ctx, settleBtn != nullptr);
+    if (!refreshBtn || !settleBtn)
+        return;
+
+    // 在刷新回调（持锁期间）重复点击已登记按钮、并直接二次进入忙状态。
+    bool innerBusy = false;
+    bool innerClickAccepted = false;
+    Qt::CursorShape innerCursorShape = Qt::ArrowCursor;
+    page.onEnvironmentChanged = [&]() {
+        innerBusy = page.isBusy();
+        innerClickAccepted = refreshBtn->isEnabled();
+        innerCursorShape = QApplication::overrideCursor()
+                               ? QApplication::overrideCursor()->shape()
+                               : Qt::ArrowCursor;
+        refreshBtn->click();
+        settleBtn->click();
+    };
+
+    const int before = messages.size();
+    refreshBtn->click();
+
+    // 同步操作内：忙标志置位、按钮禁用、等待游标、重复点击不产生第二次提示。
+    T9_CHECK(ctx, innerBusy);
+    T9_CHECK(ctx, !innerClickAccepted);
+    T9_CHECK(ctx, innerCursorShape == Qt::WaitCursor);
+    T9_CHECK(ctx, QApplication::overrideCursor() == nullptr);
+    T9_CHECK(ctx, refreshBtn->isEnabled());
+    T9_CHECK(ctx, settleBtn->isEnabled());
+    T9_CHECK_EQ(ctx, messages.size(), before + 2);
+    // 禁用按钮期间的 click() 不会派发 clicked 信号；唯一一次操作开始提示 + 完成提示。
+    T9_CHECK_CONTAINS(ctx, messages.value(before), QStringLiteral("正在刷新环境状态"));
+    T9_CHECK_CONTAINS(ctx, messages.value(before + 1), QStringLiteral("环境状态已刷新"));
+    page.close();
+}
+
 // ---- 源码静态约束：DTK 原生控件、无硬编码路径、无“原型” ----
 void testSourceConstraints(Context &ctx)
 {
@@ -1087,6 +1158,7 @@ int main(int argc, char **argv)
     testAboutOnline(ctx, f, paths);
     testDiagnoseOnline(ctx, f, paths);
     testOffline(ctx, f, paths);
+    testBusyGuardReentrancy(ctx, f, paths);
     testSourceConstraints(ctx);
 
     return finish(ctx, "tst_settings_ui");

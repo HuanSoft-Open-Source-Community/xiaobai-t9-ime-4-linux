@@ -120,12 +120,13 @@ QString singleLine(const QString &text)
     return text.simplified();
 }
 
-/// 检查结果的状态文字色：通过用主题强调色，提醒/阻塞用警告色，信息保持次要文字色。
+/// 检查结果的状态文字色：通过用高对比度标题文字色，提醒/阻塞用警告色，信息保持次要文字色。
+/// 避免浅色主题下强调色文字渲染为近白色。
 DPalette::ColorType statusColorRole(DiagStatus status)
 {
     switch (status) {
     case DiagStatus::Pass:
-        return DPalette::TextLively;
+        return DPalette::TextTitle;
     case DiagStatus::Warning:
     case DiagStatus::Blocking:
         return DPalette::TextWarning;
@@ -856,7 +857,7 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
     if (valid) {
         checkIcon_->setPixmap(conclusionIcon(true, report.installReady()).pixmap(20, 20));
         if (report.installReady()) {
-            checkConclusion_->setForegroundRole(DPalette::TextLively);
+            checkConclusion_->setForegroundRole(DPalette::TextTitle);
             checkConclusion_->setText(tr("环境满足安装条件"));
         } else {
             checkConclusion_->setForegroundRole(DPalette::TextWarning);

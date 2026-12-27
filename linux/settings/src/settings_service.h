@@ -78,6 +78,8 @@ private:
     OperationResult runDeploy();
     OperationResult runReload();
     bool fcitxRunningNow(QString *error);
+    /// fcitx4 部署策略：先停守护进程、再部署 Rime、最后启动；失败时尽力恢复。
+    OperationResult runDeployFcitx4Safely();
     void finishAfterWrite(ApplySettingsResult *result, bool rimeChanged, bool deployRequested,
                           bool reloadRequested, QStringList *parts);
 
