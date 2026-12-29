@@ -958,7 +958,6 @@ void SkinPage::rebuildList()
     rows_.clear();
     auto *model = qobject_cast<QStandardItemModel *>(list_->model());
     {
-        const QSignalBlocker modelBlock(model);
         const QSignalBlocker selectionBlock(list_->selectionModel());
         if (model) {
             model->clear();

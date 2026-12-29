@@ -17,7 +17,6 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QMap>
-#include <QProcess>
 #include <QProcessEnvironment>
 #include <QThread>
 #include <QRandomGenerator>
@@ -2281,31 +2280,8 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
 SkinReloadResult defaultReloadClassicUi(const StoreEnv &env)
 {
     SkinReloadResult r;
-    if (env.framework == FcitxFramework::Fcitx4) {
-        QProcess process;
-        process.start(QStringLiteral("fcitx-remote"), QStringList{QStringLiteral("-r")});
-        if (!process.waitForStarted(800)) {
-            r.status = SkinReloadStatus::Skipped;
-            r.detail = QStringLiteral("未找到或无法启动 fcitx-remote，未执行重载；配置已保存，将在 fcitx4 下次加载时生效");
-            return r;
-        }
-        if (!process.waitForFinished(1500)) {
-            process.kill();
-            process.waitForFinished(300);
-            r.status = SkinReloadStatus::Unverified;
-            r.detail = QStringLiteral("fcitx-remote -r 重载超时，无法确认 fcitx4 已重载；配置已保存");
-            return r;
-        }
-        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-            r.status = SkinReloadStatus::Failed;
-            r.detail = QStringLiteral("重载 fcitx4 classicui 配置失败（fcitx-remote -r 退出码 %1）")
-                           .arg(process.exitCode());
-            return r;
-        }
-        r.status = SkinReloadStatus::Reloaded;
-        r.detail = QStringLiteral("fcitx4 已重载 classicui 配置");
-        return r;
-    }
+    const bool fcitx4 = env.framework == FcitxFramework::Fcitx4;
+    const QString fw = fcitx4 ? QStringLiteral("fcitx4") : QStringLiteral("fcitx5");
     const QString explicitAddress = env.dbusSessionAddress.trimmed();
     const QString processAddress = qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").trimmed();
     const bool useExplicitBus = !explicitAddress.isEmpty() && explicitAddress != processAddress;
@@ -2318,19 +2294,25 @@ SkinReloadResult defaultReloadClassicUi(const StoreEnv &env)
         if (useExplicitBus)
             QDBusConnection::disconnectFromBus(connectionName);
         r.status = SkinReloadStatus::Skipped;
-        r.detail = QStringLiteral("没有可用的 D-Bus 会话总线，未执行重载；配置已保存，将在 fcitx5 下次加载时生效");
+        r.detail = QStringLiteral("没有可用的 D-Bus 会话总线，未执行重载；配置已保存，将在 %1 下次加载时生效").arg(fw);
         return r;
     }
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QStringLiteral("org.fcitx.Fcitx5"), QStringLiteral("/controller"),
-        QStringLiteral("org.fcitx.Fcitx.Controller1"), QStringLiteral("ReloadAddonConfig"));
-    msg << QStringLiteral("classicui");
+    // fcitx4 只重载经典界面 UI 插件，避免 ReloadConfig 触发 Rime 重建 userdb 锁冲突；
+    // fcitx5 保持 classicui 插件级重载。
+    const QString service = fcitx4 ? QStringLiteral("org.fcitx.Fcitx") : QStringLiteral("org.fcitx.Fcitx5");
+    const QString objectPath = fcitx4 ? QStringLiteral("/inputmethod") : QStringLiteral("/controller");
+    const QString interface = fcitx4 ? QStringLiteral("org.fcitx.Fcitx.InputMethod")
+                                     : QStringLiteral("org.fcitx.Fcitx.Controller1");
+    const QString addon = fcitx4 ? QStringLiteral("ui") : QStringLiteral("classicui");
+    QDBusMessage msg = QDBusMessage::createMethodCall(service, objectPath, interface,
+                                                       QStringLiteral("ReloadAddonConfig"));
+    msg << addon;
     const QDBusMessage reply = bus.call(msg, QDBus::Block, 1500);
     if (useExplicitBus)
         QDBusConnection::disconnectFromBus(connectionName);
     if (reply.type() == QDBusMessage::ReplyMessage) {
         r.status = SkinReloadStatus::Reloaded;
-        r.detail = QStringLiteral("fcitx5 已重载 classicui 配置");
+        r.detail = QStringLiteral("%1 已重载 classicui 配置").arg(fw);
         return r;
     }
     if (reply.type() == QDBusMessage::ErrorMessage) {
@@ -2344,16 +2326,16 @@ SkinReloadResult defaultReloadClassicUi(const StoreEnv &env)
                                || name == QLatin1String("org.freedesktop.DBus.Error.Disconnected");
         if (noSession) {
             r.status = SkinReloadStatus::Unverified;
-            r.detail = QStringLiteral("无法确认运行中的 fcitx5 会话（%1），未执行重载；配置已保存，将在 fcitx5 下次加载时生效")
-                           .arg(text.isEmpty() ? name : text);
+            r.detail = QStringLiteral("无法确认运行中的 %1 会话（%2），未执行重载；配置已保存，将在 %1 下次加载时生效")
+                           .arg(fw, text.isEmpty() ? name : text);
         } else {
             r.status = SkinReloadStatus::Failed;
-            r.detail = QStringLiteral("重载 fcitx5 classicui 配置失败：%1").arg(text.isEmpty() ? name : text);
+            r.detail = QStringLiteral("重载 %1 classicui 配置失败：%2").arg(fw, text.isEmpty() ? name : text);
         }
         return r;
     }
     r.status = SkinReloadStatus::Unverified;
-    r.detail = QStringLiteral("未收到 fcitx5 重载确认；配置已保存");
+    r.detail = QStringLiteral("未收到 %1 重载确认；配置已保存").arg(fw);
     return r;
 }
 
