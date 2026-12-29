@@ -11,7 +11,6 @@ set(T9_SETTINGS_CORE_SOURCES
     src/settings_service.cpp
     src/status_page.cpp
     src/diagnose_page.cpp
-    src/about_page.cpp
     src/t9_settings_page.cpp
     src/skin_theme.cpp
     src/skin_ini.cpp

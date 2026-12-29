@@ -6,12 +6,14 @@
 #include "test_support.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
+#include <QThread>
 
 using namespace t9;
 using namespace t9::installer;
@@ -33,6 +35,19 @@ bool hasDiag(const DiagnosticsReport &report, const QString &id, DiagStatus stat
 {
     const DiagItem *item = findDiag(report, id);
     return item && item->status == status;
+}
+
+bool waitForFileContains(const QString &path, const QString &needle, int timeoutMs = 4000)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        if (QString::fromUtf8(readFile(path)).contains(needle)) {
+            return true;
+        }
+        QThread::msleep(20);
+    }
+    return QString::fromUtf8(readFile(path)).contains(needle);
 }
 
 QJsonObject parseJsonObject(const QString &text)
@@ -889,6 +904,110 @@ void testHeadlessDeps(Context &ctx)
     T9_CHECK_CONTAINS(ctx, blockedPlan.standardOutput, QStringLiteral("无法生成安装命令"));
 }
 
+void testHeadlessDepsLocalUos(Context &ctx)
+{
+    // UOS 不使用 pkexec/sudo：apt download 下载全部依赖到临时目录，再调用系统软件包安装器。
+    InstallerFixture f = makeReadyFixture("installer-core-deps-uos");
+    writeFile(sysrootPath(f, "/etc/os-release"),
+              "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+    QFile::remove(f.bin + "/fcitx5");
+    QFile::remove(f.bin + "/fcitx5-remote");
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+    writeScript(f.bin + "/fcitx", "exit 0\n");
+    writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+    writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+    QFile::remove(f.bin + "/onboard");
+
+    f.env.insert(QStringLiteral("TMPDIR"), f.root + QStringLiteral("/tmp"));
+    const QString resolveLog = f.root + QStringLiteral("/apt-get.log");
+    const QString aptLog = f.root + QStringLiteral("/apt.log");
+    const QString installerLog = f.root + QStringLiteral("/deepin-deb-installer.log");
+    const QString installerVerifyLog = f.root + QStringLiteral("/deepin-deb-installer-check.log");
+    const QString pkexecMarker = f.root + QStringLiteral("/pkexec-called");
+    writeScript(f.bin + "/apt-get",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(resolveLog) + "\n"
+                 "if [ \"$1\" = install ]; then\n"
+                 "  echo \"'https://example.invalid/onboard_1.0_amd64.deb' onboard_1.0_amd64.deb 10 MD5Sum:00\"\n"
+                 "fi\n"
+                 "exit 0\n").toUtf8());
+    writeScript(f.bin + "/apt",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(aptLog) + "\n"
+                 ": > onboard_1.0_amd64.deb\n"
+                 "exit 0\n").toUtf8());
+    writeScript(f.bin + "/deepin-deb-installer",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(installerLog) + "\n"
+                 "for f in \"$@\"; do\n"
+                 "  if [ -f \"$f\" ]; then echo ok >> " + shellQuote(installerVerifyLog) + "; "
+                 "else echo missing >> " + shellQuote(installerVerifyLog) + "; fi\n"
+                 "done\n"
+                 "exit 0\n").toUtf8());
+    writeScript(f.bin + "/pkexec", (": > " + shellQuote(pkexecMarker) + "\nexit 0\n").toUtf8());
+
+    CliOptions planCli;
+    planCli.mode = RunMode::DepsPlan;
+    planCli.json = true;
+    planCli.schemeDir = f.payload;
+    planCli.resourcesDir = f.onboardResources;
+    HeadlessContext context;
+    context.environment = f.env;
+
+    const HeadlessResult plan = runHeadlessDepsPlan(planCli, context);
+    T9_CHECK_EQ(ctx, plan.exitCode, 0);
+    const QJsonObject planRoot = parseJsonObject(plan.standardOutput);
+    T9_CHECK_EQ(ctx, planRoot.value(QStringLiteral("mode")).toString(),
+                QStringLiteral("apt-download-system-installer"));
+    T9_CHECK_EQ(ctx, planRoot.value(QStringLiteral("commandValid")).toBool(), true);
+    T9_CHECK_EQ(ctx, planRoot.value(QStringLiteral("systemInstaller")).toString(),
+                f.bin + QStringLiteral("/deepin-deb-installer"));
+    const QStringList missing = jsonStringList(planRoot.value(QStringLiteral("missingPackages")));
+    T9_CHECK(ctx, missing.contains(QStringLiteral("onboard")));
+    T9_CHECK(ctx, !planRoot.contains(QStringLiteral("command")));
+
+    planCli.json = false;
+    const HeadlessResult textPlan = runHeadlessDepsPlan(planCli, context);
+    T9_CHECK_EQ(ctx, textPlan.exitCode, 0);
+    T9_CHECK_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("apt download"));
+    T9_CHECK_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("无需开发者模式"));
+    T9_CHECK_NOT_CONTAINS(ctx, textPlan.standardOutput, QStringLiteral("pkexec"));
+
+    CliOptions installDeps;
+    installDeps.mode = RunMode::InstallDeps;
+    installDeps.json = true;
+    installDeps.schemeDir = f.payload;
+    installDeps.resourcesDir = f.onboardResources;
+    const HeadlessResult refused = runHeadlessInstallDeps(installDeps, context);
+    T9_CHECK_EQ(ctx, refused.exitCode, 1);
+    T9_CHECK_CONTAINS(ctx, refused.standardError, QStringLiteral("--yes"));
+
+    installDeps.yes = true;
+    const HeadlessResult installed = runHeadlessInstallDeps(installDeps, context);
+    T9_CHECK_EQ(ctx, installed.exitCode, 0);
+    const QJsonObject installedRoot = parseJsonObject(installed.standardOutput);
+    T9_CHECK_EQ(ctx, installedRoot.value(QStringLiteral("ok")).toBool(), true);
+    T9_CHECK_EQ(ctx, installedRoot.value(QStringLiteral("mode")).toString(),
+                QStringLiteral("apt-download-system-installer"));
+    const QString downloadDir = installedRoot.value(QStringLiteral("downloadDirectory")).toString();
+    T9_CHECK(ctx, downloadDir.startsWith(f.root + QStringLiteral("/tmp/t9linux-deps-")));
+    T9_CHECK_CONTAINS(ctx, installedRoot.value(QStringLiteral("resolveCommand")).toString(),
+                      QStringLiteral("--print-uris"));
+    T9_CHECK_CONTAINS(ctx, installedRoot.value(QStringLiteral("downloadCommand")).toString(),
+                      QStringLiteral("apt download"));
+    T9_CHECK_CONTAINS(ctx, installedRoot.value(QStringLiteral("installerCommand")).toString(),
+                      QStringLiteral("deepin-deb-installer"));
+    T9_CHECK_EQ(ctx, jsonStringList(installedRoot.value(QStringLiteral("debFiles"))).size(), 1);
+
+    const QString resolveArgs = QString::fromUtf8(readFile(resolveLog));
+    T9_CHECK_CONTAINS(ctx, resolveArgs, QStringLiteral("--print-uris"));
+    T9_CHECK_CONTAINS(ctx, resolveArgs, QStringLiteral("--reinstall"));
+    const QString aptArgs = QString::fromUtf8(readFile(aptLog));
+    T9_CHECK_CONTAINS(ctx, aptArgs, QStringLiteral("download onboard:amd64"));
+    T9_CHECK(ctx, waitForFileContains(installerLog, QStringLiteral("onboard_1.0_amd64.deb")));
+    T9_CHECK(ctx, waitForFileContains(installerVerifyLog, QStringLiteral("ok")));
+    T9_CHECK_NOT_CONTAINS(ctx, QString::fromUtf8(readFile(installerVerifyLog)), QStringLiteral("missing"));
+    T9_CHECK(ctx, !QFileInfo::exists(pkexecMarker));
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -908,6 +1027,7 @@ int main(int argc, char **argv)
     testHeadlessCheck(ctx);
     testHeadlessInstallFlow(ctx);
     testHeadlessDeps(ctx);
+    testHeadlessDepsLocalUos(ctx);
 
     return finish(ctx, "tst_installer_core");
 }

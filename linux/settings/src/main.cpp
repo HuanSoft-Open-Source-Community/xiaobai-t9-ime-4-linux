@@ -17,7 +17,6 @@
 
 #include <DApplication>
 
-#include "about_page.h"
 #include "diagnose_page.h"
 #include "mainwindow.h"
 #include "settings_instance_activation.h"
@@ -69,17 +68,25 @@ int main(int argc, char *argv[])
         environment);
     Q_UNUSED(translation);
 
+    const QIcon appIcon = t9::app_identity::applicationIcon(
+        t9::app_identity::settingsIconName(), t9::i18n::runtimeApplicationDirectory());
     app.setApplicationName(t9::app_identity::settingsExecutableName());
     app.setApplicationDisplayName(t9::app_identity::settingsDisplayName());
     app.setOrganizationName(QStringLiteral("xiaobai-t9"));
     app.setApplicationVersion(QString::fromLatin1(T9_LINUX_VERSION));
     app.setDesktopFileName(t9::app_identity::settingsDesktopFileId());
-    app.setWindowIcon(t9::app_identity::applicationIcon(
-        t9::app_identity::settingsIconName(), t9::i18n::runtimeApplicationDirectory()));
+    app.setWindowIcon(appIcon);
+    t9::window_chrome::configureApplicationAbout(
+        &app, t9::app_identity::settingsDisplayName(), appIcon,
+        QString::fromLatin1(T9_LINUX_VERSION),
+        QCoreApplication::translate(
+            "SettingsCli", "Linux 上的小白 T9 输入法设置与诊断工具，所有写入仅限当前用户目录。"),
+        QStringLiteral("https://t9.xiaobai.pro/"),
+        QCoreApplication::translate("SettingsCli", "GNU GPL v3（GPL-3.0-or-later）"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(
-        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于。所有写入仅发生在用户 XDG 目录。"));
+        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -90,7 +97,7 @@ int main(int argc, char *argv[])
         QStringLiteral("path"));
     QCommandLineOption pageOption(
         QStringList{QStringLiteral("page")},
-        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、skin、diagnose、about（默认 status）。"),
+        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、skin、diagnose（默认 status）。"),
         QStringLiteral("page"), QStringLiteral("status"));
     QCommandLineOption offlineOption(
         QStringList{QStringLiteral("offline")},
@@ -119,11 +126,10 @@ int main(int argc, char *argv[])
 
     const QString page = parser.value(pageOption);
     static const QStringList pageNames{QStringLiteral("status"), QStringLiteral("t9"),
-                                       QStringLiteral("skin"), QStringLiteral("diagnose"),
-                                       QStringLiteral("about")};
+                                       QStringLiteral("skin"), QStringLiteral("diagnose")};
     if (!pageNames.contains(page)) {
         writeStderrLine(QCoreApplication::translate(
-            "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose、about）")
+            "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose）")
                             .arg(page));
         return 2;
     }
@@ -169,9 +175,6 @@ int main(int argc, char *argv[])
     window.registerPage(QStringLiteral("diagnose"),
                         QCoreApplication::translate("SettingsCli", "诊断与修复"),
                         new t9::DiagnosePage(paths, offline));
-    window.registerPage(QStringLiteral("about"),
-                        QCoreApplication::translate("SettingsCli", "关于"),
-                        new t9::AboutPage(paths, offline));
     if (!window.selectPage(page)) {
         writeStderrLine(QCoreApplication::translate("SettingsCli", "无法切换到页面：%1").arg(page));
         return 2;

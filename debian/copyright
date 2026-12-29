@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: xiaobai-t9-ime
 Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
- https://github.com/xiaobai9978/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
+ https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
  上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 GPL-3+ 提供
  （与上游 GPLv3 及随包 GPL-2+ 的 fcitx-rime 兼容；根目录 LICENSE 为 GPLv3 全文）。
  源码仓库不存放二进制；面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库

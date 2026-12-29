@@ -116,6 +116,9 @@ struct DiagnosticsReport {
     Command dependencyCommand;
     QString dependencyCommandError;
     bool dependencyCommandValid = false;
+    /// true：UOS 环境走 apt download 到临时目录 + 系统软件包安装器（无需开发者模式）。
+    bool dependencyUsesSystemInstaller = false;
+    QString dependencySystemInstallerPath;
     QList<TransactionRecord> installTransactions;
     SchemeManifest manifest;
     bool schemeValid = false;

@@ -73,6 +73,9 @@ struct Environment {
 
     QString pkexecPath;
     bool pkexecFound = false;
+    /// UOS 等环境使用的系统软件包安装器（deepin-deb-installer）。
+    QString systemPackageInstallerPath;
+    bool systemPackageInstallerFound = false;
     QString packageManagerPath;
     QString packageManagerName;
 
@@ -83,6 +86,9 @@ struct Environment {
     /// 多行诊断摘要。
     QString summary() const;
 };
+
+/// 是否为 UOS/UnionTech（按 /etc/os-release PRETTY_NAME 大小写不敏感判断）。
+bool isUosEnvironment(const Environment &environment);
 
 struct ProbeOptions {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();

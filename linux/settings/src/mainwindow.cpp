@@ -233,8 +233,8 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
                 showPage(current.row());
             });
 
-    // 外壳不硬编码具体页面：状态、T9 设置、皮肤、诊断、关于统一由入口（main.cpp）
-    // 通过 registerPage 挂载。
+    // 外壳不硬编码具体页面：状态、T9 设置、皮肤、诊断统一由入口（main.cpp）
+    // 通过 registerPage 挂载；关于由标题栏标准 DTK 菜单提供。
 
     // 内置托盘：与控制中心同一进程（不新增第三程序）。无会话 D-Bus 或宿主时静默降级。
     tray_ = std::make_unique<TrayIcon>(paths_, environment_);

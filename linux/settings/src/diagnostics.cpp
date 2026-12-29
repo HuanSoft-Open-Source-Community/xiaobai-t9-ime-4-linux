@@ -161,6 +161,29 @@ QStringList DiagnosticReport::repairActions() const
     return actions;
 }
 
+QStringList DiagnosticReport::orderedRepairActions() const
+{
+    static const QStringList executionOrder = {
+        QStringLiteral("install-rime-runtime"),
+        QStringLiteral("deploy-rime"),
+        QStringLiteral("start-fcitx"),
+        QStringLiteral("reload-fcitx"),
+        QStringLiteral("activate-rime"),
+        QStringLiteral("start-onboard"),
+        QStringLiteral("open-installer"),
+    };
+    QStringList remaining = repairActions();
+    QStringList ordered;
+    for (const QString &action : executionOrder) {
+        if (remaining.contains(action)) {
+            ordered.append(action);
+            remaining.removeAll(action);
+        }
+    }
+    ordered.append(remaining);
+    return ordered;
+}
+
 Diagnostics::Diagnostics(const XdgPaths &paths, const Environment &environment)
     : paths_(paths), environment_(environment)
 {

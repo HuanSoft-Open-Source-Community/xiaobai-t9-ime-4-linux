@@ -9,7 +9,7 @@ Build-Depends: debhelper-compat (= 13),
                libdtk6core-dev | libdtkcore-dev,
                libdtk6widget-dev | libdtkwidget-dev
 Standards-Version: 4.6.2
-Homepage: https://github.com/xiaobai9978/xiaobai-t9
+Homepage: https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9
 Rules-Requires-Root: no
 
 Package: cn.org.huansoft.xiaobai-t9-ime

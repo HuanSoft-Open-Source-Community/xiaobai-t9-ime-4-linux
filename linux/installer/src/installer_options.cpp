@@ -307,9 +307,9 @@ QString cliUsage(const QString &programName)
                "  %1 --uninstall [--transaction ID] --yes [--json]\n"
                "                             卸载并恢复最近一次（或指定）安装事务\n"
                "  %1 --deps-plan [--json] [选项]\n"
-               "                             只读列出缺失依赖与建议的 pkexec 安装命令\n"
+               "                             只读列出缺失依赖与建议的安装方式\n"
                "  %1 --install-deps --yes [--json] [选项]\n"
-               "                             通过 pkexec 请求管理员授权安装缺失依赖\n"
+               "                             安装缺失依赖（UOS：apt download 到临时目录后调用系统软件包安装器；其他环境：pkexec）\n"
                "  %1 --screenshot <文件.png> [--page 0..3] [选项]\n"
                "                             离屏渲染安装向导页面并保存截图\n"
                "  %1 --self-test [--screenshot <文件.png>] [选项]\n"
@@ -335,7 +335,8 @@ QString cliUsage(const QString &programName)
                "说明：\n"
                "  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。\n"
                "  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。\n"
-               "  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。\n"
+               "  - UOS 依赖安装使用 apt download 下载到临时目录，再调用系统软件包安装器批量安装，无需开发者模式。\n"
+               "  - 其他环境通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。\n"
                "  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。")
         .arg(program);
     return QStringLiteral("%1 %2\n%3")
