@@ -1183,6 +1183,55 @@ void testHeadlessDepsLocalUos(Context &ctx)
     T9_CHECK(ctx, !QFileInfo::exists(pkexecMarker));
 }
 
+void testKylinV10Diagnostics(Context &ctx)
+{
+    // KOS V10 SP1（Ubuntu 20.04 基线）：使用 librime-data-* / libopencc2-data 包名，
+    // 依赖安装仍走 pkexec apt-get（KOS 没有 deepin-deb-installer）。
+    InstallerFixture f = makeReadyFixture("installer-core-diag-kylin-v10");
+    writeFile(sysrootPath(f, "/etc/os-release"),
+              "PRETTY_NAME=\"Kylin V10 SP1\"\nVERSION_ID=\"v10\"\nID=kylin\n");
+    QFile::remove(f.bin + "/fcitx5");
+    QFile::remove(f.bin + "/fcitx5-remote");
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/addon/rime.conf"));
+    QFile::remove(sysrootPath(f, "/usr/share/fcitx5/inputmethod/rime.conf"));
+    writeScript(f.bin + "/fcitx", "exit 0\n");
+    writeScript(f.bin + "/fcitx-remote", "echo 1\nexit 0\n");
+    writeFile(sysrootPath(f, "/usr/share/fcitx/addon/fcitx-rime.conf"), "[Addon]\nName=Rime\n");
+    QFile::remove(f.bin + "/onboard");
+    QFile::remove(sysrootPath(f, "/usr/share/rime-data/default.yaml"));
+    QFile::remove(sysrootPath(f, "/usr/share/rime-data/stroke.dict.yaml"));
+    QFile::remove(sysrootPath(f, "/usr/share/opencc/t2s.json"));
+
+    DiagnosticsOptions options;
+    options.environment = f.env;
+    options.schemeDir = f.payload;
+    options.resourcesDir = f.onboardResources;
+    const DiagnosticsReport report = buildDiagnostics(options);
+
+    T9_CHECK(ctx, report.environment.osId == QStringLiteral("kylin"));
+    T9_CHECK(ctx, report.environment.activeFramework == FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, report.selectedFramework == FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, !report.dependencyUsesSystemInstaller);
+    T9_CHECK(ctx, report.dependencyCommandValid);
+    T9_CHECK_EQ(ctx, report.dependencyCommand.program, f.bin + "/pkexec");
+    T9_CHECK_EQ(ctx, report.dependencyCommand.arguments.value(0), f.bin + "/apt-get");
+    T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("librime-data")));
+    T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("librime-data-stroke")));
+    T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("libopencc2-data")));
+    T9_CHECK(ctx, report.missingPackages.contains(QStringLiteral("onboard")));
+    for (const QString &wrong : {QStringLiteral("rime-prelude"), QStringLiteral("rime-essay"),
+                                 QStringLiteral("rime-data-stroke"), QStringLiteral("libopencc-data")}) {
+        T9_CHECK(ctx, !report.missingPackages.contains(wrong));
+        T9_CHECK(ctx, !report.dependencyCommand.arguments.contains(wrong));
+    }
+    const DiagItem *shared = findDiag(report, QStringLiteral("rime-shared"));
+    T9_CHECK(ctx, shared != nullptr);
+    T9_CHECK_CONTAINS(ctx, shared->suggestion, QStringLiteral("librime-data"));
+    const DiagItem *opencc = findDiag(report, QStringLiteral("opencc"));
+    T9_CHECK(ctx, opencc != nullptr);
+    T9_CHECK_CONTAINS(ctx, opencc->suggestion, QStringLiteral("libopencc2-data"));
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -1198,6 +1247,7 @@ int main(int argc, char **argv)
     testDiagnosticsMissingDeps(ctx);
     testFrameworkSelection(ctx);
     testUosDiagnostics(ctx);
+    testKylinV10Diagnostics(ctx);
     testInstallRequest(ctx);
     testHeadlessCheck(ctx);
     testHeadlessInstallFlow(ctx);

@@ -423,8 +423,8 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
     };
 
     FcitxFramework selected = FcitxFramework::Unknown;
-    if (isUosEnvironment(result)) {
-        // UOS V20 自带 fcitx4：运行期只使用 fcitx4，即使 fcitx5 同时存在也不自动选择。
+    if (isUosEnvironment(result) || isKylinV10Environment(result)) {
+        // UOS V20 / KOS V10 自带 fcitx4：运行期只使用 fcitx4，即使 fcitx5 同时存在也不自动选择。
         if (frameworkAvailable(FcitxFramework::Fcitx4)) {
             selected = FcitxFramework::Fcitx4;
         }
@@ -496,6 +496,23 @@ bool isUosEnvironment(const Environment &environment)
         return environment.osId.trimmed().compare(QStringLiteral("uos"), Qt::CaseInsensitive) == 0;
     }
     return environment.osPrettyName.contains(QStringLiteral("uos"), Qt::CaseInsensitive);
+}
+
+bool isKylinV10Environment(const Environment &environment)
+{
+    const QString id = environment.osId.trimmed().toLower();
+    const QString pretty = environment.osPrettyName.toLower();
+    const bool kylin = id == QLatin1String("kylin")
+            || (id.isEmpty() && pretty.contains(QLatin1String("kylin")))
+            || pretty.contains(QLatin1String("kylin"));
+    if (!kylin) {
+        return false;
+    }
+    const QString version = environment.osVersionId.trimmed().toLower();
+    if (!version.isEmpty()) {
+        return version == QLatin1String("v10") || version == QLatin1String("10");
+    }
+    return pretty.contains(QLatin1String("v10"));
 }
 
 } // namespace t9

@@ -81,6 +81,19 @@ t9-installer
 t9-installer --check
 ```
 
+构建 deb 安装包（支持打包/不打包依赖库）：
+
+```bash
+# 默认不打包依赖库
+linux/scripts/build-deb.sh --no-bundle-deps
+
+# KOS V10 等依赖不完整环境：打包 Qt/DTK 等依赖库到 /opt/apps/<appid>/files/lib
+linux/scripts/build-deb.sh --bundle-deps --qt 5 --dtk 5
+
+# Deepin 25 / KOS V11 / OpenKylin
+linux/scripts/build-deb.sh --bundle-deps --qt 6 --dtk 6
+```
+
 ## 文档
 
 - [控制中心](docs/control-center.md)

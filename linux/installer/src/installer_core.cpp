@@ -253,8 +253,9 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
         }
     };
     const bool uos = isUosEnvironment(environment);
-    // UOS V20 只按 fcitx4 栈验收：即使环境对象里残留 fcitx5 选择，也只计算 fcitx4 依赖。
-    const FcitxFramework effectiveFramework = uos ? FcitxFramework::Fcitx4 : environment.activeFramework;
+    const bool fcitx4Default = uos || isKylinV10Environment(environment);
+    // UOS V20 / KOS V10 只按 fcitx4 栈验收：即使环境对象里残留 fcitx5 选择，也只计算 fcitx4 依赖。
+    const FcitxFramework effectiveFramework = fcitx4Default ? FcitxFramework::Fcitx4 : environment.activeFramework;
     switch (effectiveFramework) {
     case FcitxFramework::Fcitx5:
         if (!environment.fcitx5.installed) {
@@ -273,7 +274,7 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
         }
         break;
     case FcitxFramework::Unknown:
-        if (uos) {
+        if (fcitx4Default) {
             add(QStringLiteral("fcitx"));
             add(QStringLiteral("fcitx-rime"));
         } else {
@@ -309,9 +310,9 @@ QStringList computeMissingPackages(const Environment &environment, bool strokeMi
         add(QStringLiteral("onboard"));
     }
     // Rime 方案数据：共享 default.yaml 列出但缺文件的方案按发行版映射到官方源
-    // 方案包名（UOS 20：librime-data-*；其他：rime-data-*），去重、稳定顺序；
+    // 方案包名（UOS 20 / KOS V10：librime-data-*；其他：rime-data-*），去重、稳定顺序；
     // 未知或没有对应包的方案跳过；仅生成建议，不自动安装、不提权。
-    const bool uosSchema = isUosEnvironment(environment);
+    const bool uosSchema = fcitx4Default;
     for (const QString &schemaId : missingSchemaIds) {
         QString package;
         if (schemaId == QLatin1String("bopomofo") || schemaId == QLatin1String("bopomofo_tw")) {
@@ -654,6 +655,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     report.environment = EnvironmentProbe::detect(probe);
     const Environment &environment = report.environment;
     const bool uos = isUosEnvironment(environment);
+    const bool uosLike = uos || isKylinV10Environment(environment);
     const XdgPaths paths(options.environment);
     report.requestedFramework = frameworkCliValue(options.preferredFramework);
     report.resources = resolveResources(
@@ -746,9 +748,9 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (active == FcitxFramework::Unknown) {
         add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"), CoreStrings::tr("输入法框架"),
             DiagStatus::Blocking,
-            uos ? CoreStrings::tr("未检测到 fcitx4 输入法框架（或缺少 Rime 插件）")
+            uosLike ? CoreStrings::tr("未检测到 fcitx4 输入法框架（或缺少 Rime 插件）")
                 : CoreStrings::tr("未检测到 fcitx4 或 fcitx5 输入法框架（或缺少 Rime 插件）"),
-            uos ? CoreStrings::tr("安装 fcitx 与 fcitx-rime 后重新检查")
+            uosLike ? CoreStrings::tr("安装 fcitx 与 fcitx-rime 后重新检查")
                 : CoreStrings::tr("安装 fcitx5 与 fcitx5-rime 后重新检查（当前仅验证 fcitx5）"));
     } else {
         const FcitxInfo &info = frameworkInfo(active);
@@ -798,7 +800,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
             DiagStatus::Blocking,
             CoreStrings::tr("已指定 %1，但检测到的可用框架是 %2")
                 .arg(fcitxFrameworkDisplayName(requested), fcitxFrameworkDisplayName(active)),
-            uos ? CoreStrings::tr("UOS 20 使用 fcitx4 输入法框架，请改选“自动选择”或 fcitx4")
+            uosLike ? CoreStrings::tr("UOS 20 使用 fcitx4 输入法框架，请改选“自动选择”或 fcitx4")
                 : (frameworkPackage(requested).isEmpty()
                 ? CoreStrings::tr("改选“自动选择”；当前环境未提供所选框架的 Rime 插件包")
                 : CoreStrings::tr("改选“自动选择”，或先安装 %1 与 %2")
@@ -829,13 +831,13 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (sharedDirs.isEmpty()) {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Blocking, CoreStrings::tr("未找到 Rime 共享数据目录（/usr/share/rime-data 等）"),
-            uos ? CoreStrings::tr("安装 librime-data 等 Rime 数据包")
+            uosLike ? CoreStrings::tr("安装 librime-data 等 Rime 数据包")
                 : CoreStrings::tr("安装 rime-prelude 等 Rime 数据包"));
     } else if (!environment.rime.rimeSharedDefaultFound) {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
             DiagStatus::Blocking,
             CoreStrings::tr("共享数据目录缺少 default.yaml：%1").arg(sharedDirs.join(CoreStrings::tr("、"))),
-            uos ? CoreStrings::tr("安装 librime-data（提供 default.yaml）")
+            uosLike ? CoreStrings::tr("安装 librime-data（提供 default.yaml）")
                 : CoreStrings::tr("安装 rime-prelude（提供 default.yaml）"));
     } else {
         add(QStringLiteral("rime-shared"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 共享数据"),
@@ -890,7 +892,7 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
         add(QStringLiteral("opencc"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("OpenCC 简繁转换"),
             DiagStatus::Warning,
             CoreStrings::tr("未找到 /usr/share/opencc/t2s.json（方案 simplifier 需要 OpenCC 配置）"),
-            uos ? CoreStrings::tr("安装 libopencc2-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 "
+            uosLike ? CoreStrings::tr("安装 libopencc2-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 "
                                   "simplifier/opencc_config")
                 : CoreStrings::tr("安装 libopencc-data，或在用户目录的 xiaobai_simp.custom.yaml 中调整 "
                                   "simplifier/opencc_config"));

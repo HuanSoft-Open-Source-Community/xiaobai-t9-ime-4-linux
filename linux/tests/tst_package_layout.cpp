@@ -228,9 +228,15 @@ int main(int argc, char **argv)
 
     const QString repoRoot = QDir::cleanPath(QStringLiteral(T9_PACKAGE_REPO_ROOT));
     const QString stageScript = QStringLiteral(T9_PACKAGE_STAGE_SCRIPT);
+    const QString bundleScript = repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh");
+    const QString filterScript = repoRoot + QStringLiteral("/linux/scripts/filter-bundled-shlibdeps.sh");
+    const QString debBuildScript = repoRoot + QStringLiteral("/linux/scripts/build-deb.sh");
     const QString resources = repoRoot + QStringLiteral("/linux/resources");
     T9_CHECK(ctx, QFileInfo(repoRoot).isDir());
     T9_CHECK(ctx, QFileInfo(stageScript).isFile() && QFileInfo(stageScript).isExecutable());
+    T9_CHECK(ctx, QFileInfo(bundleScript).isFile() && QFileInfo(bundleScript).isExecutable());
+    T9_CHECK(ctx, QFileInfo(filterScript).isFile() && QFileInfo(filterScript).isExecutable());
+    T9_CHECK(ctx, QFileInfo(debBuildScript).isFile() && QFileInfo(debBuildScript).isExecutable());
 
     // 1) debian/ 元数据与仓库版本、布局约定一致
     {
@@ -291,6 +297,18 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("stage-apps-layout.sh"));
         T9_CHECK_CONTAINS(ctx, rules,
                           QStringLiteral("\"$(CURDIR)/debian/tmp$(APP_ROOT)\" \"$(APP_ID)\""));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("T9_BUNDLE_DEPS ?= 0"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("-DT9_QT_MAJOR=\"$(T9_QT_MAJOR)\""));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("-DT9_DTK_MAJOR=\"$(T9_DTK_MAJOR)\""));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("bundle-app-deps.sh"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("filter-bundled-shlibdeps.sh"));
+        T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_makeshlibs:"));
+        T9_CHECK_CONTAINS(ctx,
+                          QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/settings/CMakeLists.txt"))),
+                          QStringLiteral("INSTALL_RPATH \"$ORIGIN/../lib\""));
+        T9_CHECK_CONTAINS(ctx,
+                          QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/installer/CMakeLists.txt"))),
+                          QStringLiteral("INSTALL_RPATH \"$ORIGIN/../lib\""));
         T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_auto_install:"));
         T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_auto_configure:"));
         T9_CHECK_CONTAINS(ctx, rules, QStringLiteral("override_dh_dwz:"));
@@ -581,6 +599,189 @@ int main(int argc, char **argv)
             runTool(stageScript, {missingKeyboardIconRoot, kAppId}, env, root);
         T9_CHECK(ctx, missingKeyboardIcon.started && missingKeyboardIcon.exitCode != 0);
         T9_CHECK(ctx, !QFileInfo(missingKeyboardIconRoot + QStringLiteral("/entries")).exists());
+    }
+
+    // 5) 依赖库打包脚本：收集 Qt/DTK 等传递依赖到 files/lib，排除 glibc/动态加载器/fcitx
+    {
+        const QString bundleRoot = testRoot(QStringLiteral("package-bundle-deps"));
+        const QString bundleAppRoot =
+            makeFakeAppRoot(bundleRoot + QStringLiteral("/opt/apps"), repoRoot);
+        const QByteArray elf = QByteArrayLiteral("\x7f" "ELF\x02\x01\x01")
+            + QByteArray(32, '\0');
+        T9_CHECK(ctx, writeFile(bundleAppRoot + QStringLiteral("/files/bin/t9-settings"), elf, 0755));
+        T9_CHECK(ctx, writeFile(bundleAppRoot + QStringLiteral("/files/bin/t9-installer"), elf, 0755));
+        const QString fakeLibs = bundleRoot + QStringLiteral("/fakelibs");
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt5Core.so.5"), "qt-core\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtkwidget.so.5"), "dtk-widget\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libstdc++.so.6"), "libstdcxx\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libc.so.6"), "glibc\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libfcitx-utils.so.0"), "fcitx\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5"), "qt-xcb-qpa\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2"), "ld\n", 0755));
+        const QString fakePlugins = bundleRoot + QStringLiteral("/qtplugins");
+        T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/platforms/libqxcb.so"),
+                                elf, 0755));
+        const QString fakeLdd = bundleRoot + QStringLiteral("/fake-ldd");
+        T9_CHECK(ctx, writeScript(fakeLdd, QStringLiteral(
+            "case \"$1\" in\n"
+            "  */t9-settings)\n"
+            "    printf '\\tlinux-vdso.so.1 (0x00007fff)\\n'\n"
+            "    printf '\\tlibQt5Core.so.5 => %1 (0x00007f)\\n'\n"
+            "    printf '\\tlibc.so.6 => %2 (0x00007f)\\n'\n"
+            "    printf '\\tlibfcitx-utils.so.0 => %3 (0x00007f)\\n'\n"
+            "    printf '\\t%4 (0x00007f)\\n'\n"
+            "    ;;\n"
+            "  */t9-installer)\n"
+            "    printf '\\tlibdtkwidget.so.5 => %5 (0x00007f)\\n'\n"
+            "    printf '\\tlibstdc++.so.6 => %6 (0x00007f)\\n'\n"
+            "    printf '\\tlibQt5Core.so.5 => %1 (0x00007f)\\n'\n"
+            "    ;;\n"
+            "  */libqxcb.so)\n"
+            "    printf '\\tlibQt5XcbQpa.so.5 => %7 (0x00007f)\\n'\n"
+            "    printf '\\tlibfcitx-core.so.0 => %3 (0x00007f)\\n'\n"
+            "    ;;\n"
+            "  *) exit 1 ;;\n"
+            "esac\n")
+            .arg(shellQuote(fakeLibs + QStringLiteral("/libQt5Core.so.5")),
+                 shellQuote(fakeLibs + QStringLiteral("/libc.so.6")),
+                 shellQuote(fakeLibs + QStringLiteral("/libfcitx-utils.so.0")),
+                 shellQuote(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2")),
+                 shellQuote(fakeLibs + QStringLiteral("/libdtkwidget.so.5")),
+                 shellQuote(fakeLibs + QStringLiteral("/libstdc++.so.6")),
+                 shellQuote(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5")))
+            .toUtf8()));
+        QProcessEnvironment bundleEnv = baseEnv(bundleRoot);
+        bundleEnv.insert(QStringLiteral("T9_LDD"), fakeLdd);
+        bundleEnv.insert(QStringLiteral("T9_QT_PLUGIN_DIR"), fakePlugins);
+        RunResult bundled = runTool(bundleScript, {bundleAppRoot, kAppId}, bundleEnv, bundleRoot);
+        T9_CHECK(ctx, bundled.started && bundled.exitCode == 0);
+        if (bundled.exitCode != 0) {
+            reportFailure("bundle-app-deps", bundled);
+        }
+        const QString libOut = bundleAppRoot + QStringLiteral("/files/lib/");
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5Core.so.5")) == QByteArray("qt-core\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtkwidget.so.5")) == QByteArray("dtk-widget\n"));
+        T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libstdc++.so.6")));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5XcbQpa.so.5")) == QByteArray("qt-xcb-qpa\n"));
+        T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libc.so.6")));
+        T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("ld-linux-x86-64.so.2")));
+        T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-utils.so.0")));
+        T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-core.so.0")));
+        T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/platforms/libqxcb.so")));
+        const QString qtConf =
+            QString::fromUtf8(readFile(bundleAppRoot + QStringLiteral("/files/bin/qt.conf")));
+        T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("[Paths]"));
+        T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("Plugins = plugins"));
+        const QString manifest =
+            QString::fromUtf8(readFile(libOut + QStringLiteral("t9linux/bundled-libs.manifest")));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5Core.so.5\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtkwidget.so.5\t"));
+        T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libstdc++.so.6"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5XcbQpa.so.5\t"));
+        T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libc.so.6"));
+        T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libfcitx-utils.so.0"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("bundled 3 libraries"));
+        RunResult bundledAgain = runTool(bundleScript, {bundleAppRoot, kAppId}, bundleEnv, bundleRoot);
+        T9_CHECK(ctx, bundledAgain.started && bundledAgain.exitCode == 0);
+        T9_CHECK_EQ(ctx, QDir(bundleAppRoot + QStringLiteral("/files/lib"))
+                            .entryList(QStringList() << QStringLiteral("*.so.*"), QDir::Files)
+                            .size(),
+                    3);
+
+        // 未解析依赖必须失败，且不做部分写入。
+        const QString missingRoot = makeFakeAppRoot(
+            bundleRoot + QStringLiteral("/missing/opt/apps"), repoRoot);
+        T9_CHECK(ctx, writeFile(missingRoot + QStringLiteral("/files/bin/t9-settings"), elf, 0755));
+        const QString fakeLddMissing = bundleRoot + QStringLiteral("/fake-ldd-missing");
+        T9_CHECK(ctx, writeScript(fakeLddMissing,
+            QStringLiteral("printf '\\tlibMissing.so.1 => not found\\n'\n").toUtf8()));
+        QProcessEnvironment missingEnv = baseEnv(bundleRoot);
+        missingEnv.insert(QStringLiteral("T9_LDD"), fakeLddMissing);
+        RunResult missing = runTool(bundleScript, {missingRoot, kAppId}, missingEnv, bundleRoot);
+        T9_CHECK(ctx, missing.started && missing.exitCode != 0);
+        T9_CHECK_CONTAINS(ctx, missing.standardError, QStringLiteral("未解析"));
+        T9_CHECK(ctx, !QFileInfo::exists(missingRoot + QStringLiteral("/files/lib/libMissing.so.1")));
+    }
+
+    // 6) 依赖打包后的 shlibs:Depends 过滤：移除随包库所属包，保留 glibc 与未打包的 fcitx
+    {
+        const QString filterRoot = testRoot(QStringLiteral("package-filter-shlibdeps"));
+        const QString substvars = filterRoot + QStringLiteral("/pkg.substvars");
+        const QString manifest = filterRoot + QStringLiteral("/bundled-libs.manifest");
+        T9_CHECK(ctx, writeFile(substvars,
+            "shlibs:Depends=libc6 (>= 2.28), libqt5core5a (>= 5.11.3), "
+            "libdtkwidget5 (>= 5.6), libstdc++6 (>= 5), libfcitx-utils0 (>= 0.9)\n"
+            "misc:Depends=foo\n"));
+        T9_CHECK(ctx, writeFile(manifest,
+            "# Bundled runtime libraries\n"
+            "libQt5Core.so.5\t/fake/libQt5Core.so.5\n"
+            "libdtkwidget.so.5\t/fake/libdtkwidget.so.5\n"
+            "libstdc++.so.6\t/fake/libstdc++.so.6\n"));
+        const QString fakeDpkg = filterRoot + QStringLiteral("/fake-dpkg");
+        T9_CHECK(ctx, writeScript(fakeDpkg, QStringLiteral(
+            "case \"$2\" in\n"
+            "  */libQt5Core.so.5) printf 'libqt5core5a:amd64: %s\\n' \"$2\" ;;\n"
+            "  */libdtkwidget.so.5) printf 'libdtkwidget5:amd64: %s\\n' \"$2\" ;;\n"
+            "  */libstdc++.so.6) printf 'libstdc++6:amd64: %s\\n' \"$2\" ;;\n"
+            "  *) exit 1 ;;\n"
+            "esac\n").toUtf8()));
+        QProcessEnvironment filterEnv = baseEnv(filterRoot);
+        filterEnv.insert(QStringLiteral("T9_DPKG"), fakeDpkg);
+        RunResult filtered = runTool(filterScript, {substvars, manifest}, filterEnv, filterRoot);
+        T9_CHECK(ctx, filtered.started && filtered.exitCode == 0);
+        if (filtered.exitCode != 0) {
+            reportFailure("filter-bundled-shlibdeps", filtered);
+        }
+        const QString filteredText = QString::fromUtf8(readFile(substvars));
+        T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("libc6 (>= 2.28)"));
+        T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("libfcitx-utils0 (>= 0.9)"));
+        T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("misc:Depends=foo"));
+        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libqt5core5a"));
+        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libdtkwidget5"));
+        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libstdc++6"));
+    }
+
+    // 7) build-deb.sh：两种依赖策略、参数校验与 dry-run 输出
+    {
+        const QString debRoot = testRoot(QStringLiteral("package-build-deb"));
+        const QProcessEnvironment debEnv = baseEnv(debRoot);
+        RunResult help = runTool(debBuildScript, {QStringLiteral("--help")}, debEnv, debRoot);
+        T9_CHECK(ctx, help.started && help.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, help.standardOutput, QStringLiteral("--bundle-deps"));
+        T9_CHECK_CONTAINS(ctx, help.standardOutput, QStringLiteral("--no-bundle-deps"));
+        T9_CHECK_CONTAINS(ctx, help.standardOutput, QStringLiteral("KOS V10"));
+
+        RunResult plain = runTool(debBuildScript, {QStringLiteral("--dry-run")}, debEnv, debRoot);
+        T9_CHECK(ctx, plain.started && plain.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, plain.standardOutput, QStringLiteral("T9_BUNDLE_DEPS=0"));
+        T9_CHECK_CONTAINS(ctx, plain.standardOutput, QStringLiteral("输出目录："));
+        T9_CHECK_CONTAINS(ctx, plain.standardOutput, QStringLiteral(".deb"));
+
+        const QString outDir = debRoot + QStringLiteral("/out");
+        RunResult bundled = runTool(debBuildScript,
+            {QStringLiteral("--bundle-deps"), QStringLiteral("--qt"), QStringLiteral("5"),
+             QStringLiteral("--dtk"), QStringLiteral("5"), QStringLiteral("--jobs"),
+             QStringLiteral("2"), QStringLiteral("--output-dir"), outDir, QStringLiteral("--dry-run")},
+            debEnv, debRoot);
+        T9_CHECK(ctx, bundled.started && bundled.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("T9_BUNDLE_DEPS=1"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("T9_QT_MAJOR=5"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("T9_DTK_MAJOR=5"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("DEB_BUILD_OPTIONS=parallel=2"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("输出目录：") + outDir);
+        T9_CHECK(ctx, !QDir(outDir).exists());
+
+        RunResult noBundle = runTool(debBuildScript,
+            {QStringLiteral("--no-bundle-deps"), QStringLiteral("--dry-run")}, debEnv, debRoot);
+        T9_CHECK(ctx, noBundle.started && noBundle.exitCode == 0);
+        T9_CHECK_CONTAINS(ctx, noBundle.standardOutput, QStringLiteral("T9_BUNDLE_DEPS=0"));
+
+        RunResult mismatch = runTool(debBuildScript,
+            {QStringLiteral("--qt"), QStringLiteral("5"), QStringLiteral("--dtk"),
+             QStringLiteral("6"), QStringLiteral("--dry-run")},
+            debEnv, debRoot);
+        T9_CHECK(ctx, mismatch.started && mismatch.exitCode != 0);
+        T9_CHECK_CONTAINS(ctx, mismatch.standardError, QStringLiteral("必须一致"));
     }
 
     return finish(ctx, "tst_package_layout");

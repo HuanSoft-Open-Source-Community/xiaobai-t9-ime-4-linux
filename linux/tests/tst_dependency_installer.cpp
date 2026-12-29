@@ -72,6 +72,28 @@ int main()
         // 非 UOS 环境原样返回。
         T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(nonUos, QStringLiteral("rime-data-bopomofo")),
                     QStringLiteral("rime-data-bopomofo"));
+
+        // 银河麒麟 KOS V10（Ubuntu 20.04 基线）：使用与 UOS 20 相同的官方源包名。
+        Environment kylin;
+        kylin.osId = QStringLiteral("kylin");
+        kylin.osPrettyName = QStringLiteral("Kylin V10 SP1");
+        kylin.osVersionId = QStringLiteral("v10");
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("rime-prelude")),
+                    QStringLiteral("librime-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("rime-essay")),
+                    QStringLiteral("librime-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("rime-data-stroke")),
+                    QStringLiteral("librime-data-stroke"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("libopencc-data")),
+                    QStringLiteral("libopencc2-data"));
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("pkexec")),
+                    QStringLiteral("policykit-1"));
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("librime-plugin-lua")).isEmpty());
+        T9_CHECK(ctx, DependencyInstaller::packageForEnvironment(kylin, QStringLiteral("fcitx5-rime")).isEmpty());
+        Environment kylin11 = kylin;
+        kylin11.osVersionId = QStringLiteral("v11");
+        T9_CHECK_EQ(ctx, DependencyInstaller::packageForEnvironment(kylin11, QStringLiteral("rime-prelude")),
+                    QStringLiteral("rime-prelude"));
     }
 
     // ---------- 缺失依赖建议 ----------
@@ -111,6 +133,14 @@ int main()
         onlyFcitx4.rime.rimePlugins << QStringLiteral("lua") << QStringLiteral("octagram");
         T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(onlyFcitx4).join(QStringLiteral(",")),
                     QStringLiteral("onboard,pkexec"));
+
+        // KOS V10：按 fcitx4 栈给出 Ubuntu 20.04 可安装包名。
+        Environment kylinEmpty;
+        kylinEmpty.osId = QStringLiteral("kylin");
+        kylinEmpty.osPrettyName = QStringLiteral("Kylin V10 SP1");
+        kylinEmpty.osVersionId = QStringLiteral("v10");
+        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(kylinEmpty).join(QStringLiteral(",")),
+                    QStringLiteral("fcitx,fcitx-rime,librime1,librime-bin,onboard,policykit-1"));
 
         // UOS：使用默认源真实存在的包名，不提供 lua/octagram/fcitx5-rime 包。
         Environment uosEmpty;

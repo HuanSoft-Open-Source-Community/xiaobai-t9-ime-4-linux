@@ -21,6 +21,7 @@
 - 卸载/回滚按事务记录删除新增文件、还原被覆盖文件，并重新部署/重载（按需）。
 - 缺失依赖的安装遵循两条路径，均需用户确认，不静默安装：
   - UOS 20：通过 `apt-get --print-uris` 解析完整依赖列表，使用 `apt download` 下载全部 `.deb` 到临时目录（`$TMPDIR` 或系统临时目录下的 `t9linux-deps-*`），再调用系统软件包安装器 `deepin-deb-installer` 批量安装；全程不调用 sudo/pkexec，无需开启开发者模式。
+  - KOS V10（Ubuntu 20.04 基线）：包名映射为 `librime-data`、`librime-data-stroke`、`libopencc2-data`、`policykit-1` 等，使用 `pkexec` + `apt-get` 安装。
   - 其他环境：通过 `pkexec` + 系统包管理器执行。
 - 随包 Rime Lua 运行库（仅 fcitx4 环境需要）可由安装/诊断流程部署到用户 `$XDG_CONFIG_HOME/fcitx/lib`。
 
