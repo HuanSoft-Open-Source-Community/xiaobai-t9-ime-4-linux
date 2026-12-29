@@ -22,6 +22,7 @@
 # 最大 2 MiB、单边最大 4096 像素、仅常规文件、不跟随符号链接。
 """Xiaobai T9 Onboard launcher with user background support."""
 
+import errno
 import hashlib
 import io
 import json
@@ -30,6 +31,7 @@ import os
 import re
 import stat
 import struct
+import fcntl
 import subprocess
 import sys
 import time
@@ -1027,11 +1029,59 @@ def _fcitx4_running(env, remote):
     result = _run_quiet(remote, [], env)
     if result is None or result.returncode != 0:
         return False
+    # fcitx-remote 无参数输出 0/1/2 表示守护进程存在（0=未激活，1=未激活，
+    # 2=激活）；与 C++ FcitxController::isRunning() 判据一致（契约 §3.12）。
     return result.stdout.decode("utf-8", "replace").strip() in ("1", "2")
 
 
+class _DeployMutex:
+    """与 C++ DeployMutex 共用 $XDG_STATE_HOME/t9linux/deploy.lock 的进程级 POSIX fcntl 锁。"""
+
+    def __init__(self, env, timeout_ms=30000):
+        home = _trim_trailing_slash(env.get("HOME", ""))
+        state = _trim_trailing_slash(env.get("XDG_STATE_HOME", ""))
+        if not state.startswith("/"):
+            state = (home + "/.local/state") if home and home != "/" else ""
+        self.path = state + "/t9linux/deploy.lock" if state else ""
+        self.timeout_ms = timeout_ms
+        self.fd = None
+
+    def __enter__(self):
+        if not self.path:
+            raise RuntimeError("无法确定部署互斥锁路径")
+        parent = os.path.dirname(self.path)
+        if parent:
+            os.makedirs(parent, mode=0o755, exist_ok=True)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o644)
+        deadline = time.monotonic() + self.timeout_ms / 1000.0
+        while True:
+            try:
+                fcntl.fcntl(fd, fcntl.F_SETLK,
+                            struct.pack("hhqq", fcntl.F_WRLCK, 0, 0, 0))
+                self.fd = fd
+                return self
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    os.close(fd)
+                    raise
+                if time.monotonic() >= deadline:
+                    os.close(fd)
+                    raise RuntimeError("部署互斥锁 %s 正在被其他部署占用，请稍后重试" % self.path)
+                time.sleep(0.01)
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self.fd is not None:
+            try:
+                fcntl.fcntl(self.fd, fcntl.F_SETLK,
+                            struct.pack("hhqq", fcntl.F_UNLCK, 0, 0, 0))
+            finally:
+                os.close(self.fd)
+                self.fd = None
+        return False
+
+
 def _restart_fcitx4(env):
-    """Restart a running fcitx4 so newly deployed user libs are loaded."""
+    """Restart a running fcitx4 strictly as stop -> wait exit -> start."""
     include_standard = not _system_root(env)
     remote = _find_executable("fcitx-remote", env, include_standard=include_standard)
     if not remote:
@@ -1041,10 +1091,14 @@ def _restart_fcitx4(env):
     result = _run_quiet(remote, ["-e"], env)
     if result is None or result.returncode != 0:
         return "执行 fcitx-remote -e 失败"
-    for _ in range(20):
+    exited = False
+    for _ in range(30):
         if not _fcitx4_running(env, remote):
+            exited = True
             break
         time.sleep(0.1)
+    if not exited:
+        return "等待旧 fcitx4 进程退出超时，已取消启动以避免 userdb 锁冲突"
     daemon = _find_executable("fcitx", env, include_standard=include_standard)
     if not daemon:
         return "未找到 fcitx，无法重启 fcitx4"
@@ -1056,20 +1110,26 @@ def _restart_fcitx4(env):
 
 def ensure_rime_runtime_for_launch(env=None, self_path=None):
     """Deploy bundled Rime Lua runtime before Onboard starts; warn and continue on failure."""
-    status, detail = deploy_rime_runtime(env, self_path)
+    if env is None:
+        env = os.environ
+    try:
+        with _DeployMutex(env):
+            status, detail = deploy_rime_runtime(env, self_path)
+            if status == "deployed":
+                error = _restart_fcitx4(env)
+                if error:
+                    warn("已部署 Rime Lua 运行库 %s，但重启 fcitx4 失败（%s）；"
+                         "请手动重启 fcitx 使运行库生效" % (detail, error))
+    except RuntimeError as exc:
+        warn("部署互斥锁被占用，已跳过随包 Rime Lua 运行库部署与重启（%s）；"
+             "请稍后重试或手动重启 fcitx" % exc)
+        return "error"
     if status == "error":
         warn("无法自动部署随包 Rime Lua 运行库（%s）；T9 方案的 Lua 功能"
              "（选词记忆、emoji、编码提示）可能不可用" % detail)
     elif status == "missing-resources":
         warn("未找到随包 Rime Lua 运行库（%s）；系统 librime 缺少 Lua 插件时，"
              "T9 方案的 Lua 功能将不可用" % detail)
-    elif status == "deployed":
-        if env is None:
-            env = os.environ
-        error = _restart_fcitx4(env)
-        if error:
-            warn("已部署 Rime Lua 运行库 %s，但重启 fcitx4 失败（%s）；"
-                 "请手动重启 fcitx 使运行库生效" % (detail, error))
     return status
 
 

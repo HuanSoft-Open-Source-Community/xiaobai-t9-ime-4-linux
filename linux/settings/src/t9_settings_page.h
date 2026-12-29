@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// T9 设置页：编辑 docs/rime-audit.md §5.7 定义的完整 T9 受管设置。
-// 所有写入委托 SettingsService（公共核心库事务），仅写入用户 XDG 目录。
-// 界面使用 DTK 原生控件（DSwitchButton / DRadioButton / DSpinBox / DFrame / DLabel），
-// 状态文字与颜色由 DPalette / DFontSizeManager 统一提供，不自绘控件、不写 QSS。
+// T9 设置页：编辑 T9 受管设置，写入委托 SettingsService，仅写入用户 XDG 目录。
+// 界面使用 DTK 原生控件与 DPalette / DFontSizeManager 语义角色。
 #pragma once
 
 #include <QString>
@@ -61,6 +59,9 @@ private:
     XdgPaths paths_;
     Environment environment_;
     bool offline_ = false;
+    /// 最近一次 loadFromDisk() 的真实结果（供 reload() 按实际结果提示）。
+    bool lastLoadOk_ = true;
+    QString lastLoadError_;
 
     // 输入与候选
     Dtk::Widget::DSwitchButton *learningBox_ = nullptr;
@@ -96,9 +97,6 @@ private:
     Dtk::Widget::DPushButton *applyBtn_ = nullptr;
     Dtk::Widget::DPushButton *resetBtn_ = nullptr;
     Dtk::Widget::DPushButton *reloadBtn_ = nullptr;
-    Dtk::Widget::DLabel *pathLabel_ = nullptr;
-    Dtk::Widget::DLabel *managedKeysLabel_ = nullptr;
-    Dtk::Widget::DLabel *offlineNote_ = nullptr;
     Dtk::Widget::DLabel *fileStatusLabel_ = nullptr;
     Dtk::Widget::DLabel *hintLabel_ = nullptr;
     Dtk::Widget::DLabel *resultLabel_ = nullptr;

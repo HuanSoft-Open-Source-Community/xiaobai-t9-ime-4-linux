@@ -144,6 +144,28 @@ QString applicationIconFilePath(const QString &iconName, const QString &applicat
 
 QIcon applicationIcon(const QString &iconName, const QString &applicationDirectory)
 {
+    const QString name = iconName.trimmed();
+    const QString directory = applicationDirectory.trimmed();
+    if (!name.isEmpty() && !name.contains(QLatin1Char('/')) && name != QLatin1String(".")
+        && name != QLatin1String("..") && !directory.isEmpty()) {
+        const QString hicolorRoot = QDir(directory + QStringLiteral("/../share/icons/hicolor")).canonicalPath();
+        if (!hicolorRoot.isEmpty()) {
+            const QList<int> sizes{16, 24, 32, 48, 64, 128, 256};
+            QIcon bundled;
+            for (int size : sizes) {
+                const QFileInfo candidate(QDir(hicolorRoot).filePath(
+                    QStringLiteral("%1x%1/apps/%2.png").arg(size).arg(name)));
+                if (candidate.exists() && candidate.isFile()) {
+                    bundled.addFile(candidate.canonicalFilePath(), QSize(size, size));
+                }
+            }
+            // 优先使用随包 PNG：DTK5 的 SVG 图标引擎会在 XDG_CACHE_HOME/deepin/icons
+            // 写入缓存，PNG 直接加载可保持离线/只读路径零写入，并在 DTK5/DTK6 上一致渲染。
+            if (!bundled.isNull()) {
+                return bundled;
+            }
+        }
+    }
     ensurePrefixIconThemePath(applicationDirectory);
     const QIcon themed = QIcon::fromTheme(iconName);
     if (!themed.isNull()) {

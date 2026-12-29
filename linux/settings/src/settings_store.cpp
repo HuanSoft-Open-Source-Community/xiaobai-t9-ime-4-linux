@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 
+#include "t9linux/environment.h"
 #include "t9linux/fcitx_controller.h"
 #include "t9linux/rime_patch.h"
 #include "t9linux/transaction.h"
@@ -29,7 +30,7 @@ const QString kKeyAlgebra = QStringLiteral("speller/algebra");
 const QString kKeyBindings = QStringLiteral("key_binder/bindings");
 const QString kKeyPageSize = QStringLiteral("menu/page_size");
 
-/// 多一码规则与 7 键筛选规则（docs/rime-audit.md §5.7.2）。
+/// 多一码规则与 7 键筛选规则（docs/control-center.md）。
 const QString kDuoyimaRule = QStringLiteral("derive/^([a-z]{1})([a-z])$/$1/");
 const QString kFilterLeadingXform = QStringLiteral("xform/^;/7/");
 const QString kFilterTrailingXform = QStringLiteral("xform/;/7/");
@@ -320,13 +321,14 @@ QString fuzzyRuleAt(int index)
 }
 
 /// 从 key_binder/bindings 的列表项中读取 accept/send。
-/// 支持 `{accept: X, send: Y, ...}` 与仅含 `send_sequence:` 的映射（如数字键直接上屏），
-/// 后者没有 `send:`，send 置空；是否与模板一致由调用方整表比较决定。
+/// 同时识别 `{accept: X, send: Y, ...}` 与新版 `{accept: X, send_sequence: "...", ...}`：
+/// 旧用户配置中的 send_sequence 项必须能被 load() 完整读取，再由 apply() 按当前
+/// librime 版本迁移重写；仅 accept 无 send/send_sequence 的项不视为映射。
 bool parseBindingMap(const QString &item, QString *accept, QString *send)
 {
     static const QRegularExpression acceptRe(QStringLiteral("\\baccept:\\s*([A-Za-z0-9_+]+)"));
     static const QRegularExpression sendRe(QStringLiteral("\\bsend:\\s*([A-Za-z0-9_+]+)"));
-    static const QRegularExpression sendSequenceRe(QStringLiteral("\\bsend_sequence:\\s*"));
+    static const QRegularExpression sequenceRe(QStringLiteral("\\bsend_sequence:\\s*\"([^\"]*)\""));
     if (!item.startsWith(QLatin1Char('{')) || !item.endsWith(QLatin1Char('}'))) {
         return false;
     }
@@ -335,17 +337,13 @@ bool parseBindingMap(const QString &item, QString *accept, QString *send)
         return false;
     }
     const auto s = sendRe.match(item);
-    if (s.hasMatch()) {
-        *accept = a.captured(1);
-        *send = s.captured(1);
-        return true;
+    const auto seq = sequenceRe.match(item);
+    if (!s.hasMatch() && !seq.hasMatch()) {
+        return false;
     }
-    if (sendSequenceRe.match(item).hasMatch()) {
-        *accept = a.captured(1);
-        send->clear();
-        return true;
-    }
-    return false;
+    *accept = a.captured(1);
+    *send = s.hasMatch() ? s.captured(1) : seq.captured(1);
+    return true;
 }
 
 } // namespace
@@ -430,7 +428,7 @@ QStringList SettingsStore::algebraLines(const T9Settings &settings)
     return lines;
 }
 
-QStringList SettingsStore::bindingsLines(const T9Settings &settings)
+QStringList SettingsStore::bindingsLines(const T9Settings &settings, const QString &librimeVersion)
 {
     QStringList lines;
     lines << QStringLiteral("{accept: KP_0, send: space, when: has_menu}");
@@ -440,10 +438,6 @@ QStringList SettingsStore::bindingsLines(const T9Settings &settings)
     for (int n = 1; n <= 9; ++n) {
         lines << QStringLiteral("{accept: %1, send: KP_%1, when: has_menu}").arg(n);
     }
-    for (int n = 1; n <= 9; ++n) {
-        lines << QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n);
-    }
-    lines << QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}");
     lines << QStringLiteral("{accept: KP_Divide, send: Page_Up, when: has_menu}");
     lines << QStringLiteral("{accept: KP_Multiply, send: Page_Down, when: has_menu}");
     lines << QStringLiteral("{accept: KP_Subtract, send: Up, when: has_menu}");
@@ -458,7 +452,30 @@ QStringList SettingsStore::bindingsLines(const T9Settings &settings)
     lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: composing}");
     lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: has_menu}");
     lines << QStringLiteral("{accept: KP_Enter, send: Return, when: has_menu}");
+    // 数字键直接上屏：按 captain 裁决（captain-ruling-fc03.md），librime <1.5 或版本未知
+    // 时使用 10 条 `{accept: N, send: N, when: always}`（N=1..9 后 0），不得出现
+    // send_sequence，也不得用 Return→space 替代数字上屏；1.4.0 实测无自动 Return 的差距
+    // 已在 impl/core/report.md 如实登记。librime >=1.5 保持原 send_sequence 绑定不变。
+    if (rimeSupportsSendSequence(librimeVersion)) {
+        for (int n = 1; n <= 9; ++n) {
+            lines << QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n);
+        }
+        lines << QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}");
+    } else {
+        for (int n = 1; n <= 9; ++n) {
+            lines << QStringLiteral("{accept: %1, send: %1, when: always}").arg(n);
+        }
+        lines << QStringLiteral("{accept: 0, send: 0, when: always}");
+    }
     return lines;
+}
+
+/// 探测当前 librime 版本（与 Environment 探测一致）；失败返回空串，
+/// 按 captain 裁决空版本走 1.4.0 兼容的 send: 分支。
+QString SettingsStore::detectLibraryVersion() const
+{
+    Environment environment;
+    return environment.rime.librimeVersion;
 }
 
 QString SettingsStore::delimiterYaml(const T9Settings &settings)
@@ -695,7 +712,10 @@ SettingsLoadResult SettingsStore::load() const
                     if (allMaps) {
                         T9Settings candidate = T9Settings::defaults();
                         candidate.arrow = arrow;
-                        usable = items == bindingsLines(candidate);
+                        // 读取旧用户配置中的 10 条 send_sequence 时按其版本模板比对，
+                        // 使 load() 能识别旧模板；apply() 会按当前版本重写为对应绑定。
+                        usable = items == bindingsLines(candidate, QStringLiteral("1.17.0"))
+                            || items == bindingsLines(candidate, QStringLiteral("1.4.0"));
                     }
                 } else {
                     allMaps = false;
@@ -825,7 +845,7 @@ SettingsApplyResult SettingsStore::apply(const T9Settings &settings, const QStri
         {kKeyKaomoji, yamlBool(normalized.kaomoji)},
         {kKeyDelimiter, delimiterYaml(normalized)},
         {kKeyAlgebra, renderListYaml(algebraLines(normalized))},
-        {kKeyBindings, renderListYaml(bindingsLines(normalized))},
+        {kKeyBindings, renderListYaml(bindingsLines(normalized, detectLibraryVersion()))},
     };
     QByteArray schemaMerged;
     if (!RimeCustomPatch::merge(schemaExisting, schemaEntries, &schemaMerged, &result.error)) {

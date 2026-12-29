@@ -662,8 +662,138 @@ int main()
         T9_CHECK_CONTAINS(ctx, error, QStringLiteral("方案标识不合法"));
         error.clear();
         T9_CHECK(ctx, !RimeCustomPatch::mergeEffectiveSchemaList(QByteArray(),
-                                                                 {QStringLiteral("a")}, nullptr, nullptr, &error));
+                                                                  {QStringLiteral("a")}, nullptr, nullptr, &error));
         T9_CHECK_CONTAINS(ctx, error, QStringLiteral("输出参数为空"));
+    }
+
+    // ---------- F-C03 残余：共享 librime 版本判据 ----------
+    {
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.4.0")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.5.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.17.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("2.0.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QString()), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("unknown")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral(" 1.4.0+dfsg1-2+lua ")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.5.0~rc1")), true);
+    }
+
+    // ---------- F-C03 残余：schema key_binder/bindings 版本适配 ----------
+    {
+        const QByteArray ten =
+                "key_binder:\n"
+                "  import_preset: default\n"
+                "  bindings:\n"
+                "    # 把大键盘数字映射成小键盘数字\n"
+                "    - {accept: 1, send: KP_1, when: has_menu}\n"
+                "    - {accept: 1, send_sequence: \"{1}{Return}\", when: always}\n"
+                "    - {accept: 2, send_sequence: \"{2}{Return}\", when: always}\n"
+                "    - {accept: 3, send_sequence: \"{3}{Return}\", when: always}\n"
+                "    - {accept: 4, send_sequence: \"{4}{Return}\", when: always}\n"
+                "    - {accept: 5, send_sequence: \"{5}{Return}\", when: always}\n"
+                "    - {accept: 6, send_sequence: \"{6}{Return}\", when: always}\n"
+                "    - {accept: 7, send_sequence: \"{7}{Return}\", when: always}\n"
+                "    - {accept: 8, send_sequence: \"{8}{Return}\", when: always}\n"
+                "    - {accept: 9, send_sequence: \"{9}{Return}\", when: always}\n"
+                "    - {accept: 0, send_sequence: \"{0}{Return}\", when: always}\n"
+                "    - {accept: KP_Divide, send: Page_Up, when: has_menu}\n"
+                "other_section:\n"
+                "  note: '- {accept: 1, send_sequence: \"{1}{Return}\", when: always}'\n";
+        QByteArray expected = ten;
+        for (int n = 1; n <= 9; ++n) {
+            const QByteArray from = QStringLiteral("- {accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n).toUtf8();
+            const QByteArray to = QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8();
+            expected.replace(from, to);
+        }
+        expected.replace("- {accept: 0, send_sequence: \"{0}{Return}\", when: always}",
+                         "- {accept: 0, send: 0, when: always}");
+        // 仅 key_binder/bindings 区块被适配；其它区块中的说明文本保持原样。
+        const QByteArray preservedNote = "  note: '- {accept: 1, send_sequence: \"{1}{Return}\", when: always}'\n";
+        expected.replace("  note: '- {accept: 1, send: 1, when: always}'\n", preservedNote);
+        T9_CHECK_CONTAINS(ctx, expected, preservedNote);
+
+        QByteArray adapted;
+        QString error;
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(ten, QStringLiteral("1.4.0"), &adapted, &error));
+        T9_CHECK(ctx, error.isEmpty());
+        T9_CHECK_EQ(ctx, adapted, expected);
+        T9_CHECK_EQ(ctx, adapted.count("send_sequence"), 1); // 仅 other_section 注释/说明段保留
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK_CONTAINS(ctx, adapted,
+                              QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+        }
+        T9_CHECK_CONTAINS(ctx, adapted, QByteArray("- {accept: 0, send: 0, when: always}"));
+
+        // 幂等：已适配内容再次适配保持完全一致。
+        QByteArray again;
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(adapted, QStringLiteral("1.4.0"), &again, &error));
+        T9_CHECK_EQ(ctx, again, adapted);
+
+        // >=1.5 原样返回。
+        QByteArray unchanged;
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(ten, QStringLiteral("1.17.0"), &unchanged, &error));
+        T9_CHECK_EQ(ctx, unchanged, ten);
+
+        // 空版本按 1.4.0 降级。
+        QByteArray emptyVersion;
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(ten, QString(), &emptyVersion, &error));
+        T9_CHECK_EQ(ctx, emptyVersion, expected);
+    }
+
+    // ---------- CRLF、行内注释、缩进与非 key_binder 区块保护 ----------
+    {
+        QByteArray crlf =
+                "key_binder:\r\n"
+                "  bindings:\r\n"
+                "    - {accept: 1, send_sequence: \"{1}{Return}\", when: always}  # inline\r\n"
+                "    - {accept: 2, send_sequence: \"{2}{Return}\", when: always}\r\n"
+                "    - {accept: 3, send_sequence: \"{3}{Return}\", when: always}\r\n"
+                "    - {accept: 4, send_sequence: \"{4}{Return}\", when: always}\r\n"
+                "    - {accept: 5, send_sequence: \"{5}{Return}\", when: always}\r\n"
+                "    - {accept: 6, send_sequence: \"{6}{Return}\", when: always}\r\n"
+                "    - {accept: 7, send_sequence: \"{7}{Return}\", when: always}\r\n"
+                "    - {accept: 8, send_sequence: \"{8}{Return}\", when: always}\r\n"
+                "    - {accept: 9, send_sequence: \"{9}{Return}\", when: always}\r\n"
+                "    - {accept: 0, send_sequence: \"{0}{Return}\", when: always}\r\n"
+                "other:\r\n"
+                "  - {accept: 1, send_sequence: \"{1}{Return}\", when: always}\r\n";
+        QByteArray out;
+        QString error;
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(crlf, QStringLiteral("1.4.0"), &out, &error));
+        T9_CHECK_EQ(ctx, out.count("\r\n"), crlf.count("\r\n"));
+        T9_CHECK_CONTAINS(ctx, out, QByteArray("- {accept: 1, send: 1, when: always}\r\n"));
+        T9_CHECK_EQ(ctx, out.count("send_sequence"), 1);
+    }
+
+    // ---------- 部分缺失/畸形报错且不输出半成品；0 条通过；输出为空报错 ----------
+    {
+        const QByteArray partial =
+                "key_binder:\n"
+                "  bindings:\n"
+                "    - {accept: 1, send_sequence: \"{1}{Return}\", when: always}\n"
+                "    - {accept: 2, send_sequence: \"{2}{Return}\", when: always}\n";
+        QByteArray out = QByteArray("SENTINEL");
+        QString error;
+        T9_CHECK(ctx, !adaptSchemaBindingsForLibrime(partial, QStringLiteral("1.4.0"), &out, &error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("不完整"));
+        T9_CHECK_EQ(ctx, out, QByteArray("SENTINEL"));
+
+        const QByteArray malformed =
+                "key_binder:\n"
+                "  bindings:\n"
+                "    - {accept: 7, send_sequence: \"{7}{Return}\", when: has_menu}\n";
+        error.clear();
+        T9_CHECK(ctx, !adaptSchemaBindingsForLibrime(malformed, QStringLiteral("1.4.0"), &out, &error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("未预期"));
+        T9_CHECK_EQ(ctx, out, QByteArray("SENTINEL"));
+
+        const QByteArray noMatch = "key_binder:\n  bindings:\n    - {accept: 1, send: 1, when: always}\n";
+        error.clear();
+        T9_CHECK(ctx, adaptSchemaBindingsForLibrime(noMatch, QStringLiteral("1.4.0"), &out, &error));
+        T9_CHECK_EQ(ctx, out, noMatch);
+
+        error.clear();
+        T9_CHECK(ctx, !adaptSchemaBindingsForLibrime(QByteArray(), QStringLiteral("1.4.0"), nullptr, &error));
     }
 
     return finish(ctx, "tst_rime_patch");

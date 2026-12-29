@@ -17,11 +17,17 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStringList>
+#include <QThread>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <cstring>
 
 using namespace t9test;
 
@@ -381,6 +387,97 @@ int main()
 
         // 离线截图模式不执行任何外部命令。
         T9_CHECK(ctx, !QFileInfo::exists(externalLog));
+    }
+
+    // -----------------------------------------------------------------------
+    // 3) F-C13 / F-04：单实例必须激活已有窗口并正常退出（退出码 0）。
+    //    测试隔离模式下显式移除 T9_TEST_NO_SINGLE_INSTANCE 与假会话总线，
+    //    令第一实例持有 fcntl 锁并监听 QLocalServer；随后第二实例走真实激活路径。
+    //    XDG_RUNTIME_DIR 仍指向测试临时目录，不触碰宿主真实会话总线与用户目录。
+    // -----------------------------------------------------------------------
+    {
+        const QString root = testRoot(QStringLiteral("control_center_e2e_single_instance"));
+        QProcessEnvironment env = baseEnv(root);
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        // 本段模拟真实单实例交互：仅移除宿主假会话总线与隔离开关，
+        // 保留 baseEnv 提供的隔离 XDG_RUNTIME_DIR（root/xdg-runtime），
+        // 使第一实例与第二实例共享同一 fcntl 锁与 QLocalServer 激活通道。
+        env.remove(QStringLiteral("T9_TEST_NO_SINGLE_INSTANCE"));
+        env.remove(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"));
+
+        const QString realRuntime = env.value(QStringLiteral("XDG_RUNTIME_DIR")).trimmed();
+        const QString lockPath = realRuntime + QStringLiteral("/t9-settings/")
+                                 + QString::number(::getuid()) + QStringLiteral(".lock");
+        QProcessEnvironment primaryEnv = env;
+        primaryEnv.remove(QStringLiteral("T9_TEST_ACTIVATE_PID"));
+        QProcess primary;
+        primary.setProgram(QStringLiteral(T9_SETTINGS_BINARY));
+        primary.setArguments({QStringLiteral("--page"), QStringLiteral("status"), QStringLiteral("--offline")});
+        primary.setProcessEnvironment(primaryEnv);
+        primary.setWorkingDirectory(root);
+        primary.start();
+        T9_CHECK(ctx, primary.waitForStarted(10000));
+        if (primary.state() == QProcess::Running) {
+            QElapsedTimer timer;
+            timer.start();
+            while (timer.elapsed() < 10000 && !QFileInfo::exists(lockPath)) {
+                QThread::msleep(20);
+            }
+            T9_CHECK(ctx, QFileInfo::exists(lockPath));
+            // 等待 QLocalServer::listen 完成（激活通道名由 activationServerName 决定，
+            // 长路径时采用哈希名而非 <lockPath>.ipc）。
+            QThread::msleep(300);
+
+            // 探针验证激活通道本身：跳过抢锁，直接发送激活并收到已激活应答。
+            QProcessEnvironment probeEnv = env;
+            probeEnv.insert(QStringLiteral("T9_TEST_NO_SINGLE_INSTANCE"), QStringLiteral("1"));
+            probeEnv.insert(QStringLiteral("T9_TEST_ACTIVATE_PID"), QStringLiteral("probe"));
+            const RunResult probe = runSettings(probeEnv, root, {QStringLiteral("--page"), QStringLiteral("status"), QStringLiteral("--offline")}, 15000);
+            reportStartupFailure(probe, "single-instance probe", ctx);
+            T9_CHECK(ctx, probe.finished && probe.exitCode == 0);
+            T9_CHECK_CONTAINS(ctx, probe.standardOutput, QStringLiteral("ACTIVATED_EXISTING"));
+
+            // 第二实例走真实 acquire 路径：必须激活第一实例并正常退出，不得报“已在运行”。
+            QProcessEnvironment secondEnv = env;
+            secondEnv.remove(QStringLiteral("T9_TEST_ACTIVATE_PID"));
+            const RunResult second = runSettings(secondEnv, root, {QStringLiteral("--page"), QStringLiteral("skin"), QStringLiteral("--offline")}, 15000);
+            reportStartupFailure(second, "single-instance second launch", ctx);
+            T9_CHECK(ctx, second.finished && second.exitCode == 0);
+            T9_CHECK_NOT_CONTAINS(ctx, second.standardError, QStringLiteral("已在运行"));
+
+            // 第一实例仍在运行并持续监听激活服务，说明第二实例没有顶替或杀死它。
+            T9_CHECK_EQ(ctx, primary.state(), QProcess::Running);
+            primary.terminate();
+            // offscreen 下 SIGTERM 可能由 DTK/Qt 事件循环直接终止，不解释为主实例异常退出；
+            // 关键是第二实例已请求它激活且主实例未被顶替（上面 Running 断言）。
+            T9_CHECK(ctx, primary.waitForFinished(10000));
+            if (!primary.waitForFinished(0)) {
+                primary.kill();
+                primary.waitForFinished(5000);
+            }
+            // 第一实例退出后 fcntl 记录锁释放。锁文件本身按设计保留（便于跨进程
+            // 持有稳定的 inode），因此以能否重新加排他锁验证解锁，而非检查文件不存在。
+            QThread::msleep(100);
+            bool lockReleased = false;
+            const QByteArray lockNative = QFile::encodeName(lockPath);
+            const int lockFd = ::open(lockNative.constData(), O_RDWR | O_CLOEXEC);
+            if (lockFd >= 0) {
+                struct flock check;
+                std::memset(&check, 0, sizeof(check));
+                check.l_type = F_WRLCK;
+                check.l_whence = SEEK_SET;
+                lockReleased = (::fcntl(lockFd, F_SETLK, &check) == 0);
+                if (lockReleased) {
+                    check.l_type = F_UNLCK;
+                    ::fcntl(lockFd, F_SETLK, &check);
+                }
+                ::close(lockFd);
+            }
+            T9_CHECK(ctx, lockReleased);
+        } else {
+            primary.kill();
+            primary.waitForFinished(5000);
+        }
     }
 
     return finish(ctx, "tst_control_center_e2e");

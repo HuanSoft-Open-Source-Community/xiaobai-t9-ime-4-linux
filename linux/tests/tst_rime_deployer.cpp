@@ -3,6 +3,11 @@
 #include "test_support.h"
 
 #include <QDir>
+#include <QFile>
+#include <QProcess>
+#include <QThread>
+#include <atomic>
+#include <thread>
 
 #include "t9linux/rime_deployer.h"
 
@@ -455,6 +460,150 @@ int main()
         T9_CHECK(ctx, noSummary.success);
         T9_CHECK_EQ(ctx, noSummary.schemaFailure, -1);
         T9_CHECK(ctx, noSummary.nonFatalMessages.isEmpty());
+    }
+
+    // ---------- F-C02：引擎侧 UserDB/恢复任务 E 行不得被判成成功 ----------
+    {
+        const QString userDir = root + "/user-engine-e";
+        QDir().mkpath(userDir);
+        const QString shared = root + "/usr/share/rime-data";
+        RimeDeployRequest req;
+        req.userDataDir = userDir;
+        req.sharedDataDir = shared;
+        req.deployerPath = fakeDeployer;
+
+        // 纯工具成功（exit 0 + "10 success, 0 failure"，无引擎 E 行）必须 success=true。
+        const RimeDeployResult pureTool = RimeDeployer::deployWithRunner(
+                req,
+                [](const Command &, int) {
+                    ProcessResult pr;
+                    pr.started = true;
+                    pr.exitCode = 0;
+                    pr.standardError =
+                            "I20261222 22:44:09.123456 1000 deployment_tasks.cc:247] "
+                            "finished updating schemas: 10 success, 0 failure.\n";
+                    return pr;
+                },
+                env);
+        T9_CHECK(ctx, pureTool.success);
+        T9_CHECK_EQ(ctx, pureTool.engineUserDbFailureCount, 0);
+
+        // 同一输出叠加引擎 E 行：必须 success=false，并给出用户词库被占用提示。
+        const RimeDeployResult engineFailed = RimeDeployer::deployWithRunner(
+                req,
+                [](const Command &, int) {
+                    ProcessResult pr;
+                    pr.started = true;
+                    pr.exitCode = 0;
+                    pr.standardError =
+                            "I20261222 22:44:09.123456 1000 deployment_tasks.cc:247] "
+                            "finished updating schemas: 10 success, 0 failure.\n"
+                            "E20261222 22:44:09.234567 1000 user_db_recovery_task.cc:141] "
+                            "db recovery failed for xiaobai_simp.userdb\n"
+                            "E20261222 22:44:09.345678 1000 level_db.cc:318] "
+                            "LOCK: Resource temporarily unavailable\n";
+                    return pr;
+                },
+                env);
+        T9_CHECK(ctx, !engineFailed.success);
+        T9_CHECK(ctx, engineFailed.engineUserDbFailureCount >= 1);
+        T9_CHECK_CONTAINS(ctx, engineFailed.error, QStringLiteral("用户词库被占用/重启 fcitx 后重试"));
+    }
+
+    // ---------- F-C01：DeployMutex 跨进程 / 跨线程 / 同进程多实例互斥 ----------
+    {
+        const QString lockPath = env.value(QStringLiteral("XDG_STATE_HOME"))
+                                 + QStringLiteral("/t9linux/deploy.lock");
+        T9_CHECK_EQ(ctx, DeployMutex::defaultLockFilePath(env), lockPath);
+        T9_CHECK(ctx, DeployMutex::isLockContentionError(QStringLiteral("部署互斥锁 x 正在被其他部署占用，请稍后重试")));
+
+        // 单实例重入 + 同进程不同实例嵌套：任一实例提前 unlock 不得释放其它实例的锁。
+        DeployMutex outer(lockPath);
+        QString err;
+        T9_CHECK(ctx, outer.tryLock(0, &err));
+        T9_CHECK(ctx, outer.isHeld());
+        T9_CHECK(ctx, outer.tryLock(0, &err));
+        DeployMutex inner(lockPath);
+        T9_CHECK(ctx, !inner.tryLock(0, &err));
+        T9_CHECK(ctx, DeployMutex::isLockContentionError(err));
+        DeployMutex another(lockPath);
+        T9_CHECK(ctx, !another.tryLock(0, &err));
+        T9_CHECK(ctx, DeployMutex::isLockContentionError(err));
+        T9_CHECK_CONTAINS(ctx, err, QStringLiteral("正在被其他部署占用，请稍后重试"));
+        outer.unlock();
+        T9_CHECK(ctx, outer.isHeld()); // 重入尚未全部释放
+        outer.unlock();
+        T9_CHECK(ctx, !outer.isHeld());
+        T9_CHECK(ctx, another.tryLock(0, &err));
+        another.unlock();
+
+        // 同进程多实例不得提前解锁：guardA 持锁期间 guardB 竞争失败；
+        // guardA 多次递归后 unlock 一次仍保持锁，直到全部递归释放后 probe 才可获得。
+        DeployMutex guardA(lockPath), guardB(lockPath);
+        T9_CHECK(ctx, guardA.tryLock(0, &err));
+        T9_CHECK(ctx, guardA.tryLock(0, &err));
+        T9_CHECK(ctx, !guardB.tryLock(0, &err));
+        guardA.unlock();
+        DeployMutex probe(lockPath);
+        T9_CHECK(ctx, !probe.tryLock(0, &err));
+        guardA.unlock();
+        T9_CHECK(ctx, probe.tryLock(0, &err));
+        probe.unlock();
+
+        // 跨线程：两个线程分别使用独立 DeployMutex 实例竞争同一路径，持有期间严格互斥。
+        const QString threadLock = root + QStringLiteral("/thread-deploy.lock");
+        std::atomic<int> active{0};
+        std::atomic<int> maxActive{0};
+        std::atomic<int> contention{0};
+        auto worker = [&]() {
+            DeployMutex mutex(threadLock);
+            QString localError;
+            if (!mutex.tryLock(5000, &localError)) {
+                ++contention;
+                return;
+            }
+            const int now = ++active;
+            int seen = maxActive.load();
+            while (now > seen && !maxActive.compare_exchange_weak(seen, now)) {
+            }
+            QThread::msleep(60);
+            --active;
+            mutex.unlock();
+        };
+        std::thread t1(worker), t2(worker), t3(worker);
+        t1.join();
+        t2.join();
+        t3.join();
+        T9_CHECK_EQ(ctx, maxActive.load(), 1);
+
+        // 跨进程：持有 DeployMutex 期间，完整 deploy+reload 窗口内另一进程必须被阻塞；
+        // 释放后另一进程能立即获得锁（用真实 POSIX fcntl 锁子进程验证）。
+        const QString procLock = root + QStringLiteral("/proc-deploy.lock");
+        DeployMutex holder(procLock);
+        T9_CHECK(ctx, holder.tryLock(0, &err));
+        const QString childScript = root + QStringLiteral("/bin/lock-probe.sh");
+        writeScript(childScript,
+                    "#!/bin/sh\n"
+                    "python3 -c '\n"
+                    "import fcntl, os, struct, sys\n"
+                    "fd=os.open(sys.argv[1], os.O_RDWR|os.O_CREAT, 0o644)\n"
+                    "try:\n"
+                    "    fcntl.fcntl(fd, fcntl.F_SETLK, struct.pack(\"hhqq\", fcntl.F_WRLCK, 0, 0, 0))\n"
+                    "    print(\"ACQUIRED\")\n"
+                    "except OSError:\n"
+                    "    print(\"BLOCKED\")\n"
+                    "os.close(fd)\n"
+                    "' \"$1\"\n");
+        const auto runProbe = [&]() -> QString {
+            QProcess p;
+            p.start(childScript, QStringList() << procLock);
+            p.waitForFinished(10000);
+            return QString::fromUtf8(p.readAllStandardOutput()).trimmed();
+        };
+        T9_CHECK_EQ(ctx, runProbe(), QStringLiteral("BLOCKED"));
+        // 模拟 deploy + reload 完整窗口结束
+        holder.unlock();
+        T9_CHECK_EQ(ctx, runProbe(), QStringLiteral("ACQUIRED"));
     }
 
     return finish(ctx, "tst_rime_deployer");

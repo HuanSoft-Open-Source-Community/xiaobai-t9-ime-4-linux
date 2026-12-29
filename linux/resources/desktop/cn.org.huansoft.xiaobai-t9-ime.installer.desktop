@@ -16,3 +16,4 @@ Terminal=false
 Categories=Settings;Utility;
 StartupNotify=true
 X-Deepin-AppID=cn.org.huansoft.xiaobai-t9-ime
+StartupWMClass=t9-installer

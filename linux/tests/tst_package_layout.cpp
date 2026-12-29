@@ -457,6 +457,18 @@ int main(int argc, char **argv)
                                 + QStringLiteral(".svg")).isFile());
         T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("X-Deepin-AppID=") + kAppId), 1);
         T9_CHECK_EQ(ctx, countExactLine(desktop, QStringLiteral("Type=Application")), 1);
+        // StartupWMClass 必须与进程实际 WM_CLASS 精确匹配（见 linux/src/app_identity.cpp），
+        // 使 dde-dock / 启动台能够把窗口与桌面图标正确关联（F-C14 / F-05）。
+        const QString expectedWmClass =
+            component == QStringLiteral("settings")
+                ? QStringLiteral("t9-settings")
+                : component == QStringLiteral("installer")
+                      ? QStringLiteral("t9-installer")
+                      : QStringLiteral("t9-onboard");
+        T9_CHECK_EQ(ctx, countExactLine(desktop,
+                                        QStringLiteral("StartupWMClass=") + expectedWmClass),
+                    1);
+        T9_CHECK_EQ(ctx, lineValue(desktop, QStringLiteral("StartupWMClass=")), expectedWmClass);
 
         // Exec 必须指向 /opt/apps/<appid>/files/bin 下的绝对路径，且目标真实可执行。
         const QString execValue = lineValue(desktop, QStringLiteral("Exec="));

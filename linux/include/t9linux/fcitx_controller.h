@@ -30,7 +30,7 @@ public:
     bool isSupported() const { return framework_ != FcitxFramework::Unknown; }
 
     /// 是否检测到 Rime 输入法插件（fcitx5: addon/rime.conf + inputmethod/rime.conf；
-    /// fcitx4: addon/fcitx-rime.conf，已在 UOS V20 验证）。detail 返回发现的配置路径或缺失说明。
+    /// fcitx4: addon/fcitx-rime.conf，设计适配未验证）。detail 返回发现的配置路径或缺失说明。
     bool isRimeAddonAvailable(QString *detail = nullptr) const;
 
     /// 运行状态探测（绝不只凭退出码 0 判定）：

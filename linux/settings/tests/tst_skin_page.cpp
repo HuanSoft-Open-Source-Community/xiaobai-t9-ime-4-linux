@@ -33,10 +33,12 @@
 #include <QLabel>
 #include <QListView>
 #include <QPixmap>
+#include <QPoint>
 #include <QProcessEnvironment>
 #include <QStringList>
 
 #include <DApplication>
+#include <DArrowLineDrawer>
 #include <DComboBox>
 #include <DLabel>
 #include <DLineEdit>
@@ -164,6 +166,15 @@ Environment makeEnvironment()
     Environment environment;
     environment.activeFramework = FcitxFramework::Fcitx5;
     return environment;
+}
+
+void expandEditor(QWidget *root)
+{
+    if (auto *drawer = root->findChild<Dtk::Widget::DArrowLineDrawer *>(QStringLiteral("skinEditorFrame"))) {
+        drawer->setAnimationDuration(0);
+        drawer->setExpand(true);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+    }
 }
 
 QStringList rowTexts(QWidget *root)
@@ -364,25 +375,23 @@ int main(int argc, char **argv)
 
         // 页内标题与说明。
         T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("皮肤")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("仅作用于当前用户 XDG 目录")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("离线预览仅在内存中渲染")));
-        auto *offlineNote = page.findChild<QLabel *>(QStringLiteral("skinOfflineNote"));
-        T9_CHECK(ctx, offlineNote && offlineNote->isVisible());
-        T9_CHECK(ctx, offlineNote && offlineNote->text().contains(QStringLiteral("离线模式")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("仅作用于当前用户 XDG 目录")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("离线预览仅在内存中渲染")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("离线模式")));
 
         // 开关控件：DTK 原生 DSwitchButton（Chameleon 下 QCheckBox 勾选指示不绘制，不再使用）。
         auto *pairSwitch = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinPairCheck"));
         auto *saveApplySwitch =
             page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinSaveApplyCheck"));
         T9_CHECK(ctx, pairSwitch != nullptr && pairSwitch->isCheckable() && !pairSwitch->isChecked());
-        T9_CHECK(ctx, pairSwitch && pairSwitch->accessibleName() == QStringLiteral("深浅色配对（跟随系统）"));
+        T9_CHECK(ctx, pairSwitch && pairSwitch->accessibleName() == QStringLiteral("跟随系统深浅色"));
         T9_CHECK(ctx, pairSwitch && pairSwitch->sizeHint().width() > 0);
         T9_CHECK(ctx, saveApplySwitch != nullptr && saveApplySwitch->isCheckable()
                           && !saveApplySwitch->isChecked());
         T9_CHECK(ctx, saveApplySwitch
                           && saveApplySwitch->accessibleName() == QStringLiteral("保存后立即应用"));
         T9_CHECK(ctx, saveApplySwitch && saveApplySwitch->sizeHint().width() > 0);
-        T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("深浅色配对（跟随系统）")));
+        T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("跟随系统深浅色")));
         T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("保存后立即应用")));
         auto *pairLabel = page.findChild<QLabel *>(QStringLiteral("skinPairLabel"));
         auto *saveApplyLabel = page.findChild<QLabel *>(QStringLiteral("skinSaveApplyLabel"));
@@ -393,13 +402,13 @@ int main(int argc, char **argv)
         // 主题列表：4 预设 + 受管主题（当前/受管）+ 自定义受管 + 只读用户主题。
         const QStringList rows = rowTexts(&page);
         T9_CHECK_EQ(ctx, rows.size(), 7);
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色（内置预设）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·深色（内置预设）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·浅色（内置预设）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·深色（内置预设）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色（当前）（受管）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题（受管）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("朴素用户主题（用户·只读）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色（内置）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·深色（内置）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·浅色（内置）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·深色（内置）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色 · 当前")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("朴素用户主题")));
 
         // 初始选中首个预设：离线预览 560×340，提示为空。
         T9_CHECK(ctx, page.selectedIsPreset());
@@ -410,10 +419,12 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, page.previewError().isEmpty());
         auto *previewLabel = page.findChild<QLabel *>(QStringLiteral("skinPreview"));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        T9_CHECK(ctx, previewLabel && !previewLabel->pixmap().isNull());
+        const QPixmap previewPixmap = previewLabel ? previewLabel->pixmap() : QPixmap();
 #else
-        T9_CHECK(ctx, previewLabel && previewLabel->pixmap() && !previewLabel->pixmap()->isNull());
+        const QPixmap *previewPixmapPtr = previewLabel ? previewLabel->pixmap() : nullptr;
+        const QPixmap previewPixmap = previewPixmapPtr ? *previewPixmapPtr : QPixmap();
 #endif
+        T9_CHECK(ctx, previewLabel && !previewPixmap.isNull());
         const QImage lightPreview = page.previewImage();
 
         // 离线时所有写入/编辑按钮均禁用。
@@ -430,26 +441,26 @@ int main(int argc, char **argv)
         }
 
         // 离线切换预设：预览随主题变化，但不写盘不重载。
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·深色（内置预设）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·深色（内置）")));
         T9_CHECK(ctx, page.selectedIsPreset());
         T9_CHECK_EQ(ctx, page.selectedThemeId(), QStringLiteral("xiaobai-t9-qinglang-dark"));
         const QImage darkPreview = page.previewImage();
         T9_CHECK(ctx, !darkPreview.isNull());
         T9_CHECK(ctx, pixelDiff(lightPreview, darkPreview) > 2000);
 
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("高对比·浅色（内置预设）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("高对比·浅色（内置）")));
         const QImage contrastPreview = page.previewImage();
         T9_CHECK(ctx, !contrastPreview.isNull());
         T9_CHECK(ctx, pixelDiff(lightPreview, contrastPreview) > 2000);
         T9_CHECK(ctx, pixelDiff(darkPreview, contrastPreview) > 2000);
 
         // 离线选择受管/只读用户主题：可预览但不可编辑，写入类按钮禁用。
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         T9_CHECK(ctx, !page.selectedIsPreset());
         T9_CHECK_EQ(ctx, page.selectedThemeId(), f.customId);
         T9_CHECK(ctx, !page.previewImage().isNull());
         T9_CHECK(ctx, page.previewError().isEmpty());
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("受管主题（自定义）")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("我的主题 · 受管主题")));
         for (int role = 0; role < kSkinImageRoleCount; ++role) {
             T9_CHECK(ctx, !comboEnabled(&page, role));
         }
@@ -460,9 +471,9 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinResetButton")));
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinExportButton")));
 
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("朴素用户主题（用户·只读）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("朴素用户主题")));
         T9_CHECK(ctx, !page.selectedIsPreset());
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("用户主题（只读）")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("用户主题 · 只读")));
         T9_CHECK(ctx, !page.previewImage().isNull());
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinDeleteButton")));
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinResetButton")));
@@ -517,12 +528,36 @@ int main(int argc, char **argv)
     };
     page.onEnvironmentChanged = [&]() { ++envChanges; };
     page.setEnvironment(environment);
+    // 抽屉内容在页面宽度从宽到窄变化后仍须从 x=0 起排布且不超出抽屉宽度。
+    {
+        auto *drawer = page.findChild<Dtk::Widget::DArrowLineDrawer *>(QStringLiteral("skinEditorFrame"));
+        T9_CHECK(ctx, drawer != nullptr);
+        if (drawer) {
+            drawer->setAnimationDuration(0);
+            page.resize(1000, 1900);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            page.resize(760, 1900);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            drawer->setExpand(true);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            QWidget *content = drawer->getContent();
+            T9_CHECK(ctx, content != nullptr);
+            if (content) {
+                const QPoint contentOrigin = content->mapTo(drawer, QPoint(0, 0));
+                T9_CHECK(ctx, contentOrigin.x() >= 0 && contentOrigin.x() <= 2);
+                T9_CHECK(ctx, content->width() <= drawer->width());
+            }
+            page.resize(1000, 1900);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+        }
+    }
+    expandEditor(&page);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
     {
         T9_CHECK(ctx, page.isWritable());
         T9_CHECK(ctx, !page.isOffline());
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("当前绑定：Theme=xiaobai-t9-qinglang-light")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("当前：清朗·浅色")));
         T9_CHECK(ctx, page.selectedIsPreset());
         T9_CHECK_EQ(ctx, page.selectedThemeId(), QStringLiteral("xiaobai-t9-qinglang-light"));
 
@@ -539,16 +574,16 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, !comboEnabled(&page, role));
         }
         auto *applyBtn = page.findChild<QAbstractButton *>(QStringLiteral("skinApplyButton"));
-        T9_CHECK(ctx, applyBtn && applyBtn->text() == QStringLiteral("应用预设"));
+        T9_CHECK(ctx, applyBtn && applyBtn->text() == QStringLiteral("应用"));
 
         // ---- 选择受管主题：进入可编辑态 ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         T9_CHECK(ctx, !page.selectedIsPreset());
         T9_CHECK_EQ(ctx, page.selectedThemeId(), f.customId);
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("正在编辑受管主题")));
+        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinEditNote")).contains(QStringLiteral("保存")));
         T9_CHECK(ctx, !page.isDirty());
-        T9_CHECK(ctx, applyBtn && applyBtn->text() == QStringLiteral("应用主题"));
+        T9_CHECK(ctx, applyBtn && applyBtn->text() == QStringLiteral("应用"));
         for (int role = 0; role < kSkinImageRoleCount; ++role) {
             T9_CHECK(ctx, comboEnabled(&page, role));
         }
@@ -559,7 +594,7 @@ int main(int argc, char **argv)
         // 生成模式的角色显示生成文件名；自定义 PNG 按钮禁用；重置按钮禁用。
         const SkinDraft initialDraft = page.currentDraft();
         T9_CHECK(ctx, initialDraft.modes[0] == SkinImageMode::Generated);
-        T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinRoleState0")), QStringLiteral("生成 panel.png"));
+        T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinRoleState0")), QStringLiteral("已生成"));
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinRolePng0")));
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinRoleReset0")));
         const QImage initialPreview = page.previewImage();
@@ -573,7 +608,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinSaveButton")));
         T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinRoleReset0")));
         T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinRolePng0")));
-        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinRoleState0")) == QStringLiteral("仅颜色与边框"));
+        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinRoleState0")) == QStringLiteral("原生样式"));
         T9_CHECK(ctx, pixelDiff(initialPreview, page.previewImage()) > 100);
         const QImage nativePreview = page.previewImage();
 
@@ -659,7 +694,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinRolePng1")));
         T9_CHECK(ctx, page.previewError().contains(QStringLiteral("未提供自定义图片")));
         T9_CHECK(ctx, labelText(&page, QStringLiteral("skinPreviewNote")).contains(QStringLiteral("预览提示")));
-        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinRoleState1")) == QStringLiteral("尚未选择 PNG"));
+        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinRoleState1")) == QStringLiteral("未选择图片"));
         T9_CHECK(ctx, page.isDirty());
         const QImage missingPreview = page.previewImage();
         T9_CHECK(ctx, !missingPreview.isNull());
@@ -744,9 +779,9 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, page.currentDraft().modes[2] == SkinImageMode::Native);
         T9_CHECK(ctx, page.library().activeTheme == f.customId);
         T9_CHECK(ctx, !page.library().useDarkTheme);
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("当前绑定：Theme=") + f.customId));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("当前：我的主题")));
         T9_CHECK(ctx, readFile(f.conf()).contains("Theme=" + f.customId.toUtf8()));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题（当前）（受管）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题 · 当前")));
         T9_CHECK(ctx, labelText(&page, QStringLiteral("skinResult")).contains(QStringLiteral("[成功]")));
     }
 
@@ -761,7 +796,7 @@ int main(int argc, char **argv)
         const QString colorThemeId = colorCopy.themeId;
         T9_CHECK(ctx, !colorThemeId.isEmpty());
         page.refresh();
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题")));
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
         const QList<Dtk::Widget::DLineEdit *> edits = {
@@ -791,12 +826,15 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, colorError != nullptr);
 
             // 颜色项与 fcitx5 classicui 键一一对应。
-            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey0")), QStringLiteral("InputPanel/NormalColor"));
-            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey4")), QStringLiteral("InputPanel/Background/Color"));
-            T9_CHECK_EQ(ctx, labelText(&page, QStringLiteral("skinColorKey9")), QStringLiteral("Menu/Highlight/Color"));
-            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("候选文字颜色")));
-            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("预编辑高亮底色")));
-            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("菜单高亮底色")));
+            auto *name0 = page.findChild<QLabel *>(QStringLiteral("skinColorName0"));
+            auto *name4 = page.findChild<QLabel *>(QStringLiteral("skinColorName4"));
+            auto *name9 = page.findChild<QLabel *>(QStringLiteral("skinColorName9"));
+            T9_CHECK_CONTAINS(ctx, name0 ? name0->toolTip() : QString(), QStringLiteral("InputPanel/NormalColor"));
+            T9_CHECK_CONTAINS(ctx, name4 ? name4->toolTip() : QString(), QStringLiteral("InputPanel/Background/Color"));
+            T9_CHECK_CONTAINS(ctx, name9 ? name9->toolTip() : QString(), QStringLiteral("Menu/Highlight/Color"));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("候选文字")));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("预编辑底色")));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("菜单高亮底")));
 
             // 初始显示草稿值；受管主题可编辑，重置按钮禁用。
             const QStringList colorKeys = {
@@ -852,8 +890,8 @@ int main(int argc, char **argv)
                         QStringLiteral("#44556680"));
             T9_CHECK(ctx, normalEdit->isAlert());
             T9_CHECK(ctx, colorError && colorError->isVisible());
-            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("颜色输入无效")));
-            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("候选文字颜色")));
+            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("颜色格式无效")));
+            T9_CHECK(ctx, colorError && colorError->text().contains(QStringLiteral("候选文字")));
             T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinSaveButton")));
             T9_CHECK(ctx, pixelDiff(previewBeforeInvalid, page.previewImage()) == 0);
 
@@ -987,7 +1025,7 @@ int main(int argc, char **argv)
             // 回读：重新 refresh 后颜色与预览保持一致。
             page.refresh();
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题（受管）")));
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("颜色测试主题")));
             T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")),
                         QStringLiteral("#112233ff"));
             T9_CHECK(ctx, normalEdit->text() == QStringLiteral("#112233ff"));
@@ -997,7 +1035,7 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, !page.isDirty());
 
             // 预设只读：颜色输入/色块/重置全部禁用，程序化 setText 不会改草稿。
-            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·浅色（内置预设）")));
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·浅色（内置）")));
             const QString presetNormal = page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor"));
             for (const Dtk::Widget::DLineEdit *edit : edits) {
                 T9_CHECK(ctx, !edit->isEnabled());
@@ -1009,7 +1047,7 @@ int main(int argc, char **argv)
             T9_CHECK_EQ(ctx, page.currentDraft().theme.value(QStringLiteral("InputPanel/NormalColor")), presetNormal);
 
             // 未登记只读用户主题：同样禁用颜色编辑，并回显其主题值。
-            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("朴素用户主题（用户·只读）")));
+            T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("朴素用户主题")));
             T9_CHECK(ctx, !normalEdit->isEnabled());
             T9_CHECK(ctx, normalEdit->text().contains(QStringLiteral("112233")));
             T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinColorResetAllButton")));
@@ -1019,7 +1057,7 @@ int main(int argc, char **argv)
         {
             SkinPage offlinePage(paths, true);
             offlinePage.setEnvironment(environment);
-            T9_CHECK(ctx, selectRowContaining(&offlinePage, QStringLiteral("颜色测试主题（受管）")));
+            T9_CHECK(ctx, selectRowContaining(&offlinePage, QStringLiteral("颜色测试主题")));
             auto *offlineEdit = offlinePage.findChild<Dtk::Widget::DLineEdit *>(QStringLiteral("skinColorEdit0"));
             T9_CHECK(ctx, offlineEdit != nullptr);
             T9_CHECK(ctx, offlineEdit && !offlineEdit->isEnabled());
@@ -1037,7 +1075,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, pairCheck != nullptr);
 
         // ---- 应用 高对比·浅色 预设，重载失败时给出明确警告 ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("高对比·浅色（内置预设）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("高对比·浅色（内置）")));
         if (pairCheck) {
             pairCheck->setChecked(false);
         }
@@ -1059,14 +1097,14 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, page.library().activeTheme, QStringLiteral("xiaobai-t9-contrast-light"));
         T9_CHECK(ctx, !page.library().useDarkTheme);
         T9_CHECK(ctx, page.selectedIsPreset());
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·浅色（当前）（受管）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("高对比·浅色 · 当前")));
         T9_CHECK(ctx, readFile(f.conf()).contains("Theme=xiaobai-t9-contrast-light"));
         T9_CHECK(ctx, readFile(f.conf()).contains("UseDarkTheme=False"));
         T9_CHECK(ctx, !page.previewImage().isNull());
         T9_CHECK(ctx, page.previewError().isEmpty());
 
         // ---- 勾选深浅配对但主题无同族深色：回退单主题并附提示 ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         if (pairCheck) {
             pairCheck->setChecked(true);
         }
@@ -1084,10 +1122,10 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, page.library().activeTheme, f.customId);
         T9_CHECK(ctx, !page.library().useDarkTheme);
         T9_CHECK(ctx, readFile(f.conf()).contains("UseDarkTheme=False"));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题（当前）（受管）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题 · 当前")));
 
         // ---- 预设按深浅配对应用：写入 Theme/DarkTheme/UseDarkTheme=True ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·浅色（内置预设）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("清朗·浅色（内置）")));
         if (pairCheck) {
             pairCheck->setChecked(true);
         }
@@ -1108,14 +1146,14 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, readFile(f.conf()).contains("Theme=xiaobai-t9-qinglang-light"));
         T9_CHECK(ctx, readFile(f.conf()).contains("DarkTheme=xiaobai-t9-qinglang-dark"));
         T9_CHECK(ctx, readFile(f.conf()).contains("UseDarkTheme=True"));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色（当前）（受管）")));
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·深色（当前深色）（受管）")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·浅色 · 当前")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("清朗·深色 · 当前深色")));
         if (pairCheck) {
             pairCheck->setChecked(false);
         }
 
         // ---- 创建副本：新受管主题、名称带“副本”、自动回选 ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         {
             const int evBefore = envChanges;
             const int rlBefore = reloads;
@@ -1130,8 +1168,8 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, !f.custom2Id.isEmpty());
         T9_CHECK(ctx, f.custom2Id != f.customId);
         T9_CHECK(ctx, !page.selectedIsPreset());
-        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题 副本（受管）")));
-        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinEditNote")).contains(QStringLiteral("正在编辑受管主题")));
+        T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题 副本")));
+        T9_CHECK(ctx, labelText(&page, QStringLiteral("skinEditNote")).contains(QStringLiteral("保存")));
         {
             bool found = false;
             for (const SkinThemeEntry &entry : page.library().themes) {
@@ -1188,7 +1226,7 @@ int main(int argc, char **argv)
         }
 
         // ---- 导出：取消、相对路径拒绝、写入主题目录拒绝、成功导出到用户选择目录 ----
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         T9_CHECK(ctx, page.selectedThemeId() == f.customId);
         {
             const int evBefore = envChanges;
@@ -1270,7 +1308,7 @@ int main(int argc, char **argv)
             }
             T9_CHECK(ctx, found);
         }
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("受管主题（导入）")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("· 受管主题")));
     }
 
     // =====================================================================================
@@ -1278,7 +1316,7 @@ int main(int argc, char **argv)
     // =====================================================================================
     {
         // 先把“我的主题”设为当前绑定，作为后续冲突测试对象。
-        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题（受管）")));
+        T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
         T9_CHECK(ctx, page.selectedThemeId() == f.customId);
         {
             const int evBefore = envChanges;
@@ -1301,7 +1339,7 @@ int main(int argc, char **argv)
         auto *externalNote = page.findChild<QLabel *>(QStringLiteral("skinExternalNote"));
         T9_CHECK(ctx, externalNote && externalNote->isVisible());
         T9_CHECK(ctx, externalNote && externalNote->text().contains(QStringLiteral("外部修改")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("Theme=external-theme")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("当前：external-theme")));
         T9_CHECK(ctx, page.selectedThemeId() == f.customId);
 
         {
@@ -1343,9 +1381,9 @@ int main(int argc, char **argv)
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
             T9_CHECK(ctx, page.library().hasExternalChanges);
             T9_CHECK(ctx, page.selectedThemeId() == f.customId);
-            T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题（当前）（外部修改）（受管）")) ||
-                           hasRowContaining(&page, QStringLiteral("我的主题（当前）（受管）（外部修改）")));
-            T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("检测到外部修改：主题目录内容与登记摘要不一致")));
+            T9_CHECK(ctx, hasRowContaining(&page, QStringLiteral("我的主题 · 当前")) ||
+                           hasRowContaining(&page, QStringLiteral("我的主题 · 当前")));
+            T9_CHECK(ctx, page.findChild<QLabel *>(QStringLiteral("skinExternalNote"))->isVisible());
 
             setComboMode(&page, 0, 1); // 生成 → 原生，制造未保存修改
             auto *saveApplyBox =
@@ -1446,12 +1484,12 @@ int main(int argc, char **argv)
             SkinPage page(paths, true);
             page.setEnvironment(environment);
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("软键盘背景（Onboard）")));
-            auto *note = page.findChild<QLabel *>(QStringLiteral("skinOnboardNote"));
-            T9_CHECK(ctx, note && note->text().contains(QStringLiteral("仅对经 T9 入口启动的 Onboard 生效")));
-            T9_CHECK(ctx, note && note->text().contains(bgPath));
-            T9_CHECK(ctx, note && note->text().contains(QStringLiteral("重启 Onboard")));
-            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("未设置")));
+            T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("屏幕键盘背景")));
+            T9_CHECK(ctx, page.findChild<QLabel *>(QStringLiteral("skinOnboardNote")) == nullptr);
+            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("默认背景")));
+            auto *statusLabel = page.findChild<QLabel *>(QStringLiteral("skinOnboardStatus"));
+            T9_CHECK_CONTAINS(ctx, statusLabel ? statusLabel->toolTip() : QString(), bgPath);
+            T9_CHECK_CONTAINS(ctx, statusLabel ? statusLabel->toolTip() : QString(), QStringLiteral("重启 Onboard"));
             auto *previewLabel = page.findChild<QLabel *>(QStringLiteral("skinOnboardPreview"));
             T9_CHECK(ctx, previewLabel && previewLabel->text() == QStringLiteral("未设置"));
             T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinOnboardChooseButton")));
@@ -1574,7 +1612,8 @@ int main(int argc, char **argv)
             T9_CHECK(ctx, page.onboardStatus().state == OnboardBackgroundStatus::State::Unusable);
             T9_CHECK_CONTAINS(ctx, page.onboardStatus().error, QStringLiteral("符号链接"));
             T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("不可用")));
-            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("符号链接")));
+            auto *unusableStatus = page.findChild<QLabel *>(QStringLiteral("skinOnboardStatus"));
+            T9_CHECK_CONTAINS(ctx, unusableStatus ? unusableStatus->toolTip() : QString(), QStringLiteral("符号链接"));
             auto *previewAfterLink = page.findChild<QLabel *>(QStringLiteral("skinOnboardPreview"));
             T9_CHECK(ctx, previewAfterLink && previewAfterLink->text() == QStringLiteral("不可用"));
             T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinOnboardChooseButton")));
@@ -1586,7 +1625,7 @@ int main(int argc, char **argv)
             T9_CHECK_EQ(ctx, readFile(elsewhere), QByteArray("do not touch"));
             T9_CHECK(ctx, QDir(bgDir).exists());
             T9_CHECK(ctx, page.onboardStatus().state == OnboardBackgroundStatus::State::NotSet);
-            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("未设置")));
+            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinOnboardStatus")).contains(QStringLiteral("默认背景")));
             T9_CHECK(ctx, !buttonEnabled(&page, QStringLiteral("skinOnboardClearButton")));
             T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinOnboardChooseButton")));
             T9_CHECK_EQ(ctx, envChanges, 0);
