@@ -16,6 +16,7 @@ set(T9_SETTINGS_CORE_SOURCES
     src/skin_theme.cpp
     src/skin_ini.cpp
     src/skin_image.cpp
+    src/skin_fcitx4.cpp
     src/skin_store.cpp
     src/onboard_background.cpp
     src/skin_page.cpp

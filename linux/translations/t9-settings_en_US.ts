@@ -1854,8 +1854,8 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
             <translation>Theme list</translation>
         </message>
         <message>
-            <source>选择要预览、应用或编辑的 fcitx5 classicui 主题</source>
-            <translation>Select an fcitx5 classicui theme to preview, apply, or edit</translation>
+            <source>选择要预览、应用或编辑的经典界面主题</source>
+            <translation>Select a classic UI theme to preview, apply, or edit</translation>
         </message>
         <message>
             <source>%1的模式</source>
@@ -1986,8 +1986,8 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
             <translation>Theme key: %1</translation>
         </message>
         <message>
-            <source>保存并设为当前浅色主题，随后重载 fcitx5 classicui。</source>
-            <translation>Save, set as the active light theme, and reload fcitx5 classicui.</translation>
+            <source>保存并设为当前主题，随后重载输入法皮肤配置。</source>
+            <translation>Save, set as the active theme, and reload the input method skin configuration.</translation>
         </message>
         <message>
             <source>保存</source>
@@ -2586,6 +2586,34 @@ Current: %2</translation>
         <message>
             <source>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</source>
             <translation>Invalid color input: %1. Enter a #RRGGBB or #RRGGBBAA hex color.</translation>
+        </message>
+        <message>
+            <source>未找到 fcitx4 classic-ui 配置，使用默认皮肤</source>
+            <translation>No fcitx4 classic-ui configuration found; using default skin</translation>
+        </message>
+        <message>
+            <source>fcitx-classic-ui.config 解析失败</source>
+            <translation>Failed to parse fcitx-classic-ui.config</translation>
+        </message>
+        <message>
+            <source>SkinType=%1</source>
+            <translation>SkinType=%1</translation>
+        </message>
+        <message>
+            <source>受管主题或 fcitx-classic-ui.config 与登记值不一致，应用、保存、删除或重置前会请求确认</source>
+            <translation>Managed themes or fcitx-classic-ui.config differ from the recorded values; you will be asked to confirm before applying, saving, deleting, or resetting</translation>
+        </message>
+        <message>
+            <source>当前绑定</source>
+            <translation>Current binding</translation>
+        </message>
+        <message>
+            <source>当前 fcitx4 基线仅支持单皮肤，不支持跟随系统深浅色</source>
+            <translation>The fcitx4 baseline supports only a single skin and does not support following system light/dark mode</translation>
+        </message>
+        <message>
+            <source>将所选主题设为当前皮肤</source>
+            <translation>Set the selected theme as the current skin</translation>
         </message>
     </context>
     <context>
