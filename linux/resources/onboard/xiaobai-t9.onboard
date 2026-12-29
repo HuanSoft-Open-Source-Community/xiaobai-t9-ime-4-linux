@@ -9,9 +9,12 @@
       无候选时按 key_binder 的 send_sequence "{n}{Return}" 提交数字；
       该行不用于 T9 编码输入；
     - 第一行数字为 7 8 9，第二行 4 5 6，第三行 1 2 3，第四行 0 横跨三列（与上游九宫格一致）；
-    - 左列为中文标点 ， 。 ？ ！；右列依次为退格、方向键十字区（← ↑ → / ↓）、确认；
+    - 左列为中文标点 ， 。 ？ ！；右列上部为真实 BackSpace 与 NumLock，中部为
+      方向键（上排仅 ↑，下排 ← ↓ → 同行），下部为确认；
     - 方向键按上游与 Rime 语义排列：←=上页（KP_Divide）、→=下页（KP_Multiply）、
       ↑=上选（KP_Subtract）、↓=下选（KP_Add）；
+    - 第四行 0 右侧提供 KP_Decimal（num_.）前删编码键，退格键发送真实 BackSpace；
+    - NumLock 为普通 Num_Lock 键，点击切换系统 NumLock 状态，不作为粘滞修饰键；
     - 顶部“设置/移动/隐藏”按钮复用 Onboard 自带 key_defs.xml 模板（id=settings / id=move /
       id=hide，由 Keyboard.py 的 BCPreferences / BCMove / BCHide 控制器绑定），
       不新造 action/command 语义；移动按钮仅在无窗口装饰的 X11 等场景由 Onboard 显示，
@@ -40,32 +43,34 @@
       <key id="key-cand-8" group="t9-candidate" keysym="0x38" label="8" tooltip="选择第 8 个候选（无候选时提交数字 8）"/>
       <key id="key-cand-9" group="t9-candidate" keysym="0x39" label="9" tooltip="选择第 9 个候选（无候选时提交数字 9）"/>
 
-      <!-- 第一行：， 7 8 9 退格 -->
+      <!-- 第一行：， 7 8 9 真实 BackSpace -->
       <key id="key-comma" group="t9-punct" char="，" label="，" tooltip="中文逗号"/>
       <key id="key-7" group="t9" keysym="0xffb7" label="7&#10;，。？！"/>
       <key id="key-8" group="t9" keysym="0xffb8" label="8&#10;ABC"/>
       <key id="key-9" group="t9" keysym="0xffb9" label="9&#10;DEF"/>
-      <key id="key-backspace" group="t9-fn" keysym="0xffae" label="⌫&#10;退格" tooltip="退格"/>
+      <key id="key-backspace" group="t9-fn" keysym="0xff08" label="⌫&#10;退格" tooltip="退格（BackSpace）"/>
 
-      <!-- 第二行：。 4 5 6 方向键 ← ↑ → -->
+      <!-- 第二行：。 4 5 6 NumLock ↑ -->
       <key id="key-period" group="t9-punct" char="。" label="。" tooltip="中文句号"/>
       <key id="key-4" group="t9" keysym="0xffb4" label="4&#10;GHI"/>
       <key id="key-5" group="t9" keysym="0xffb5" label="5&#10;JKL"/>
       <key id="key-6" group="t9" keysym="0xffb6" label="6&#10;MNO"/>
-      <key id="key-divide" group="t9-nav" keysym="0xffaf" label="←" tooltip="上页（KP_Divide）"/>
+      <key id="key-numlock" group="t9-fn" keysym="0xff7f" label="Nm&#10;Lk" tooltip="点击切换 NumLock（普通按键，不粘滞）"/>
       <key id="key-subtract" group="t9-nav" keysym="0xffad" label="↑" tooltip="上选（KP_Subtract）"/>
-      <key id="key-multiply" group="t9-nav" keysym="0xffaa" label="→" tooltip="下页（KP_Multiply）"/>
 
-      <!-- 第三行：？ 1 2 3 ↓ -->
+      <!-- 第三行：？ 1 2 3 ← ↓ → -->
       <key id="key-quest" group="t9-punct" char="？" label="？" tooltip="中文问号"/>
       <key id="key-1" group="t9" keysym="0xffb1" label="1&#10;PQRS"/>
       <key id="key-2" group="t9" keysym="0xffb2" label="2&#10;TUV"/>
       <key id="key-3" group="t9" keysym="0xffb3" label="3&#10;WXYZ"/>
+      <key id="key-divide" group="t9-nav" keysym="0xffaf" label="←" tooltip="上页（KP_Divide）"/>
       <key id="key-add" group="t9-nav" keysym="0xffab" label="↓" tooltip="下选（KP_Add）"/>
+      <key id="key-multiply" group="t9-nav" keysym="0xffaa" label="→" tooltip="下页（KP_Multiply）"/>
 
-      <!-- 第四行：！ 0 确认 -->
+      <!-- 第四行：！ 0 前删编码（KP_Decimal） 确认 -->
       <key id="key-excl" group="t9-punct" char="！" label="！" tooltip="中文叹号"/>
       <key id="key-0" group="t9" keysym="0xffb0" label="0&#10;空格" tooltip="空格"/>
+      <key id="key-decimal" group="t9-fn" keysym="0xffae" label=".&#10;前删" tooltip="前删编码（KP_Decimal；删除当前编码上一位）"/>
       <key id="key-enter" group="t9-fn" keysym="0xff8d" label="↵&#10;确认" tooltip="确认"/>
     </panel>
   </box>

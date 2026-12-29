@@ -708,7 +708,6 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     auto frameworkPackage = [](FcitxFramework framework) {
         return framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx-rime") : QStringLiteral("fcitx5-rime");
     };
-    const QString fcitx4Note = CoreStrings::tr("（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）");
 
     if (active == FcitxFramework::Unknown) {
         add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"), CoreStrings::tr("输入法框架"),
@@ -718,40 +717,38 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     } else {
         const FcitxInfo &info = frameworkInfo(active);
         const QString display = fcitxFrameworkDisplayName(active);
-        const QString note = active == FcitxFramework::Fcitx4 ? fcitx4Note : QString();
         if (!info.installed) {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
-                CoreStrings::tr("未找到 %1 可执行文件%2").arg(frameworkBinary(active), note),
+                CoreStrings::tr("未找到 %1 可执行文件").arg(frameworkBinary(active)),
                 CoreStrings::tr("安装 %1 与 %2").arg(frameworkBinary(active), frameworkPackage(active)));
         } else if (!info.rimeAddonAvailable) {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Blocking,
-                CoreStrings::tr("已找到 %1，但缺少 Rime 插件配置：%2%3")
+                CoreStrings::tr("已找到 %1，但缺少 Rime 插件配置：%2")
                     .arg(frameworkBinary(active),
-                         info.addonDetail.isEmpty() ? CoreStrings::tr("未找到 addon/inputmethod 配置") : info.addonDetail,
-                         note),
+                         info.addonDetail.isEmpty() ? CoreStrings::tr("未找到 addon/inputmethod 配置") : info.addonDetail),
                 CoreStrings::tr("安装 %1").arg(frameworkPackage(active)));
         } else if (!info.running) {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Warning,
-                CoreStrings::tr("已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2")
-                    .arg(info.addonDetail, note),
+                CoreStrings::tr("已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法")
+                    .arg(info.addonDetail),
                 CoreStrings::tr("启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载").arg(frameworkBinary(active)));
         } else {
             add(QStringLiteral("framework"), CoreStrings::tr("输入法框架"),
                 CoreStrings::tr("输入法框架（%1）").arg(display), DiagStatus::Pass,
-                CoreStrings::tr("已安装并运行；Rime 插件：%1；控制工具：%2%3")
+                CoreStrings::tr("已安装并运行；Rime 插件：%1；控制工具：%2")
                     .arg(info.addonDetail,
-                         info.remotePath.isEmpty() ? CoreStrings::tr("未找到") : info.remotePath, note));
+                         info.remotePath.isEmpty() ? CoreStrings::tr("未找到") : info.remotePath));
         }
 
         if (active == FcitxFramework::Fcitx5 && environment.fcitx4.installed) {
             add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 4"),
                 DiagStatus::Warning,
-                CoreStrings::tr("检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5")
+                CoreStrings::tr("检测到 Fcitx 4（%1）；当前优先使用 Fcitx 5")
                     .arg(environment.fcitx4.binaryPath),
-                CoreStrings::tr("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险"));
+                CoreStrings::tr("如确需使用 fcitx4，可通过 --framework fcitx4 显式选择"));
         } else if (active == FcitxFramework::Fcitx4 && environment.fcitx5.installed) {
             add(QStringLiteral("framework-other"), CoreStrings::tr("输入法框架"), QStringLiteral("Fcitx 5"),
                 DiagStatus::Info,
@@ -771,18 +768,17 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (!userDir.isEmpty()) {
         bool exists = false;
         const bool writable = isWritableDirOrParent(userDir, &exists);
-        const QString note = active == FcitxFramework::Fcitx4 ? CoreStrings::tr("（fcitx4 用户目录为设计适配，未验证）") : QString();
         if (!writable) {
             add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
                 DiagStatus::Blocking, CoreStrings::tr("用户 Rime 目录不可写：%1").arg(userDir),
                 CoreStrings::tr("检查目录权限后重试"));
         } else if (!exists) {
             add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
-                DiagStatus::Warning, CoreStrings::tr("用户 Rime 目录尚不存在（安装时创建）：%1%2").arg(userDir, note),
+                DiagStatus::Warning, CoreStrings::tr("用户 Rime 目录尚不存在（安装时创建）：%1").arg(userDir),
                 CoreStrings::tr("无需处理，安装器会自动创建"));
         } else {
             add(QStringLiteral("rime-user-dir"), CoreStrings::tr("Rime 方案"), CoreStrings::tr("Rime 用户目录"),
-                DiagStatus::Pass, CoreStrings::tr("用户 Rime 目录可用：%1%2").arg(userDir, note));
+                DiagStatus::Pass, CoreStrings::tr("用户 Rime 目录可用：%1").arg(userDir));
         }
     }
 

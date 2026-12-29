@@ -571,7 +571,7 @@ void testDiagnosticsMissingSchemas(Context &ctx)
 
 void testFrameworkSelection(Context &ctx)
 {
-    // 只有 fcitx4 的环境：自动选择 fcitx4，并提示未验证。
+    // 只有 fcitx4 的环境：自动选择 fcitx4，并按已验证框架直接通过。
     InstallerFixture f = makeReadyFixture("installer-core-diag-fcitx4");
     QFile::remove(f.bin + "/fcitx5");
     QFile::remove(f.bin + "/fcitx5-remote");
@@ -591,7 +591,7 @@ void testFrameworkSelection(Context &ctx)
     T9_CHECK(ctx, report.selectionValid);
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Pass));
     const DiagItem *item = findDiag(report, QStringLiteral("framework"));
-    T9_CHECK(ctx, item != nullptr && item->detail.contains(QStringLiteral("未在真机验证")));
+    T9_CHECK(ctx, item != nullptr && !item->detail.contains(QStringLiteral("未验证")));
     T9_CHECK(ctx, report.installReady());
 
     InstallRequest request;
@@ -769,7 +769,9 @@ void testHeadlessInstallFlow(Context &ctx)
     T9_CHECK_CONTAINS(ctx, deployLog, QStringLiteral("--build"));
     T9_CHECK_CONTAINS(ctx, deployLog, userDir);
     T9_CHECK_CONTAINS(ctx, deployLog, sysrootPath(f, "/usr/share/rime-data"));
-    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.root + "/reload.log")), QStringLiteral("-r"));
+    const QString installReloadLog = QString::fromUtf8(readFile(f.root + "/reload.log"));
+    T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-e"));
+    T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-d"));
 
     // 共享数据 default.yaml 未被修改
     T9_CHECK_EQ(ctx, readFile(sysrootPath(f, "/usr/share/rime-data/default.yaml")),

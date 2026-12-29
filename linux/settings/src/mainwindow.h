@@ -68,10 +68,14 @@ public:
     /// 内置托盘（SNI + DBusMenu，随控制中心进程启动；无会话总线/宿主时静默降级）。
     TrayIcon *trayIcon() const { return tray_.get(); }
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
     void showPage(int index);
     void refreshPage(int index);
     void setStatus(const QString &text, bool ok);
+    void refreshNavIcons();
 
     XdgPaths paths_;
     QProcessEnvironment processEnvironment_;

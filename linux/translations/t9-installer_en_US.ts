@@ -34,7 +34,7 @@
   %1 --help | --version
 
 通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
   --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
   --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
   --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
@@ -53,7 +53,7 @@
   - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
   - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
   - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。</source>
+  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</source>
         <translation>Usage:
   %1                         Launch the native DTK/Qt graphical installer wizard (default)
   %1 --check [--json] [options]   Environment check (read-only; writes nothing)
@@ -72,7 +72,7 @@
   %1 --help | --version
 
 Common options:
-  --framework &lt;auto|fcitx5|fcitx4&gt;  Select input method framework (default auto: prefer fcitx5; fcitx4 is detect/notify only)
+  --framework &lt;auto|fcitx5|fcitx4&gt;  Select input method framework (default auto: prefer fcitx5; fcitx4 is verified)
   --lang &lt;auto|zh_CN|en_US&gt;         UI language (default auto: T9_LANG, system locale; fall back to Chinese when no translation is found)
   --scheme-dir &lt;directory&gt;              Rime schema source directory (containing manifest.json)
   --resources-dir &lt;directory&gt;           Onboard layout resource directory (containing xiaobai-t9.onboard and xiaobai-t9.svg)
@@ -91,7 +91,7 @@ Notes:
   - All writes are limited to the current user&apos;s XDG directories and Rime user directory; /usr/share/rime-data is never modified.
   - Schema activation is performed via default.custom.yaml (patch/schema_list/+) in the Rime user directory.
   - Dependency installation invokes the system package manager via pkexec and requires confirmation in the authorization dialog.
-  - fcitx4 retains detection and code-level adaptation only and has not been verified on real hardware; currently only Deepin 25 (fcitx5) is verified.</translation>
+  - Both fcitx4 (UOS 20) and fcitx5 (Deepin 25) are supported.</translation>
     </message>
     <message>
         <source>t9-installer %1（%2）</source>
@@ -341,16 +341,16 @@ Notes:
         <translation>Input method framework (%1)</translation>
     </message>
     <message>
-        <source>未找到 %1 可执行文件%2</source>
-        <translation>%1 executable not found%2</translation>
+        <source>未找到 %1 可执行文件</source>
+        <translation>%1 executable not found</translation>
     </message>
     <message>
         <source>安装 %1 与 %2</source>
         <translation>Install %1 and %2</translation>
     </message>
     <message>
-        <source>已找到 %1，但缺少 Rime 插件配置：%2%3</source>
-        <translation>Found %1, but the Rime addon configuration is missing: %2%3</translation>
+        <source>已找到 %1，但缺少 Rime 插件配置：%2</source>
+        <translation>Found %1, but the Rime addon configuration is missing: %2</translation>
     </message>
     <message>
         <source>未找到 addon/inputmethod 配置</source>
@@ -361,28 +361,28 @@ Notes:
         <translation>Install %1</translation>
     </message>
     <message>
-        <source>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2</source>
-        <translation>Installed with the Rime addon (%1), but the daemon is not running; input method reload will be skipped during installation%2</translation>
+        <source>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法</source>
+        <translation>Installed with the Rime addon (%1), but the daemon is not running; input method reload will be skipped during installation</translation>
     </message>
     <message>
         <source>启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载</source>
         <translation>Start %1 (for example `%1 -d`) or log out and back in before deploying/reloading</translation>
     </message>
     <message>
-        <source>已安装并运行；Rime 插件：%1；控制工具：%2%3</source>
-        <translation>Installed and running; Rime addon: %1; control tool: %2%3</translation>
+        <source>已安装并运行；Rime 插件：%1；控制工具：%2</source>
+        <translation>Installed and running; Rime addon: %1; control tool: %2</translation>
     </message>
     <message>
         <source>未找到</source>
         <translation>Not found</translation>
     </message>
     <message>
-        <source>检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5</source>
-        <translation>Fcitx 4 detected (%1); fcitx4 support is not yet verified on real hardware, using Fcitx 5 this time</translation>
+        <source>检测到 Fcitx 4（%1）；当前优先使用 Fcitx 5</source>
+        <translation>Fcitx 4 detected (%1); Fcitx 5 is currently preferred</translation>
     </message>
     <message>
-        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险</source>
-        <translation>If you really need fcitx4, select it explicitly with --framework fcitx4 and accept the unverified risk</translation>
+        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择</source>
+        <translation>If you really need fcitx4, select it explicitly with --framework fcitx4</translation>
     </message>
     <message>
         <source>检测到 Fcitx 5（%1），但当前自动选择 Fcitx 4；未使用</source>
@@ -421,16 +421,16 @@ Notes:
         <translation>Check directory permissions and retry</translation>
     </message>
     <message>
-        <source>用户 Rime 目录尚不存在（安装时创建）：%1%2</source>
-        <translation>Rime user directory does not exist yet (created during installation): %1%2</translation>
+        <source>用户 Rime 目录尚不存在（安装时创建）：%1</source>
+        <translation>Rime user directory does not exist yet (created during installation): %1</translation>
     </message>
     <message>
         <source>无需处理，安装器会自动创建</source>
         <translation>No action needed; the installer creates it automatically</translation>
     </message>
     <message>
-        <source>用户 Rime 目录可用：%1%2</source>
-        <translation>Rime user directory is usable: %1%2</translation>
+        <source>用户 Rime 目录可用：%1</source>
+        <translation>Rime user directory is usable: %1</translation>
     </message>
     <message>
         <source>Rime 共享数据</source>
@@ -1146,10 +1146,6 @@ Notes:
         <translation>Diagnostics text contains environment check content</translation>
     </message>
     <message>
-        <source>环境检查完成</source>
-        <translation>Environment check complete</translation>
-    </message>
-    <message>
         <source>状态栏显示检查结果</source>
         <translation>Status bar shows the check result</translation>
     </message>
@@ -1245,6 +1241,10 @@ Notes:
         <source>高级选项开关渲染正常（6 项）</source>
         <translation>Advanced option switches render correctly (6 items)</translation>
     </message>
+    <message>
+        <source>环境检查完成：</source>
+        <translation>Environment check complete: </translation>
+    </message>
 </context>
 <context>
     <name>InstallerWindow</name>
@@ -1273,24 +1273,12 @@ Notes:
         <translation>Open Xiaobai T9 Control Center to continue configuring schemas, skins and the on-screen keyboard</translation>
     </message>
     <message>
-        <source>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</source>
-        <translation>Check the input method framework, system dependencies and installation resources; installation is available when nothing is blocking.</translation>
-    </message>
-    <message>
         <source>安装缺失依赖…</source>
         <translation>Install Missing Dependencies…</translation>
     </message>
     <message>
         <source>重新检查</source>
         <translation>Check Again</translation>
-    </message>
-    <message>
-        <source>下一步：安装</source>
-        <translation>Next: Install</translation>
-    </message>
-    <message>
-        <source>安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。</source>
-        <translation>Install or upgrade the T9 schema, fcitx configuration and Onboard layout; changes are recorded as transactions and can be restored in &quot;Uninstall &amp; Rollback&quot;.</translation>
     </message>
     <message>
         <source>输入法框架</source>
@@ -1301,8 +1289,8 @@ Notes:
         <translation>Auto (Recommended)</translation>
     </message>
     <message>
-        <source>Fcitx 4（未验证）</source>
-        <translation>Fcitx 4 (Unverified)</translation>
+        <source>Fcitx 4</source>
+        <translation>Fcitx 4</translation>
     </message>
     <message>
         <source>将执行</source>
@@ -1333,40 +1321,12 @@ Notes:
         <translation>Enable Rime schema</translation>
     </message>
     <message>
-        <source>配置 fcitx profile 并启用方案</source>
-        <translation>Configure fcitx profile and enable schema</translation>
-    </message>
-    <message>
-        <source>执行首次 Rime 部署</source>
-        <translation>Run the initial Rime deployment</translation>
-    </message>
-    <message>
-        <source>部署后重载输入法</source>
-        <translation>Reload the input method after deployment</translation>
-    </message>
-    <message>
-        <source>安装 Onboard T9 屏幕键盘布局</source>
-        <translation>Install the Onboard T9 on-screen keyboard layout</translation>
-    </message>
-    <message>
-        <source>覆盖安装（先备份冲突文件）</source>
-        <translation>Overwrite installation (back up conflicting files first)</translation>
-    </message>
-    <message>
         <source>开始安装</source>
         <translation>Start Installation</translation>
     </message>
     <message>
-        <source>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</source>
-        <translation>Select an installation transaction to remove its added files and restore overwritten files.</translation>
-    </message>
-    <message>
         <source>卸载并回滚</source>
         <translation>Uninstall &amp; Rollback</translation>
-    </message>
-    <message>
-        <source>完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。</source>
-        <translation>Full environment check report and this session&apos;s operation log; copy it for whoever is helping you troubleshoot.</translation>
     </message>
     <message>
         <source>复制诊断信息</source>
@@ -1379,18 +1339,6 @@ Notes:
     <message>
         <source>环境检查失败：%1</source>
         <translation>Environment check failed: %1</translation>
-    </message>
-    <message>
-        <source>环境检查完成：通过 %1 项，提醒 %2 项，阻塞 %3 项，信息 %4 项。</source>
-        <translation>Environment check complete: %1 passed, %2 warnings, %3 blocking, %4 info.</translation>
-    </message>
-    <message>
-        <source> 环境满足安装条件，可前往“安装”页开始。</source>
-        <translation> Environment meets installation requirements; continue on the &quot;Install&quot; page.</translation>
-    </message>
-    <message>
-        <source> 请先处理阻塞项后再安装。</source>
-        <translation> Resolve blocking items before installing.</translation>
     </message>
     <message>
         <source>未找到有效的方案源目录，请点击“浏览…”指定</source>
@@ -1417,10 +1365,6 @@ Notes:
         <translation>%1 blocking item(s); resolve them before installing</translation>
     </message>
     <message>
-        <source>共 %1 项：通过 %2 · 提醒 %3 · 阻塞 %4 · 信息 %5</source>
-        <translation>%1 item(s): pass %2 · warning %3 · blocked %4 · info %5</translation>
-    </message>
-    <message>
         <source>• %1：%2</source>
         <translation>• %1: %2</translation>
     </message>
@@ -1439,10 +1383,6 @@ Notes:
     <message>
         <source>请先完成环境检查。</source>
         <translation>Complete the environment check first.</translation>
-    </message>
-    <message>
-        <source>存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。</source>
-        <translation>%1 blocking item(s); resolve them on the &quot;Environment Check&quot; page and check again.</translation>
     </message>
     <message>
         <source>尚未选定输入法框架，无法确定安装位置。</source>
@@ -1467,34 +1407,6 @@ Notes:
     <message>
         <source>自动检测</source>
         <translation>Auto-detect</translation>
-    </message>
-    <message>
-        <source>• 启用 Rime 方案：%1</source>
-        <translation>• Enable Rime schema: %1</translation>
-    </message>
-    <message>
-        <source>• 配置 %1 用户 profile 并启用小白 T9</source>
-        <translation>• Configure %1 user profile and enable Xiaobai T9</translation>
-    </message>
-    <message>
-        <source>• 执行首次 Rime 部署</source>
-        <translation>• Run the initial Rime deployment</translation>
-    </message>
-    <message>
-        <source>• 部署后重载输入法</source>
-        <translation>• Reload the input method after deployment</translation>
-    </message>
-    <message>
-        <source>• 安装 Onboard T9 屏幕键盘布局</source>
-        <translation>• Install the Onboard T9 on-screen keyboard layout</translation>
-    </message>
-    <message>
-        <source>• 覆盖安装前先备份已有文件</source>
-        <translation>• Back up existing files before overwriting</translation>
-    </message>
-    <message>
-        <source>未选择任何安装步骤。</source>
-        <translation>No installation steps selected.</translation>
     </message>
     <message>
         <source>未知</source>
@@ -1531,22 +1443,6 @@ Notes:
     <message>
         <source>将执行：%1</source>
         <translation>Will run: %1</translation>
-    </message>
-    <message>
-        <source>环境检查尚未完成。</source>
-        <translation>Environment check is not complete yet.</translation>
-    </message>
-    <message>
-        <source>没有可恢复的安装事务。完成一次安装后可在此回滚。</source>
-        <translation>No installation transactions to restore. Rollback is available after an installation.</translation>
-    </message>
-    <message>
-        <source>请选择一个安装事务。</source>
-        <translation>Select an installation transaction.</translation>
-    </message>
-    <message>
-        <source>将恢复事务 %1：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。</source>
-        <translation>Transaction %1 will be restored: added files removed, overwritten files restored; the current state is backed up first, then Rime is redeployed and the input method reloaded.</translation>
     </message>
     <message>
         <source>环境检查尚未完成。
@@ -1613,10 +1509,6 @@ Administrator authorization is required. Continue?</translation>
     <message>
         <source>继续安装</source>
         <translation>Continue Installation</translation>
-    </message>
-    <message>
-        <source>正在请求管理员授权并安装缺失依赖，请稍候…</source>
-        <translation>Requesting administrator authorization to install missing dependencies; please wait…</translation>
     </message>
     <message>
         <source>== 安装缺失依赖 ==
@@ -1713,10 +1605,6 @@ Target directories: %2
         <translation>Confirm Installation</translation>
     </message>
     <message>
-        <source>正在执行安装（写入用户目录、部署 Rime、重载输入法），请稍候…</source>
-        <translation>Installing (writing user directories, deploying Rime, reloading the input method); please wait…</translation>
-    </message>
-    <message>
         <source>安装完成：事务 %1。</source>
         <translation>Installation complete: transaction %1.</translation>
     </message>
@@ -1747,20 +1635,8 @@ Continue configuring Xiaobai T9 in the Control Center.</translation>
         <translation>The selected transaction lacks a valid ID.</translation>
     </message>
     <message>
-        <source>确认回滚事务 %1？
-
-将删除该事务新增的文件，并恢复被覆盖的文件。</source>
-        <translation>Roll back transaction %1?
-
-The files added by this transaction will be deleted, and overwritten files restored.</translation>
-    </message>
-    <message>
         <source>确认卸载与回滚</source>
         <translation>Confirm Uninstall &amp; Rollback</translation>
-    </message>
-    <message>
-        <source>正在恢复安装事务（用户目录回滚、重新部署、重载输入法），请稍候…</source>
-        <translation>Restoring the installation transaction (rolling back user directories, redeploying, reloading the input method); please wait…</translation>
     </message>
     <message>
         <source>
@@ -1835,6 +1711,136 @@ Error: %1</translation>
     <message>
         <source>成功或提示</source>
         <translation>Success or hint</translation>
+    </message>
+    <message>
+        <source>检查输入法框架、系统依赖与安装资源</source>
+        <translation>Check input method framework, system dependencies, and installation resources</translation>
+    </message>
+    <message>
+        <source>下一步</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <source>配置输入法并启用方案</source>
+        <translation>Configure input method and enable schema</translation>
+    </message>
+    <message>
+        <source>首次部署 Rime</source>
+        <translation>Initial Rime deployment</translation>
+    </message>
+    <message>
+        <source>重载输入法</source>
+        <translation>Reload input method</translation>
+    </message>
+    <message>
+        <source>安装屏幕键盘布局</source>
+        <translation>Install on-screen keyboard layout</translation>
+    </message>
+    <message>
+        <source>覆盖安装前备份</source>
+        <translation>Back up before overwriting</translation>
+    </message>
+    <message>
+        <source>选择一次安装事务进行卸载与回滚</source>
+        <translation>Select an installation transaction to uninstall and roll back</translation>
+    </message>
+    <message>
+        <source>排查问题时可复制给协助人员</source>
+        <translation>Copy this for support when troubleshooting</translation>
+    </message>
+    <message>
+        <source>环境检查完成：</source>
+        <translation>Environment check complete: </translation>
+    </message>
+    <message>
+        <source>存在 %1 项阻塞</source>
+        <translation>%1 blocking issues</translation>
+    </message>
+    <message>
+        <source>可以安装（%1 项提醒）</source>
+        <translation>Ready to install (%1 warnings)</translation>
+    </message>
+    <message>
+        <source>可以安装</source>
+        <translation>Ready to install</translation>
+    </message>
+    <message>
+        <source>通过 %1 · 提醒 %2 · 阻塞 %3</source>
+        <translation>Passed %1 · Warnings %2 · Blocking %3</translation>
+    </message>
+    <message>
+        <source>通过 %1 项</source>
+        <translation>%1 passed</translation>
+    </message>
+    <message>
+        <source>安装到当前用户目录</source>
+        <translation>Install to current user directory</translation>
+    </message>
+    <message>
+        <source>存在 %1 项阻塞，请先在“环境检查”页处理。</source>
+        <translation>%1 blocking issues; resolve them on the Environment Check tab first.</translation>
+    </message>
+    <message>
+        <source>• 启用方案 %1</source>
+        <translation>• Enable schema %1</translation>
+    </message>
+    <message>
+        <source>• 配置 %1 并启用小白 T9</source>
+        <translation>• Configure %1 and enable Xiaobai T9</translation>
+    </message>
+    <message>
+        <source>• 首次部署 Rime</source>
+        <translation>• Initial Rime deployment</translation>
+    </message>
+    <message>
+        <source>• 重载输入法</source>
+        <translation>• Reload input method</translation>
+    </message>
+    <message>
+        <source>• 安装屏幕键盘布局</source>
+        <translation>• Install on-screen keyboard layout</translation>
+    </message>
+    <message>
+        <source>• 覆盖前备份</source>
+        <translation>• Back up before overwriting</translation>
+    </message>
+    <message>
+        <source>未选择安装步骤。</source>
+        <translation>No installation steps selected.</translation>
+    </message>
+    <message>
+        <source>环境检查尚未完成</source>
+        <translation>Environment check not complete</translation>
+    </message>
+    <message>
+        <source>没有可回滚的安装事务</source>
+        <translation>No installation transactions to roll back</translation>
+    </message>
+    <message>
+        <source>选择要回滚的安装事务</source>
+        <translation>Select a transaction to roll back</translation>
+    </message>
+    <message>
+        <source>回滚前会先备份当前状态</source>
+        <translation>Current state is backed up before rollback</translation>
+    </message>
+    <message>
+        <source>正在安装缺失依赖…</source>
+        <translation>Installing missing dependencies…</translation>
+    </message>
+    <message>
+        <source>正在安装…</source>
+        <translation>Installing…</translation>
+    </message>
+    <message>
+        <source>确认回滚事务 %1？
+将删除新增文件并恢复被覆盖文件。</source>
+        <translation>Roll back transaction %1?
+Added files will be removed and overwritten files restored.</translation>
+    </message>
+    <message>
+        <source>正在回滚…</source>
+        <translation>Rolling back…</translation>
     </message>
 </context>
 </TS>

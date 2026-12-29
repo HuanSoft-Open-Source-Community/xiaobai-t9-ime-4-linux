@@ -192,7 +192,7 @@ int runSelfTest(const CliOptions &options)
     check(window.diagnosticItemCount() > 0, MainStrings::tr("诊断项非空（%1 项）").arg(window.diagnosticItemCount()));
     check(window.installEnabled() == !window.hasBlocking(), MainStrings::tr("安装按钮状态与阻塞状态一致"));
     check(window.currentDiagnosticsText().contains(MainStrings::tr("环境检查")), MainStrings::tr("诊断文本包含环境检查内容"));
-    check(window.lastMessage().contains(MainStrings::tr("环境检查完成")), MainStrings::tr("状态栏显示检查结果"));
+    check(window.lastMessage().contains(MainStrings::tr("环境检查完成：")), MainStrings::tr("状态栏显示检查结果"));
     lines << MainStrings::tr("选定框架：%1").arg(window.selectedFrameworkId());
     lines << MainStrings::tr("阻塞项：%1").arg(window.hasBlocking() ? MainStrings::tr("存在") : MainStrings::tr("无"));
     lines << MainStrings::tr("事务数量：%1").arg(window.transactionCount());

@@ -267,12 +267,13 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
 
     if (!frameworkKnown) {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
-            tr("未检测到 fcitx5（或未验证的 fcitx4）。请通过部署安装器安装 fcitx5 + fcitx5-rime 依赖。"),
+            tr("未检测到 fcitx5 或 fcitx4。请通过部署安装器安装 fcitx5 + fcitx5-rime 依赖。"),
             DiagnosticLevel::Error, kActionOpenInstaller);
     } else if (framework == FcitxFramework::Fcitx4) {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
-            tr("检测到 fcitx4。项目仅保留 fcitx4 代码级兼容接口，尚未在 fcitx4 环境验证。"),
-            DiagnosticLevel::Warning);
+            tr("fcitx4：%1").arg(environment_.fcitx4.installed ? environment_.fcitx4.binaryPath
+                                                                : tr("未找到可执行文件")),
+            DiagnosticLevel::Ok);
     } else {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
             tr("fcitx5：%1").arg(environment_.fcitx5.installed ? environment_.fcitx5.binaryPath
@@ -602,7 +603,7 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             }
         } else {
             add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),
-                tr("fcitx4 的当前方案查询未实现（兼容接口未验证）"), DiagnosticLevel::Info);
+                tr("fcitx4 的当前方案查询暂未实现"), DiagnosticLevel::Info);
         }
     } else if (detectRunning && frameworkKnown) {
         add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),

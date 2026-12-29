@@ -12,7 +12,6 @@
 #include <QPixmap>
 #include <QProcessEnvironment>
 #include <QStringList>
-#include <QTextStream>
 
 #include <cstdio>
 
@@ -32,6 +31,13 @@
 #include "t9linux/xdg_paths.h"
 
 namespace {
+
+void writeStderrLine(const QString &text)
+{
+    const QByteArray bytes = (text + QLatin1Char('\n')).toUtf8();
+    std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stderr);
+    std::fflush(stderr);
+}
 
 /// 读取命令行中的 --lang（用于在 QCommandLineParser 处理 --help 前加载翻译）。
 QString requestedLanguageFromArguments(int argc, char *argv[])
@@ -105,10 +111,9 @@ int main(int argc, char *argv[])
     bool languageOk = false;
     t9::i18n::canonicalLanguageTag(parser.value(langOption), &languageOk);
     if (!languageOk) {
-        QTextStream(stderr) << QCoreApplication::translate(
-                                   "SettingsCli", "无效的 --lang 值：%1（仅支持 auto、zh_CN、en_US）")
-                                   .arg(parser.value(langOption)).toUtf8().constData()
-                            << "\n";
+        writeStderrLine(QCoreApplication::translate(
+            "SettingsCli", "无效的 --lang 值：%1（仅支持 auto、zh_CN、en_US）")
+                            .arg(parser.value(langOption)));
         return 2;
     }
 
@@ -117,11 +122,9 @@ int main(int argc, char *argv[])
                                        QStringLiteral("skin"), QStringLiteral("diagnose"),
                                        QStringLiteral("about")};
     if (!pageNames.contains(page)) {
-        QTextStream(stderr) << QCoreApplication::translate(
-                                   "SettingsCli",
-                                   "未知页面：%1（可选：status、t9、skin、diagnose、about）")
-                                   .arg(page).toUtf8().constData()
-                            << "\n";
+        writeStderrLine(QCoreApplication::translate(
+            "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose、about）")
+                            .arg(page));
         return 2;
     }
 
@@ -141,7 +144,7 @@ int main(int argc, char *argv[])
             return 0;
         }
         if (!instanceError.isEmpty())
-            QTextStream(stderr) << instanceError.toUtf8().constData() << "\n";
+            writeStderrLine(instanceError);
     }
     if (qEnvironmentVariableIsSet("T9_TEST_ACTIVATE_PID")
         && !qEnvironmentVariable("T9_TEST_ACTIVATE_PID").isEmpty()) {
@@ -170,17 +173,14 @@ int main(int argc, char *argv[])
                         QCoreApplication::translate("SettingsCli", "关于"),
                         new t9::AboutPage(paths, offline));
     if (!window.selectPage(page)) {
-        QTextStream(stderr) << QCoreApplication::translate("SettingsCli", "无法切换到页面：%1")
-                                   .arg(page).toUtf8().constData()
-                            << "\n";
+        writeStderrLine(QCoreApplication::translate("SettingsCli", "无法切换到页面：%1").arg(page));
         return 2;
     }
 
     if (screenshot) {
         const QString path = parser.value(screenshotOption);
         if (path.isEmpty()) {
-            QTextStream(stderr) << QCoreApplication::translate(
-                                       "SettingsCli", "--screenshot 需要输出 PNG 路径\n");
+            writeStderrLine(QCoreApplication::translate("SettingsCli", "--screenshot 需要输出 PNG 路径"));
             return 2;
         }
         window.show();
@@ -189,9 +189,7 @@ int main(int argc, char *argv[])
         QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
         const QPixmap pixmap = window.grab();
         if (pixmap.isNull() || !pixmap.save(path, "PNG")) {
-            QTextStream(stderr) << QCoreApplication::translate("SettingsCli", "无法保存截图：%1")
-                                       .arg(path).toUtf8().constData()
-                                << "\n";
+            writeStderrLine(QCoreApplication::translate("SettingsCli", "无法保存截图：%1").arg(path));
             return 1;
         }
         return 0;

@@ -142,9 +142,10 @@ void configureList(DListView *list)
     // 显式使用 DStyledItemDelegate，保证 DTK5/DTK6 下都按 DTK 列表样式绘制并支持
     // DStandardItem 的字体级别与 DViewItemAction 的右侧/副标题动作。
     list->setItemDelegate(new DStyledItemDelegate(list));
-    list->setBackgroundType(DStyledItemDelegate::RoundedBackground);
-    list->setItemMargins(QMargins(8, 0, 8, 0));
-    list->setItemSpacing(4);
+    list->setBackgroundType(static_cast<DStyledItemDelegate::BackgroundType>(
+        DStyledItemDelegate::RoundedBackground | DStyledItemDelegate::NoNormalState));
+    list->setItemMargins(QMargins(6, 0, 6, 0));
+    list->setItemSpacing(2);
     list->setItemRadius(8);
     list->setFrameShape(QFrame::NoFrame);
     list->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -305,11 +306,13 @@ void InstallerWindow::addPageHeading(QVBoxLayout *layout, const QString &title, 
     DFontSizeManager::instance()->bind(titleLabel, DFontSizeManager::T4, QFont::DemiBold);
     headingLayout->addWidget(titleLabel);
 
-    auto *descLabel = new DLabel(description, heading);
-    descLabel->setForegroundRole(DPalette::TextTips);
-    descLabel->setWordWrap(true);
-    DFontSizeManager::instance()->bind(descLabel, DFontSizeManager::T8);
-    headingLayout->addWidget(descLabel);
+    if (!description.isEmpty()) {
+        auto *descLabel = new DLabel(description, heading);
+        descLabel->setForegroundRole(DPalette::TextTips);
+        descLabel->setWordWrap(true);
+        DFontSizeManager::instance()->bind(descLabel, DFontSizeManager::T8);
+        headingLayout->addWidget(descLabel);
+    }
 
     layout->addWidget(heading);
 }
@@ -321,8 +324,7 @@ QWidget *InstallerWindow::createCheckPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("环境检查"),
-                   tr("检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。"));
+    addPageHeading(layout, tr("环境检查"), QString());
 
     auto *conclusionRow = new QHBoxLayout;
     conclusionRow->setSpacing(8);
@@ -344,7 +346,7 @@ QWidget *InstallerWindow::createCheckPage()
     checkList_ = new DListView(page);
     checkList_->setObjectName(QStringLiteral("checkList"));
     checkList_->setAccessibleName(tr("环境检查结果"));
-    checkList_->setAccessibleDescription(tr("检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。"));
+    checkList_->setAccessibleDescription(tr("检查输入法框架、系统依赖与安装资源"));
     checkList_->setSelectionMode(QAbstractItemView::NoSelection);
     configureList(checkList_);
     checkModel_ = new QStandardItemModel(checkList_);
@@ -376,7 +378,7 @@ QWidget *InstallerWindow::createCheckPage()
     refreshButton_ = new DPushButton(tr("重新检查"), page);
     refreshButton_->setObjectName(QStringLiteral("refreshButton"));
     actions->addWidget(refreshButton_);
-    proceedButton_ = new DSuggestButton(tr("下一步：安装"), page);
+    proceedButton_ = new DSuggestButton(tr("下一步"), page);
     proceedButton_->setObjectName(QStringLiteral("proceedButton"));
     actions->addWidget(proceedButton_);
     layout->addLayout(actions);
@@ -390,8 +392,7 @@ QWidget *InstallerWindow::createInstallPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("安装"),
-                   tr("安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。"));
+    addPageHeading(layout, tr("安装"), QString());
 
     // 高级选项展开后内容可能超过默认窗口高度：只让中间内容区滚动，标题与底部操作区保持固定。
     auto *scroll = new QScrollArea(page);
@@ -430,7 +431,7 @@ QWidget *InstallerWindow::createInstallPage()
     frameworkCombo_->setAccessibleDescription(tr("选择安装时使用的 fcitx 输入法框架"));
     frameworkCombo_->addItem(tr("自动选择（推荐）"), QStringLiteral("auto"));
     frameworkCombo_->addItem(QStringLiteral("Fcitx 5"), QStringLiteral("fcitx5"));
-    frameworkCombo_->addItem(tr("Fcitx 4（未验证）"), QStringLiteral("fcitx4"));
+    frameworkCombo_->addItem(QStringLiteral("Fcitx 4"), QStringLiteral("fcitx4"));
     frameworkCombo_->setMinimumWidth(180);
     frameworkRow->addWidget(frameworkCombo_);
     panelLayout->addLayout(frameworkRow);
@@ -566,11 +567,11 @@ QWidget *InstallerWindow::createInstallPage()
         }
     };
     addSwitchRow(tr("启用 Rime 方案"), "enableSchemaCheck", true, &enableSchemaCheck_, nullptr);
-    addSwitchRow(tr("配置 fcitx profile 并启用方案"), "configureFcitxCheck", true, &configureFcitxCheck_, nullptr);
-    addSwitchRow(tr("执行首次 Rime 部署"), "deployCheck", true, &deployCheck_, nullptr);
-    addSwitchRow(tr("部署后重载输入法"), "reloadCheck", true, &reloadCheck_, nullptr);
-    addSwitchRow(tr("安装 Onboard T9 屏幕键盘布局"), "onboardCheck", true, &onboardCheck_, &onboardCheckLabel_);
-    addSwitchRow(tr("覆盖安装（先备份冲突文件）"), "forceCheck", false, &forceCheck_, nullptr);
+    addSwitchRow(tr("配置输入法并启用方案"), "configureFcitxCheck", true, &configureFcitxCheck_, nullptr);
+    addSwitchRow(tr("首次部署 Rime"), "deployCheck", true, &deployCheck_, nullptr);
+    addSwitchRow(tr("重载输入法"), "reloadCheck", true, &reloadCheck_, nullptr);
+    addSwitchRow(tr("安装屏幕键盘布局"), "onboardCheck", true, &onboardCheck_, &onboardCheckLabel_);
+    addSwitchRow(tr("覆盖安装前备份"), "forceCheck", false, &forceCheck_, nullptr);
     advLayout->addLayout(checksGrid);
     advancedDrawer_->setContent(advanced);
     advancedDrawer_->setExpand(false);
@@ -595,13 +596,13 @@ QWidget *InstallerWindow::createUninstallPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("卸载与回滚"), tr("选择一次安装事务，删除其新增文件并恢复被覆盖的文件。"));
+    addPageHeading(layout, tr("卸载与回滚"), QString());
 
     // 事务列表：主文本为事务 ID，副标题为时间，右侧为文件数，完整文件清单放在 tooltip。
     transactionList_ = new DListView(page);
     transactionList_->setObjectName(QStringLiteral("transactionList"));
     transactionList_->setAccessibleName(tr("安装事务列表"));
-    transactionList_->setAccessibleDescription(tr("选择一次安装事务，删除其新增文件并恢复被覆盖的文件。"));
+    transactionList_->setAccessibleDescription(tr("选择一次安装事务进行卸载与回滚"));
     transactionList_->setSelectionMode(QAbstractItemView::SingleSelection);
     configureList(transactionList_);
     transactionModel_ = new QStandardItemModel(transactionList_);
@@ -644,8 +645,7 @@ QWidget *InstallerWindow::createDiagnosticsPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("诊断日志"),
-                   tr("完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。"));
+    addPageHeading(layout, tr("诊断日志"), tr("排查问题时可复制给协助人员"));
 
     diagnosticsText_ = new DTextEdit(page);
     diagnosticsText_->setObjectName(QStringLiteral("diagnosticsText"));
@@ -782,13 +782,13 @@ void InstallerWindow::refreshDiagnostics()
     report_ = report;
     applyDiagnostics(report_);
 
-    QString message = tr("环境检查完成：通过 %1 项，提醒 %2 项，阻塞 %3 项，信息 %4 项。")
-                          .arg(report_.passCount())
-                          .arg(report_.warningCount())
-                          .arg(report_.blockingCount())
-                          .arg(report_.infoCount());
-    message += report_.installReady() ? tr(" 环境满足安装条件，可前往“安装”页开始。")
-                                      : tr(" 请先处理阻塞项后再安装。");
+    QString message = tr("环境检查完成：");
+    if (!report_.installReady())
+        message += tr("存在 %1 项阻塞").arg(report_.blockingCount());
+    else if (report_.warningCount() > 0)
+        message += tr("可以安装（%1 项提醒）").arg(report_.warningCount());
+    else
+        message += tr("可以安装");
     setStatusMessage(message);
 }
 
@@ -843,12 +843,6 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
                 statusAction->setTextColorRole(statusColorRole(item.status));
                 row->setActionList(Qt::RightEdge, DViewItemActionList{statusAction});
 
-                // 副标题显示单行说明，完整内容与建议见 tooltip。
-                auto *detailAction = new DViewItemAction(Qt::AlignLeft | Qt::AlignVCenter, QSize(0, 0), QSize(), false);
-                detailAction->setText(singleLine(item.detail));
-                detailAction->setFontSize(DFontSizeManager::T8);
-                detailAction->setTextColorRole(DPalette::TextTips);
-                row->setTextActionList(DViewItemActionList{detailAction});
                 checkModel_->appendRow(row);
             }
         }
@@ -863,12 +857,14 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
             checkConclusion_->setForegroundRole(DPalette::TextWarning);
             checkConclusion_->setText(tr("存在 %1 项阻塞，请先处理后再安装").arg(report.blockingCount()));
         }
-        checkSummary_->setText(tr("共 %1 项：通过 %2 · 提醒 %3 · 阻塞 %4 · 信息 %5")
-                                   .arg(report.items.size())
-                                   .arg(report.passCount())
-                                   .arg(report.warningCount())
-                                   .arg(report.blockingCount())
-                                   .arg(report.infoCount()));
+        if (report.blockingCount() > 0 || report.warningCount() > 0) {
+            checkSummary_->setText(tr("通过 %1 · 提醒 %2 · 阻塞 %3")
+                                       .arg(report.passCount())
+                                       .arg(report.warningCount())
+                                       .arg(report.blockingCount()));
+        } else {
+            checkSummary_->setText(tr("通过 %1 项").arg(report.passCount()));
+        }
         QStringList suggestions;
         for (const DiagItem &item : report.items) {
             if (item.suggestion.isEmpty()
@@ -901,7 +897,8 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
         onboardCheck_->setToolTip(onboardTip);
         onboardCheck_->setAccessibleDescription(onboardTip);
     }
-    installTargets_->setText(installTargetsText(report));
+    installTargets_->setText(tr("安装到当前用户目录"));
+    installTargets_->setToolTip(installTargetsText(report));
     updateInstallSummary();
     if (!valid) {
         installHint_->setForegroundRole(DPalette::TextTips);
@@ -909,7 +906,7 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
         installHint_->setVisible(true);
     } else if (!report.installReady()) {
         installHint_->setForegroundRole(DPalette::TextWarning);
-        installHint_->setText(tr("存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。").arg(report.blockingCount()));
+        installHint_->setText(tr("存在 %1 项阻塞，请先在“环境检查”页处理。").arg(report.blockingCount()));
         installHint_->setVisible(true);
     } else {
         installHint_->clear();
@@ -945,25 +942,25 @@ QString InstallerWindow::installSummaryText(const InstallOptions &options, const
                                       : fcitxFrameworkDisplayName(report.selectedFramework);
     if (options.enableSchema) {
         const QString schema = report.manifest.schema.isEmpty() ? QStringLiteral("xiaobai_t9") : report.manifest.schema;
-        lines << tr("• 启用 Rime 方案：%1").arg(schema);
+        lines << tr("• 启用方案 %1").arg(schema);
     }
     if (options.configureFcitx && report.selectedFramework != FcitxFramework::Unknown) {
-        lines << tr("• 配置 %1 用户 profile 并启用小白 T9").arg(frameworkName);
+        lines << tr("• 配置 %1 并启用小白 T9").arg(frameworkName);
     }
     if (options.deployRime) {
-        lines << tr("• 执行首次 Rime 部署");
+        lines << tr("• 首次部署 Rime");
     }
     if (options.reloadFcitx) {
-        lines << tr("• 部署后重载输入法");
+        lines << tr("• 重载输入法");
     }
     if (options.installOnboard) {
-        lines << tr("• 安装 Onboard T9 屏幕键盘布局");
+        lines << tr("• 安装屏幕键盘布局");
     }
     if (options.force) {
-        lines << tr("• 覆盖安装前先备份已有文件");
+        lines << tr("• 覆盖前备份");
     }
     if (lines.isEmpty()) {
-        return tr("未选择任何安装步骤。");
+        return tr("未选择安装步骤。");
     }
     return lines.join(QStringLiteral("\n"));
 }
@@ -1081,15 +1078,13 @@ void InstallerWindow::updateUninstallAvailability()
     uninstallButton_->setEnabled(hasSelection && !busy_);
     QString hint;
     if (!reportValid_) {
-        hint = tr("环境检查尚未完成。");
+        hint = tr("环境检查尚未完成");
     } else if (!hasTransactions) {
-        hint = tr("没有可恢复的安装事务。完成一次安装后可在此回滚。");
+        hint = tr("没有可回滚的安装事务");
     } else if (!hasSelection) {
-        hint = tr("请选择一个安装事务。");
+        hint = tr("选择要回滚的安装事务");
     } else {
-        const QString id = current.data(Qt::UserRole).toString();
-        hint = tr("将恢复事务 %1：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。")
-                   .arg(id);
+        hint = tr("回滚前会先备份当前状态");
     }
     // 空状态由 transactionEmpty_ 在列表区域居中提示；有事务时才在列表下方显示操作说明。
     const bool showList = reportValid_ && hasTransactions;
@@ -1331,7 +1326,7 @@ void InstallerWindow::onInstallDepsClicked()
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在请求管理员授权并安装缺失依赖，请稍候…"));
+    setStatusMessage(tr("正在安装缺失依赖…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     const ProcessResult result = Process::run(report_.dependencyCommand, 600000);
     setBusy(false);
@@ -1401,7 +1396,7 @@ void InstallerWindow::onInstallClicked()
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在执行安装（写入用户目录、部署 Rime、重载输入法），请稍候…"));
+    setStatusMessage(tr("正在安装…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     InstallService service(paths);
     const InstallResult result = service.install(request);
@@ -1437,13 +1432,13 @@ void InstallerWindow::onUninstallClicked()
         setStatusMessage(tr("所选事务缺少有效 ID。"), true);
         return;
     }
-    const QString question = tr("确认回滚事务 %1？\n\n将删除该事务新增的文件，并恢复被覆盖的文件。").arg(transactionId);
+    const QString question = tr("确认回滚事务 %1？\n将删除新增文件并恢复被覆盖文件。").arg(transactionId);
     if (!confirmAction(this, tr("确认卸载与回滚"), question, tr("卸载并回滚"), true)) {
         return;
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在恢复安装事务（用户目录回滚、重新部署、重载输入法），请稍候…"));
+    setStatusMessage(tr("正在回滚…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     InstallService service(XdgPaths(QProcessEnvironment::systemEnvironment()));
     const UninstallResult result = service.uninstall(transactionId, true, true);

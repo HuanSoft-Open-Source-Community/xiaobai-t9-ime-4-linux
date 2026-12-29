@@ -47,7 +47,7 @@ struct FakeSessionBus {
             if (::bind(fd, reinterpret_cast<const sockaddr *>(&addr), length) == 0
                 && ::listen(fd, 16) == 0) {
                 listenFd = fd;
-                address = QByteArrayLiteral("unix:abstract=") + name;
+                address = QByteArrayLiteral("unix:abstract=") + QByteArray(name);
                 std::thread([fd]() {
                     for (;;) {
                         const int client = ::accept(fd, nullptr, nullptr);

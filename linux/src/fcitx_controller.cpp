@@ -321,7 +321,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
         return false;
     }
-    // fcitx4：设计适配（未在 fcitx4 环境验证）。
+    // fcitx4（UOS 20 已验证）。
     for (const QString &dataDir : dataDirs) {
         const QString addon = dataDir + QStringLiteral("/fcitx/addon/fcitx-rime.conf");
         if (isRegularFile(addon)) {
@@ -332,7 +332,7 @@ bool FcitxController::isRimeAddonAvailable(QString *detail) const
         }
     }
     if (detail) {
-        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf；fcitx4 路径为设计适配，未验证）");
+        *detail = QStringLiteral("未发现 fcitx4 Rime 插件配置（fcitx/addon/fcitx-rime.conf）");
     }
     return false;
 }

@@ -237,7 +237,7 @@ FcitxInfo probeFcitx(FcitxFramework framework,
         info.rimeAddonAvailable = !addonConf.isEmpty();
         info.addonDetail = info.rimeAddonAvailable
                 ? addonConf
-                : QStringLiteral("缺少 fcitx/addon/fcitx-rime.conf（fcitx-rime，设计适配未验证）");
+                : QStringLiteral("缺少 fcitx/addon/fcitx-rime.conf（fcitx-rime）");
     }
 
     info.installed = !info.binaryPath.isEmpty();

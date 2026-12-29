@@ -1436,7 +1436,8 @@ void testImportExportRoundTrip(Context &ctx)
         T9_CHECK_EQ(ctx, ld.draft.recipes.roles[ri(SkinImageRole::Panel)].shadowBlur, 4);
         T9_CHECK_EQ(ctx, ld.draft.recipes.roles[ri(SkinImageRole::Panel)].fill, QStringLiteral("#f7f9fcf2"));
         T9_CHECK_EQ(ctx, ld.draft.theme.value(QStringLiteral("InputPanel/NormalColor")), QStringLiteral("#1b1f27ff"));
-        const SkinThemeEntry *e = findEntry(f.store.library(), im.themeId);
+        const SkinLibrary importedLib = f.store.library();
+        const SkinThemeEntry *e = findEntry(importedLib, im.themeId);
         T9_CHECK(ctx, e != nullptr);
         if (e) {
             T9_CHECK(ctx, e->managed);
