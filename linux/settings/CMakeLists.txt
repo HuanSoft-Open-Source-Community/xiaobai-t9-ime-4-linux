@@ -45,6 +45,12 @@ set_target_properties(t9-settings PROPERTIES
     AUTOMOC OFF
     AUTOUIC OFF
     AUTORCC OFF
+    # 依赖库打包模式：优先加载 /opt/apps/<appid>/files/lib 下的随包 Qt/DTK 库。
+    # 直接在构建期写入 RUNPATH，避免无构建期 RPATH 时安装阶段 RPATH_CHANGE 失败。
+    INSTALL_RPATH "$ORIGIN/../lib"
+    BUILD_WITH_INSTALL_RPATH TRUE
+    # 使用 DT_RPATH（旧 dtags）使随包库的传递依赖同样从 files/lib 解析。
+    LINK_FLAGS "-Wl,--disable-new-dtags"
 )
 
 if(T9_INSTALL)
