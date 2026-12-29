@@ -53,11 +53,11 @@ override_dh_auto_clean:
 	rm -rf $(BUILD_DIR)
 
 override_dh_strip:
-	# 随包 Rime Lua 运行库是预编译产物，manifest 记录其大小与 SHA-256，不能被 dh_strip 改写。
+	# Rime Lua 运行库按需生成到 .tmp/rime-lua，manifest 记录其大小与 SHA-256，不能被 dh_strip 改写。
 	dh_strip --no-automatic-dbgsym -Xlib/t9linux/rime-lua
 
 override_dh_shlibdeps:
-	# 随包 Rime Lua 运行库是 UOS 20 预编译的 fcitx4 运行库，不参与系统 shlibs 依赖推导：
+	# Rime Lua 运行库是面向 UOS 20 / fcitx4 构建的运行库，不参与系统 shlibs 依赖推导：
 	# 否则 Deepin 25 会因缺少其链接的 UOS 20 专有库而打包失败，或引入错误的系统依赖。
 	dh_shlibdeps -Xlib/t9linux/rime-lua
 

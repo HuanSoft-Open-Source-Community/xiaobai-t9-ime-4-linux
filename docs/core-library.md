@@ -36,6 +36,6 @@
 
 核心库测试位于 `linux/tests/`，覆盖路径解析、进程执行、rime patch、fcitx profile/controller、事务、环境探测、Onboard 适配与布局、Rime 部署与 Lua 运行库、依赖建议、安装服务、i18n、窗口平台与打包布局。测试通过 `T9_SYSROOT` 映射系统路径到夹具，仅写入 `T9_TEST_TMP`。
 
-当前支持情况：
-- Deepin 25：Qt 6.8.0 / DTK 6.7.52 / fcitx5 / librime 1.17.0。
-- UOS 20：Qt 5.11.3 / DTK 5.6.16 / fcitx4 / librime 1.4.0（构建依赖已按 Qt 5.11 兼容处理）。
+支持平台：
+- Deepin 25：Qt 6.8 / DTK 6.7 / fcitx5 / librime 1.17。
+- UOS 20：Qt 5.11 / DTK 5.6 / fcitx4 / librime 1.4。
