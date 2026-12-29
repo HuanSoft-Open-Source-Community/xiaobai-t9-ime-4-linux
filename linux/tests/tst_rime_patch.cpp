@@ -702,14 +702,14 @@ int main()
         QByteArray expected = ten;
         for (int n = 1; n <= 9; ++n) {
             const QByteArray from = QStringLiteral("- {accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n).toUtf8();
-            const QByteArray to = QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8();
+            const QByteArray to = QStringLiteral("- {accept: %1, send: KP_%1, when: always}").arg(n).toUtf8();
             expected.replace(from, to);
         }
         expected.replace("- {accept: 0, send_sequence: \"{0}{Return}\", when: always}",
                          "- {accept: 0, send: 0, when: always}");
         // 仅 key_binder/bindings 区块被适配；其它区块中的说明文本保持原样。
         const QByteArray preservedNote = "  note: '- {accept: 1, send_sequence: \"{1}{Return}\", when: always}'\n";
-        expected.replace("  note: '- {accept: 1, send: 1, when: always}'\n", preservedNote);
+        expected.replace("  note: '- {accept: 1, send: KP_1, when: always}'\n", preservedNote);
         T9_CHECK_CONTAINS(ctx, expected, preservedNote);
 
         QByteArray adapted;
@@ -720,7 +720,7 @@ int main()
         T9_CHECK_EQ(ctx, adapted.count("send_sequence"), 1); // 仅 other_section 注释/说明段保留
         for (int n = 1; n <= 9; ++n) {
             T9_CHECK_CONTAINS(ctx, adapted,
-                              QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+                              QStringLiteral("- {accept: %1, send: KP_%1, when: always}").arg(n).toUtf8());
         }
         T9_CHECK_CONTAINS(ctx, adapted, QByteArray("- {accept: 0, send: 0, when: always}"));
 
@@ -761,7 +761,7 @@ int main()
         QString error;
         T9_CHECK(ctx, adaptSchemaBindingsForLibrime(crlf, QStringLiteral("1.4.0"), &out, &error));
         T9_CHECK_EQ(ctx, out.count("\r\n"), crlf.count("\r\n"));
-        T9_CHECK_CONTAINS(ctx, out, QByteArray("- {accept: 1, send: 1, when: always}\r\n"));
+        T9_CHECK_CONTAINS(ctx, out, QByteArray("- {accept: 1, send: KP_1, when: always}\r\n"));
         T9_CHECK_EQ(ctx, out.count("send_sequence"), 1);
     }
 

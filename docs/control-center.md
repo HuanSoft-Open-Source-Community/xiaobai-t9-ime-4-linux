@@ -56,7 +56,10 @@
   - 8 组图片组：生成 PNG / 原生 / 自定义 PNG 三态，可选择本地 PNG、重置单个图片组，右侧显示简短状态；
   - 10 项 classicui 颜色：两列布局，每项包含名称、色块、十六进制输入框与重置；支持 `#RRGGBB`/`#RRGGBBAA`，非法输入阻止保存并提示；
   - “保存后立即应用”开关与保存按钮。
-- 写入仅限 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 的 `Theme`/`DarkTheme`/`UseDarkTheme` 三键与 `$XDG_DATA_HOME/fcitx5/themes/<id>/`；状态、基线、暂存位于 `themes/.xiaobai-t9/`。外部修改冲突在写入前二次确认。
+- 同时适配两套 fcitx 基线：
+  - fcitx5（Deepin 25）：写入 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 的 `Theme`/`DarkTheme`/`UseDarkTheme` 三键与 `$XDG_DATA_HOME/fcitx5/themes/<id>/{theme.conf,*.png}`，支持浅深配对；重载走 `org.fcitx.Fcitx5` `ReloadAddonConfig("classicui")`。
+  - fcitx4（UOS 20）：写入 `$XDG_CONFIG_HOME/fcitx/conf/fcitx-classic-ui.config` 的 `[ClassicUI] SkinType` 与 `$XDG_CONFIG_HOME/fcitx/skin/<id>/`（同时生成 `theme.conf`、`fcitx_skin.conf` 及 fcitx4 所需配套 PNG；系统主题另从 `$XDG_DATA_DIRS/fcitx/skin/` 只读发现并自动转换），仅支持单皮肤，浅深配对控件禁用；重载调用 `fcitx-remote -r`。
+  - 两套基线的状态、基线、暂存分别位于对应主题库根下的 `.xiaobai-t9/`；外部修改冲突在写入前二次确认。
 - 支持 `.t9skin` 目录包导入导出（导入为新受管主题，拒绝符号链接/路径穿越；导出拒绝写回 fcitx 配置/主题目录）。
 - 软键盘背景：独立于皮肤保存到 `$XDG_CONFIG_HOME/t9linux/onboard-background.png`，提供缩略预览、选择 PNG 与清除；仅对经 `t9-onboard` 启动的 Onboard 生效。
 

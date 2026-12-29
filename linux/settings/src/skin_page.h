@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 皮肤设置页：浏览/应用 fcitx5 classicui 预设与主题、编辑 8 组图片与主题颜色项、
+// 皮肤设置页：浏览/应用 fcitx5 classicui 与 fcitx4 预设/主题、编辑 8 组图片与颜色项、
 // 导入导出 .t9skin 与离线预览。
 //
 // 页面只负责界面与离线预览；所有读写、事务、键级 INI 修补与重载均委托 SkinStore
@@ -42,7 +42,7 @@ class DWarningButton;
 namespace t9 {
 
 /// 皮肤设置页。构造后由外壳调用 setEnvironment() 注入探测结果；
-/// 页面据此选择 fcitx5 写入环境，并在不可写时禁用全部写入动作。
+/// 页面据此选择 fcitx5/fcitx4 写入环境，并在不可写时禁用全部写入动作。
 class SkinPage : public SettingsPage
 {
     Q_DECLARE_TR_FUNCTIONS(SkinPage)

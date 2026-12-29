@@ -67,11 +67,11 @@ struct Fixture {
     int reloadCalls = 0;
     SkinReloadResult nextReload;
 
-    explicit Fixture(const QString &name)
+    explicit Fixture(const QString &name, FcitxFramework framework = FcitxFramework::Fcitx5)
         : root(testRoot(name)),
           env(baseEnv(root, root + QStringLiteral("/sysroot"))),
           paths(env),
-          store(paths, FcitxFramework::Fcitx5)
+          store(paths, framework)
     {
         nextReload.status = SkinReloadStatus::Reloaded;
         nextReload.detail = QStringLiteral("fixture reload");
@@ -2101,9 +2101,10 @@ void testImageValidationPreviewAndBlockers(Context &ctx)
             T9_CHECK(ctx, !QFileInfo(store.themesRoot() + QStringLiteral("/xiaobai-t9-qinglang-light")).exists());
         }
         {
-            SkinStore store4(f2.paths, FcitxFramework::Fcitx4);
-            T9_CHECK_CONTAINS(ctx, store4.writeBlockers().join(QLatin1Char('\n')), QStringLiteral("不是 fcitx5"));
-            const SkinOperationResult r = store4.applyPreset(QStringLiteral("qinglang"), SkinPresetApplyMode::Paired);
+            SkinStore storeUnknown(f2.paths, FcitxFramework::Unknown);
+            T9_CHECK_CONTAINS(ctx, storeUnknown.writeBlockers().join(QLatin1Char('\n')),
+                              QStringLiteral("无法识别"));
+            const SkinOperationResult r = storeUnknown.applyPreset(QStringLiteral("qinglang"), SkinPresetApplyMode::Paired);
             T9_CHECK(ctx, !r.ok);
             T9_CHECK_CONTAINS(ctx, r.error, QStringLiteral("无法写入"));
         }
@@ -2154,7 +2155,166 @@ void testImageValidationPreviewAndBlockers(Context &ctx)
 }
 
 // ===========================================================================
-// 9. 无 fcitx5 会话时的默认重载路径：不谎称成功
+// 9. fcitx4（UOS 20）经典皮肤适配
+// ===========================================================================
+
+void testFcitx4Themes(Context &ctx)
+{
+    Fixture f(QStringLiteral("fcitx4-skin"), FcitxFramework::Fcitx4);
+    T9_CHECK(ctx, f.store.writeBlockers().isEmpty());
+    T9_CHECK_EQ(ctx, f.store.themesRoot(), f.root + QStringLiteral("/xdg-config/fcitx/skin"));
+    T9_CHECK_EQ(ctx, f.store.classicuiPath(), f.root + QStringLiteral("/xdg-config/fcitx/conf/fcitx-classic-ui.config"));
+
+    // 预置带注释与其它键的 fcitx4 classic-ui 配置。
+    T9_CHECK(ctx, writeFile(f.conf(), QByteArray("[ClassicUI]\n# keep comment\nFont=Sans\nUseTray=True\n")));
+
+    // 系统 fcitx4 主题（只有 fcitx_skin.conf，无 theme.conf）应可发现与读取。
+    const QString sysDefault = f.root + QStringLiteral("/sysroot/usr/share/fcitx/skin/default");
+    const QByteArray sysConf =
+            "[SkinInfo]\nName=Default\nName[zh_CN]=默认\nDesc=Default Skin\nVersion=0.2\n"
+            "[SkinFont]\nRespectDPI=True\nFontSize=13\nMenuFontSize=10\n"
+            "TipColor=101 153 209\nInputColor=0 0 0\nIndexColor=101 153 209\n"
+            "FirstCandColor=250 42 0\nUserPhraseColor=120 160 0\nCodeColor=109 123 140\n"
+            "OtherColor=101 153 209\nActiveMenuColor=255 255 255\nInactiveMenuColor=87 87 87\n"
+            "[SkinInputBar]\nBackImg=input.png\nMarginLeft=4\nMarginRight=4\nMarginTop=4\nMarginBottom=4\n"
+            "BackArrow=prev.png\nForwardArrow=next.png\nBackArrowX=20\nBackArrowY=12\n"
+            "ForwardArrowX=10\nForwardArrowY=12\n"
+            "[SkinMenu]\nBackImg=menu.png\nMarginLeft=5\nMarginRight=5\nMarginTop=5\nMarginBottom=5\n"
+            "ActiveColor=187 187 187\nLineColor=187 187 187\n";
+    T9_CHECK(ctx, writeFile(sysDefault + QStringLiteral("/fcitx_skin.conf"), sysConf));
+    T9_CHECK(ctx, writeFile(sysDefault + QStringLiteral("/input.png"), pngBytes(16, 16, QColor(250, 250, 250))));
+    T9_CHECK(ctx, writeFile(sysDefault + QStringLiteral("/menu.png"), pngBytes(16, 16, QColor(250, 250, 250))));
+    T9_CHECK(ctx, writeFile(sysDefault + QStringLiteral("/prev.png"), pngBytes(18, 18, QColor(80, 80, 80))));
+    T9_CHECK(ctx, writeFile(sysDefault + QStringLiteral("/next.png"), pngBytes(18, 18, QColor(80, 80, 80))));
+
+    {
+        const SkinLibrary lib = f.store.library();
+        T9_CHECK(ctx, lib.writable);
+        T9_CHECK_EQ(ctx, lib.presets.size(), 4);
+        const SkinThemeEntry *e = findEntry(lib, QStringLiteral("default"));
+        T9_CHECK(ctx, e != nullptr);
+        if (e) {
+            T9_CHECK(ctx, e->complete);
+            T9_CHECK_EQ(ctx, e->name, QStringLiteral("Default"));
+            T9_CHECK_EQ(ctx, e->nameZh, QStringLiteral("默认"));
+            T9_CHECK(ctx, e->source == SkinThemeSource::System);
+            T9_CHECK(ctx, e->active);
+        }
+        SkinThemeDataResult data = f.store.themeData(QStringLiteral("default"));
+        T9_CHECK(ctx, data.ok);
+        T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("InputPanel/Background/Image")), QStringLiteral("input.png"));
+        T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("InputPanel/NormalColor")), QStringLiteral("#000000ff"));
+        T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("Menu/Background/Image")), QStringLiteral("menu.png"));
+    }
+
+    // 应用清朗浅色预设：写入 fcitx_skin.conf + SkinType，保留原注释与其它键。
+    const SkinOperationResult applied = f.store.applyPreset(QStringLiteral("qinglang"), SkinPresetApplyMode::LightOnly);
+    T9_CHECK(ctx, applied.ok);
+    T9_CHECK_EQ(ctx, applied.themeId, QStringLiteral("xiaobai-t9-qinglang-light"));
+    T9_CHECK_EQ(ctx, f.reloadCalls, 1);
+    const QString confAfterApply = QString::fromUtf8(readFile(f.conf()));
+    T9_CHECK_CONTAINS(ctx, confAfterApply, QStringLiteral("SkinType=xiaobai-t9-qinglang-light"));
+    T9_CHECK_CONTAINS(ctx, confAfterApply, QStringLiteral("# keep comment"));
+    T9_CHECK_CONTAINS(ctx, confAfterApply, QStringLiteral("Font=Sans"));
+    T9_CHECK_CONTAINS(ctx, confAfterApply, QStringLiteral("UseTray=True"));
+    T9_CHECK_NOT_CONTAINS(ctx, confAfterApply, QStringLiteral("DarkTheme="));
+    T9_CHECK_NOT_CONTAINS(ctx, confAfterApply, QStringLiteral("UseDarkTheme="));
+
+    const QString lightDir = f.themes() + QStringLiteral("/xiaobai-t9-qinglang-light");
+    T9_CHECK(ctx, QFileInfo(lightDir + QStringLiteral("/theme.conf")).isFile());
+    T9_CHECK(ctx, QFileInfo(lightDir + QStringLiteral("/fcitx_skin.conf")).isFile());
+    T9_CHECK(ctx, QFileInfo(lightDir + QStringLiteral("/panel.png")).isFile());
+    const QString skinConf = QString::fromUtf8(readFile(lightDir + QStringLiteral("/fcitx_skin.conf")));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("[SkinInputBar]"));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("BackImg=panel.png"));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("[SkinMenu]"));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("BackImg=menu-bg.png"));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("[SkinFont]"));
+    T9_CHECK_CONTAINS(ctx, skinConf, QStringLiteral("InputColor=27 31 39"));
+    T9_CHECK_NOT_CONTAINS(ctx, skinConf, QStringLiteral("\"27 31 39\""));
+    {
+        const SkinLibrary lib = f.store.library();
+        T9_CHECK(ctx, lib.classicuiPresent && lib.classicuiValid);
+        T9_CHECK_EQ(ctx, lib.activeTheme, QStringLiteral("xiaobai-t9-qinglang-light"));
+        T9_CHECK(ctx, lib.activeDarkTheme.isEmpty());
+        T9_CHECK(ctx, !lib.useDarkTheme);
+    }
+
+    // 高对比原生模式也要为 fcitx4 生成配套背景/箭头 PNG。
+    const SkinOperationResult darkApplied =
+            f.store.applyPreset(QStringLiteral("contrast"), SkinPresetApplyMode::DarkOnly);
+    T9_CHECK(ctx, darkApplied.ok);
+    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.conf())),
+                      QStringLiteral("SkinType=xiaobai-t9-contrast-dark"));
+    const QString contrastDir = f.themes() + QStringLiteral("/xiaobai-t9-contrast-dark");
+    const QString contrastSkinConf = QString::fromUtf8(readFile(contrastDir + QStringLiteral("/fcitx_skin.conf")));
+    T9_CHECK_CONTAINS(ctx, contrastSkinConf, QStringLiteral("BackImg=fcitx4-panel.png"));
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/fcitx4-panel.png")).isFile());
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/fcitx4-menu-bg.png")).isFile());
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/fcitx4-prev.png")).isFile());
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/fcitx4-next.png")).isFile());
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/t9-active.png")).isFile());
+    T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/t9-bar.png")).isFile());
+
+    // fcitx4 不支持深浅色配对。
+    const SkinOperationResult pair = f.store.applyThemePair(QStringLiteral("xiaobai-t9-qinglang-light"),
+                                                            QStringLiteral("xiaobai-t9-qinglang-dark"));
+    T9_CHECK(ctx, !pair.ok);
+    T9_CHECK_CONTAINS(ctx, pair.error, QStringLiteral("fcitx4"));
+
+    // 系统 fcitx4 主题复制为受管主题，并可保存编辑。
+    const SkinOperationResult copied = f.store.copyTheme(QStringLiteral("default"), QStringLiteral("我的 fcitx4"));
+    T9_CHECK(ctx, copied.ok);
+    T9_CHECK(ctx, !copied.themeId.isEmpty());
+    const QString copyDir = f.themes() + QLatin1Char('/') + copied.themeId;
+    T9_CHECK(ctx, QFileInfo(copyDir + QStringLiteral("/theme.conf")).isFile());
+    T9_CHECK(ctx, QFileInfo(copyDir + QStringLiteral("/fcitx_skin.conf")).isFile());
+    const SkinDraftResult draftRes = f.store.loadDraft(copied.themeId);
+    T9_CHECK(ctx, draftRes.ok);
+    const SkinOperationResult saved = f.store.saveTheme(copied.themeId, draftRes.draft, true, false);
+    T9_CHECK(ctx, saved.ok);
+    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.conf())),
+                      QStringLiteral("SkinType=") + copied.themeId);
+
+    // 删除当前主题：fcitx4 回退到 default。
+    const SkinOperationResult deleted = f.store.deleteTheme(copied.themeId);
+    T9_CHECK(ctx, deleted.ok);
+    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.conf())), QStringLiteral("SkinType=default"));
+    T9_CHECK_NOT_CONTAINS(ctx, QString::fromUtf8(readFile(f.conf())), QStringLiteral("DarkTheme="));
+
+    // 旧式 fcitx4 主题目录（仅 fcitx_skin.conf）可直接导入。
+    const QString legacyDir = f.ensureDir(QStringLiteral("legacy-fcitx4"));
+    T9_CHECK(ctx, writeFile(legacyDir + QStringLiteral("/fcitx_skin.conf"), sysConf));
+    T9_CHECK(ctx, writeFile(legacyDir + QStringLiteral("/input.png"), pngBytes(12, 12, QColor(30, 40, 50))));
+    T9_CHECK(ctx, writeFile(legacyDir + QStringLiteral("/menu.png"), pngBytes(12, 12, QColor(30, 40, 50))));
+    T9_CHECK(ctx, writeFile(legacyDir + QStringLiteral("/prev.png"), pngBytes(18, 18, QColor(90, 90, 90))));
+    T9_CHECK(ctx, writeFile(legacyDir + QStringLiteral("/next.png"), pngBytes(18, 18, QColor(90, 90, 90))));
+    const SkinOperationResult imported = f.store.importTheme(legacyDir, QStringLiteral("导入 fcitx4"));
+    T9_CHECK(ctx, imported.ok);
+    T9_CHECK(ctx, imported.importedDirectly);
+    if (imported.ok) {
+        const QString importDir = f.themes() + QLatin1Char('/') + imported.themeId;
+        T9_CHECK(ctx, QFileInfo(importDir + QStringLiteral("/theme.conf")).isFile());
+        T9_CHECK(ctx, QFileInfo(importDir + QStringLiteral("/fcitx_skin.conf")).isFile());
+        T9_CHECK(ctx, QFileInfo(importDir + QStringLiteral("/input.png")).isFile());
+        const SkinThemeDataResult data = f.store.themeData(imported.themeId);
+        T9_CHECK(ctx, data.ok);
+        T9_CHECK_EQ(ctx, data.theme.value(QStringLiteral("InputPanel/Background/Image")), QStringLiteral("input.png"));
+        const QString exportOut = f.ensureDir(QStringLiteral("fcitx4-export"));
+        const SkinOperationResult exported = f.store.exportTheme(imported.themeId, exportOut);
+        T9_CHECK(ctx, exported.ok);
+        T9_CHECK(ctx, QFileInfo(exported.packagePath + QStringLiteral("/skin.json")).isFile());
+        T9_CHECK(ctx, QFileInfo(exported.packagePath + QStringLiteral("/theme.conf")).isFile());
+        T9_CHECK(ctx, QFileInfo(exported.packagePath + QStringLiteral("/input.png")).isFile());
+    }
+
+    // 回滚可恢复 fcitx4 配置与受管主题。
+    const SkinOperationResult rolled = f.store.rollbackAll(true);
+    T9_CHECK(ctx, rolled.ok);
+}
+
+// ===========================================================================
+// 10. 无 fcitx5 会话时的默认重载路径：不谎称成功
 // ===========================================================================
 
 void testReloadWithoutFcitxSession(Context &ctx)
@@ -2204,6 +2364,7 @@ int main(int argc, char **argv)
     testImportRejectsMalicious(ctx);
     testRollback(ctx);
     testImageValidationPreviewAndBlockers(ctx);
+    testFcitx4Themes(ctx);
     testReloadWithoutFcitxSession(ctx);
     return finish(ctx, "tst_skin_store");
 }

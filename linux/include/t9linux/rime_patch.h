@@ -40,7 +40,8 @@ bool rimeSupportsSendSequence(const QString &librimeVersion);
 /// - 判据为 true 时原样返回（>=1.5 保持上游模板字节不变）；
 /// - 判据为 false 时，仅将 key_binder/bindings 区块内精确的 10 条
 ///   `{accept: N, send_sequence: "{N}{Return}", when: always}`（N=1..9 后 0）
-///   替换为 `{accept: N, send: N, when: always}`，保留缩进、换行风格、注释与其余字节；
+///   替换为 `{accept: N, send: KP_N, when: always}`（N=1..9；0 保持 `send: 0`），
+///   保留缩进、换行风格、注释与其余字节；
 /// - 0 条匹配视为已适配，原样通过；部分缺失或替换后仍残留 send_sequence 时
 ///   返回 false 且不写出半成品（*adapted 保持输入不变）。
 /// 不修改源文件/共享目录，纯内存转换。

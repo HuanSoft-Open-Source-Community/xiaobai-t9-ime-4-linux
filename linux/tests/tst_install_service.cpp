@@ -1102,14 +1102,14 @@ int main()
         T9_CHECK_NOT_CONTAINS(ctx, installedOld, QByteArray("send_sequence"));
         for (int n = 1; n <= 9; ++n) {
             T9_CHECK_CONTAINS(ctx, installedOld,
-                              QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+                              QStringLiteral("- {accept: %1, send: KP_%1, when: always}").arg(n).toUtf8());
         }
         T9_CHECK_CONTAINS(ctx, installedOld, QByteArray("- {accept: 0, send: 0, when: always}"));
         QByteArray expectedAdapted = tenSequence;
         for (int n = 1; n <= 9; ++n) {
             expectedAdapted.replace(
                     QStringLiteral("- {accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n).toUtf8(),
-                    QStringLiteral("- {accept: %1, send: %1, when: always}").arg(n).toUtf8());
+                    QStringLiteral("- {accept: %1, send: KP_%1, when: always}").arg(n).toUtf8());
         }
         expectedAdapted.replace(
                 QByteArray("- {accept: 0, send_sequence: \"{0}{Return}\", when: always}"),

@@ -1854,8 +1854,8 @@
             <translation>主题列表</translation>
         </message>
         <message>
-            <source>选择要预览、应用或编辑的 fcitx5 classicui 主题</source>
-            <translation>选择要预览、应用或编辑的 fcitx5 classicui 主题</translation>
+            <source>选择要预览、应用或编辑的经典界面主题</source>
+            <translation>选择要预览、应用或编辑的经典界面主题</translation>
         </message>
         <message>
             <source>%1的模式</source>
@@ -1986,8 +1986,8 @@
             <translation>主题键：%1</translation>
         </message>
         <message>
-            <source>保存并设为当前浅色主题，随后重载 fcitx5 classicui。</source>
-            <translation>保存并设为当前浅色主题，随后重载 fcitx5 classicui。</translation>
+            <source>保存并设为当前主题，随后重载输入法皮肤配置。</source>
+            <translation>保存并设为当前主题，随后重载输入法皮肤配置。</translation>
         </message>
         <message>
             <source>保存</source>
@@ -2586,6 +2586,34 @@
         <message>
             <source>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</source>
             <translation>颜色输入无效：%1。请输入 #RRGGBB 或 #RRGGBBAA 十六进制颜色。</translation>
+        </message>
+        <message>
+            <source>未找到 fcitx4 classic-ui 配置，使用默认皮肤</source>
+            <translation>未找到 fcitx4 classic-ui 配置，使用默认皮肤</translation>
+        </message>
+        <message>
+            <source>fcitx-classic-ui.config 解析失败</source>
+            <translation>fcitx-classic-ui.config 解析失败</translation>
+        </message>
+        <message>
+            <source>SkinType=%1</source>
+            <translation>SkinType=%1</translation>
+        </message>
+        <message>
+            <source>受管主题或 fcitx-classic-ui.config 与登记值不一致，应用、保存、删除或重置前会请求确认</source>
+            <translation>受管主题或 fcitx-classic-ui.config 与登记值不一致，应用、保存、删除或重置前会请求确认</translation>
+        </message>
+        <message>
+            <source>当前绑定</source>
+            <translation>当前绑定</translation>
+        </message>
+        <message>
+            <source>当前 fcitx4 基线仅支持单皮肤，不支持跟随系统深浅色</source>
+            <translation>当前 fcitx4 基线仅支持单皮肤，不支持跟随系统深浅色</translation>
+        </message>
+        <message>
+            <source>将所选主题设为当前皮肤</source>
+            <translation>将所选主题设为当前皮肤</translation>
         </message>
     </context>
     <context>

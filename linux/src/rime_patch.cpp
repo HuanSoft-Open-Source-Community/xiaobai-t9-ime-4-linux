@@ -1550,8 +1550,11 @@ bool matchDigitSequenceBinding(const QString &line, int indent, QString *replace
         return false;
     }
     const QString suffix = line.mid(indent + match.capturedEnd(0));
+    const QString sendKey = digit == QStringLiteral("0")
+                                ? digit
+                                : QStringLiteral("KP_%1").arg(digit);
     *replacement = line.left(indent)
-                   + QStringLiteral("- {accept: %1, send: %1, when: always}").arg(digit) + suffix;
+                   + QStringLiteral("- {accept: %1, send: %2, when: always}").arg(digit, sendKey) + suffix;
     return true;
 }
 

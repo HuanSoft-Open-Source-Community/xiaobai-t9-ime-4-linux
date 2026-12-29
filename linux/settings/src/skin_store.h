@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤核心库：预设物化、主题发现、事务化应用/编辑/删除/重置、导入导出、外部变更检测与重载。
 //
-// 设计依据 docs/control-center.md：
-//  - 真值层只有 $XDG_DATA_HOME/fcitx5/themes/<id>/{theme.conf,*.png} 与
-//    $XDG_CONFIG_HOME/fcitx5/conf/classicui.conf 的 Theme/DarkTheme/UseDarkTheme 三键；
-//  - 状态/基线/备份/暂存位于 themes/.xiaobai-t9/{state.json,baselines,backups,staging}；
-//  - 所有写入仅用户 XDG，不做整文件覆盖 classicui.conf，只做键级 INI 修补并保留注释与其他键；
+// 设计依据 docs/control-center.md，同时适配两套基线：
+//  - fcitx5：$XDG_DATA_HOME/fcitx5/themes/<id>/{theme.conf,*.png} 与
+//    $XDG_CONFIG_HOME/fcitx5/conf/classicui.conf 的 Theme/DarkTheme/UseDarkTheme；
+//  - fcitx4：$XDG_CONFIG_HOME/fcitx/skin/<id>/{theme.conf,fcitx_skin.conf,*.png} 与
+//    $XDG_CONFIG_HOME/fcitx/conf/fcitx-classic-ui.config 的 [ClassicUI] SkinType；
+//  - 状态/基线/备份/暂存位于主题库根下 .xiaobai-t9/{state.json,baselines,backups,staging}；
+//  - 所有写入仅用户 XDG，键级 INI 修补保留注释与其他键；
 //  - 外部/系统主题只读，可复制为受管主题，不可原地改写或删除；
-//  - 重载只通过 fcitx5 D-Bus ReloadAddonConfig("classicui")，无真实会话时返回未验证/跳过。
+//  - 重载 fcitx5 走 D-Bus ReloadAddonConfig("classicui")，fcitx4 走 fcitx-remote -r。
 #pragma once
 
 #include "skin_theme.h"
@@ -169,14 +171,14 @@ class SkinStore {
 public:
     explicit SkinStore(const XdgPaths &paths, FcitxFramework framework = FcitxFramework::Fcitx5);
 
-    /// 注入重载处理（测试/集成用）；未设置时使用 fcitx5 D-Bus ReloadAddonConfig("classicui")。
+    /// 注入重载处理（测试/集成用）；未设置时 fcitx5 使用 D-Bus，fcitx4 使用 fcitx-remote -r。
     void setReloadHandler(SkinReloadHandler handler);
     FcitxFramework framework() const { return framework_; }
 
     // ----- 路径 -----
-    QString themesRoot() const;    ///< $XDG_DATA_HOME/fcitx5/themes
-    QString stateRoot() const;     ///< themes/.xiaobai-t9
-    QString classicuiPath() const; ///< $XDG_CONFIG_HOME/fcitx5/conf/classicui.conf
+    QString themesRoot() const;    ///< fcitx5 themes 根或 fcitx4 skin 根
+    QString stateRoot() const;     ///< 主题库根下 .xiaobai-t9
+    QString classicuiPath() const; ///< classicui.conf / fcitx-classic-ui.config
 
     /// 当前环境下阻止写入的原因（空=可写）。所有写操作开始前都会检查。
     QStringList writeBlockers() const;

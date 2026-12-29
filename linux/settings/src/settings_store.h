@@ -124,7 +124,8 @@ public:
     /// 按 §5.7.2 生成 speller/algebra 规则行（不含列表前缀 `- `）。
     static QStringList algebraLines(const T9Settings &settings);
     /// 按 §5.7.4 生成 key_binder/bindings 映射行（不含列表前缀 `- `）。
-    /// librimeVersion 为空或 <1.5 时禁用 send_sequence，使用 1.4.0 兼容的 send: 语法。
+    /// 同时覆盖小键盘 KP_*、Shift+KP_* 及 NumLock 开关下的导航键变体。
+    /// librimeVersion 为空或 <1.5 时禁用 send_sequence，主键区 1–9 使用 KP_N 单键映射。
     static QStringList bindingsLines(const T9Settings &settings, const QString &librimeVersion = QString());
     /// speller/delimiter 的 YAML 标量文本：`"7"` 或 `""`。
     static QString delimiterYaml(const T9Settings &settings);

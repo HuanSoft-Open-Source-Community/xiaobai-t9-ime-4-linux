@@ -356,17 +356,21 @@ SkinIniPatchResult SkinIni::patch(const QByteArray &content, const QList<SkinIni
         result.error = err;
         return result;
     }
+    auto splitTarget = [](const QString &full, QString *section, QString *key) {
+        const int slash = full.lastIndexOf(QLatin1Char('/'));
+        if (slash > 0 && slash + 1 < full.size()) {
+            *section = full.left(slash);
+            *key = full.mid(slash + 1);
+        } else {
+            section->clear();
+            *key = full;
+        }
+    };
     for (const SkinIniChange &change : changes) {
         if (change.key.isEmpty() || change.key.contains(QLatin1Char('='))
             || change.key.contains(QLatin1Char(' ')) || change.key.contains(QLatin1Char('\t'))
             || change.key.contains(QLatin1Char('\n')) || change.key.contains(QLatin1Char('\r'))) {
             result.error = QStringLiteral("键名非法：%1").arg(change.key);
-            return result;
-        }
-        if (change.present
-            && (change.value.contains(QLatin1Char('\n')) || change.value.contains(QLatin1Char('\r'))
-                || change.value.contains(QChar(0)))) {
-            result.error = QStringLiteral("键 %1 的值包含换行或控制字符").arg(change.key);
             return result;
         }
     }
@@ -388,30 +392,75 @@ SkinIniPatchResult SkinIni::patch(const QByteArray &content, const QList<SkinIni
     const QByteArray dominant = crlf && !lf ? QByteArray("\r\n") : QByteArray("\n");
     bool trailingNewline = text.endsWith(QLatin1Char('\n'));
 
-    // 返回匹配（无段上下文中）的键行下标，以及当前是否仍处于段内。
-    auto findKeyLines = [&lines](const QString &key, QVector<int> *indices) -> bool {
-        indices->clear();
-        QString section;
+    // 查找目标段中的键行。section 为空表示文件顶层（无段上下文）。
+    // sectionSpecified 为 true 时允许文件尚无该段，追加时自动创建 [Section]。
+    struct SectionInfo {
+        bool exists = false;
+        int header = -1;
+        int end = -1;
+        QVector<int> matches;
+    };
+    auto findKeyLines = [&lines](const QString &section, const QString &key, bool sectionSpecified) {
+        SectionInfo info;
+        QString current;
+        QVector<int> headers;
         for (int idx = 0; idx < lines.size(); ++idx) {
             QString secName;
             if (isSectionHeader(lines[idx].text, &secName)) {
-                section = secName;
+                current = secName;
+                headers.push_back(idx);
+                if (sectionSpecified && current == section) {
+                    info.exists = true;
+                    info.header = idx;
+                }
                 continue;
             }
-            if (!section.isEmpty()) {
+            const bool inTarget = sectionSpecified ? (current == section) : current.isEmpty();
+            if (!inTarget) {
                 continue;
             }
             QString k;
             if (readLineKey(lines[idx].text, &k, nullptr) && k == key) {
-                indices->push_back(idx);
+                info.matches.push_back(idx);
             }
         }
-        return section.isEmpty();
+        if (sectionSpecified && info.exists) {
+            const int header = info.header;
+            int end = lines.size();
+            for (int h : headers) {
+                if (h > header) {
+                    end = h;
+                    break;
+                }
+            }
+            info.end = end;
+        }
+        return info;
+    };
+
+    auto appendLine = [&lines, &dominant, &trailingNewline](const QString &lineText) {
+        if (lines.isEmpty()) {
+            lines.push_back({lineText, dominant});
+            trailingNewline = true;
+            return;
+        }
+        if (!trailingNewline) {
+            lines.last().ending = dominant;
+            lines.push_back({lineText, QByteArray()});
+            trailingNewline = false;
+        } else {
+            lines.push_back({lineText, dominant});
+            trailingNewline = true;
+        }
     };
 
     for (const SkinIniChange &change : changes) {
-        QVector<int> matches;
-        const bool topLevelAtEnd = findKeyLines(change.key, &matches);
+        QString section;
+        QString key;
+        splitTarget(change.key, &section, &key);
+        const bool sectionSpecified = !section.isEmpty();
+        const SectionInfo info = findKeyLines(section, key, sectionSpecified);
+        const QVector<int> &matches = info.matches;
 
         SkinIniEdit edit;
         edit.key = change.key;
@@ -479,20 +528,37 @@ SkinIniPatchResult SkinIni::patch(const QByteArray &content, const QList<SkinIni
             continue;
         }
 
-        // 键不存在：追加到末尾（保持顶层上下文）。
-        if (!topLevelAtEnd) {
-            result.error = QStringLiteral("classicui.conf 以未结束的段结尾，无法安全追加键 %1").arg(change.key);
-            return result;
-        }
-        const QString newLine = skinIniFormatKeyValue(change.key, change.value);
-        if (lines.isEmpty()) {
-            lines.push_back({newLine, QByteArray("\n")});
-            trailingNewline = true;
-        } else if (!trailingNewline) {
-            lines.last().ending = dominant;
-            lines.push_back({newLine, QByteArray()});
+        // 键不存在：追加到目标位置。
+        const QString newLine = skinIniFormatKeyValue(key, change.value);
+        if (!sectionSpecified) {
+            const bool topLevelAtEnd = lines.isEmpty() || [&lines]() {
+                QString current;
+                for (const Line &line : lines) {
+                    QString secName;
+                    if (isSectionHeader(line.text, &secName)) {
+                        current = secName;
+                    }
+                }
+                return current.isEmpty();
+            }();
+            if (!topLevelAtEnd) {
+                result.error = QStringLiteral("classicui.conf 以未结束的段结尾，无法安全追加键 %1").arg(change.key);
+                return result;
+            }
+            appendLine(newLine);
+        } else if (info.exists) {
+            if (info.end >= lines.size()) {
+                appendLine(newLine);
+            } else {
+                Line line;
+                line.text = newLine;
+                line.ending = dominant;
+                lines.insert(info.end, line);
+                trailingNewline = true;
+            }
         } else {
-            lines.push_back({newLine, dominant});
+            appendLine(QStringLiteral("[%1]").arg(section));
+            appendLine(newLine);
         }
         edit.changed = true;
         result.edits.append(edit);

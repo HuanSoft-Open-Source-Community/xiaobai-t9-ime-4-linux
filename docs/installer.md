@@ -17,7 +17,7 @@
 - 事务安装：通过 `FileTransaction` 先备份再原子写入；被覆盖文件、新增文件与权限记录在 `$XDG_STATE_HOME/t9linux/transactions/<id>/`。
 - 写入内容仅位于用户目录：用户 Rime 目录（`xiaobai_simp.schema.yaml`、`xiaobai_simp.dict.yaml`、Lua/词典、`default.custom.yaml` 合并、`xiaobai_simp.custom.yaml`）、fcitx 用户 profile、`$XDG_DATA_HOME/onboard/layouts/`。不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
 - 首次部署与重载在写入提交后执行；失败时返回错误并保留事务以便诊断/回滚。
-- 对 UOS 20 / librime 1.4.0 自动把方案中的数字键 `send_sequence` 适配为 `send: N` 单键绑定，并保留其余内容与文件权限。
+- 对 UOS 20 / librime 1.4.0 自动把方案中的数字键 `send_sequence` 适配为 `send: KP_N`（1–9；0 保持 `send: 0`）单键绑定，避免主键区数字进入 T9 编码，并保留其余内容与文件权限。
 - 卸载/回滚按事务记录删除新增文件、还原被覆盖文件，并重新部署/重载（按需）。
 - 缺失依赖的安装通过 `pkexec` + 系统包管理器执行，必须经用户确认；不自动提权或静默安装。
 - 随包 Rime Lua 运行库（仅 fcitx4 环境需要）可由安装/诊断流程部署到用户 `$XDG_CONFIG_HOME/fcitx/lib`。

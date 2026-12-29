@@ -471,7 +471,7 @@ void SkinPage::setupUi()
     list_->setModel(new QStandardItemModel(list_));
     list_->setItemDelegate(new Dtk::Widget::DStyledItemDelegate(list_));
     list_->setAccessibleName(tr("主题列表"));
-    list_->setAccessibleDescription(tr("选择要预览、应用或编辑的 fcitx5 classicui 主题"));
+    list_->setAccessibleDescription(tr("选择要预览、应用或编辑的经典界面主题"));
     list_->setFrameShape(QFrame::NoFrame);
     list_->setSelectionMode(QAbstractItemView::SingleSelection);
     list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -726,7 +726,7 @@ void SkinPage::setupUi()
     saveApplyCheck_ = new Dtk::Widget::DSwitchButton(editorContent);
     saveApplyCheck_->setObjectName(QStringLiteral("skinSaveApplyCheck"));
     saveApplyCheck_->setAccessibleName(saveApplyText);
-    const QString saveApplyTip = tr("保存并设为当前浅色主题，随后重载 fcitx5 classicui。");
+    const QString saveApplyTip = tr("保存并设为当前主题，随后重载输入法皮肤配置。");
     saveApplyCheck_->setToolTip(saveApplyTip);
     saveApplyCheck_->setAccessibleDescription(saveApplyTip);
     saveBtn_ = new Dtk::Widget::DSuggestButton(tr("保存"), editorContent);
@@ -881,7 +881,9 @@ void SkinPage::refresh()
     if (!notes.isEmpty()) {
         QStringList tips;
         if (library_.hasExternalChanges)
-            tips << tr("受管主题或 classicui.conf 与登记值不一致，应用、保存、删除或重置前会请求确认");
+            tips << (framework_ == FcitxFramework::Fcitx4
+                         ? tr("受管主题或 fcitx-classic-ui.config 与登记值不一致，应用、保存、删除或重置前会请求确认")
+                         : tr("受管主题或 classicui.conf 与登记值不一致，应用、保存、删除或重置前会请求确认"));
         tips << library_.warnings;
         externalNote_->setToolTip(tips.join(QLatin1Char('\n')));
     } else {
@@ -915,7 +917,18 @@ void SkinPage::updateSummary()
 
     QString text;
     QString tip;
-    if (!library_.classicuiPresent) {
+    if (framework_ == FcitxFramework::Fcitx4) {
+        if (!library_.classicuiPresent) {
+            text = tr("未找到 fcitx4 classic-ui 配置，使用默认皮肤");
+        } else if (!library_.classicuiValid) {
+            text = tr("fcitx-classic-ui.config 解析失败");
+            tip = library_.classicuiError;
+        } else {
+            text = tr("当前：%1").arg(displayNameForId(library_.activeTheme));
+            tip = tr("SkinType=%1").arg(library_.activeTheme.trimmed().isEmpty() ? tr("（未设置）")
+                                                                               : library_.activeTheme);
+        }
+    } else if (!library_.classicuiPresent) {
         text = tr("未找到 classicui.conf，使用默认主题");
     } else if (!library_.classicuiValid) {
         text = tr("classicui.conf 解析失败");
@@ -1299,7 +1312,7 @@ void SkinPage::updateSelectionDetails()
         if (!desc.isEmpty())
             tips << desc;
         if (entry->active)
-            tips << tr("当前浅色绑定");
+            tips << (framework_ == FcitxFramework::Fcitx4 ? tr("当前绑定") : tr("当前浅色绑定"));
         if (entry->activeDark)
             tips << tr("当前深色绑定");
         if (entry->externalChanged)
@@ -1403,6 +1416,7 @@ void SkinPage::updateActionStates()
         usable = entry->complete && selectionError_.isEmpty();
     }
     const bool managed = entry && entry->managed;
+    const bool supportsDarkPair = framework_ == FcitxFramework::Fcitx4 ? false : true;
     auto applyTip = [](QAbstractButton *button, bool enabled, const QString &disabledReason, const QString &tip) {
         if (!button) {
             return;
@@ -1427,16 +1441,25 @@ void SkinPage::updateActionStates()
             reason = tr("所选主题不可用，无法应用。");
         }
         applyTip(applyBtn_, enabled, reason,
-                 pairCheck_ && pairCheck_->isChecked()
+                 supportsDarkPair && pairCheck_ && pairCheck_->isChecked()
                      ? tr("按浅色/深色配对应用并跟随系统深浅色")
-                     : tr("将所选主题设为当前浅色主题"));
+                     : (supportsDarkPair ? tr("将所选主题设为当前浅色主题") : tr("将所选主题设为当前皮肤")));
     }
     if (pairCheck_) {
-        pairCheck_->setEnabled(hasSelection && canWrite);
-        pairCheck_->setToolTip(tr("按浅色/深色主题配对应用，并跟随系统深浅色切换"));
+        if (!supportsDarkPair && pairCheck_->isChecked()) {
+            const QSignalBlocker blocker(pairCheck_);
+            pairCheck_->setChecked(false);
+        }
+        pairCheck_->setEnabled(hasSelection && canWrite && supportsDarkPair);
+        pairCheck_->setToolTip(supportsDarkPair
+                                   ? tr("按浅色/深色主题配对应用，并跟随系统深浅色切换")
+                                   : tr("当前 fcitx4 基线仅支持单皮肤，不支持跟随系统深浅色"));
     }
     if (pairLabel_) {
-        pairLabel_->setEnabled(hasSelection && canWrite);
+        pairLabel_->setEnabled(hasSelection && canWrite && supportsDarkPair);
+        pairLabel_->setToolTip(supportsDarkPair
+                                   ? tr("按浅色/深色主题配对应用，并跟随系统深浅色切换")
+                                   : tr("当前 fcitx4 基线仅支持单皮肤，不支持跟随系统深浅色"));
     }
     if (copyBtn_) {
         const bool enabled = hasSelection && canWrite && usable;
@@ -2152,7 +2175,7 @@ void SkinPage::applySelected()
     if (selectedKind_ == SelectionKind::None || offline_ || !library_.writable) {
         return;
     }
-    const bool paired = pairCheck_ && pairCheck_->isChecked();
+    const bool paired = pairCheck_ && pairCheck_->isChecked() && framework_ != FcitxFramework::Fcitx4;
     if (selectedKind_ == SelectionKind::Preset) {
         SkinPresetInfo info;
         if (!skinFindPreset(selectedId_, &info)) {

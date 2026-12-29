@@ -1632,6 +1632,23 @@ int main(int argc, char **argv)
             T9_CHECK_EQ(ctx, reloads, 0);
         }
 
+        // F3b. fcitx4（UOS 20）基线可写，但不支持深浅色配对。
+        {
+            SkinPage page(paths, false);
+            page.resize(1000, 1700);
+            page.show();
+            Environment fcitx4 = environment;
+            fcitx4.activeFramework = FcitxFramework::Fcitx4;
+            page.setEnvironment(fcitx4);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            T9_CHECK(ctx, page.isWritable());
+            T9_CHECK(ctx, page.library().blockers.isEmpty());
+            auto *pairSwitch = page.findChild<Dtk::Widget::DSwitchButton *>(QStringLiteral("skinPairCheck"));
+            T9_CHECK(ctx, pairSwitch && !pairSwitch->isEnabled());
+            T9_CHECK(ctx, labelText(&page, QStringLiteral("skinSummary")).contains(QStringLiteral("fcitx4")));
+            page.close();
+        }
+
         // F3. 皮肤写入被框架阻断时，Onboard 背景仍可独立设置（不依赖 SkinStore 的写入条件）。
         {
             SkinPage page(paths, false);
@@ -1643,9 +1660,9 @@ int main(int argc, char **argv)
                 messages << (ok ? QStringLiteral("ok:") : QStringLiteral("fail:")) + text;
             };
             page.onEnvironmentChanged = [&]() { ++envChanges; };
-            Environment fcitx4 = environment;
-            fcitx4.activeFramework = FcitxFramework::Fcitx4;
-            page.setEnvironment(fcitx4);
+            Environment unknown = environment;
+            unknown.activeFramework = FcitxFramework::Unknown;
+            page.setEnvironment(unknown);
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
             T9_CHECK(ctx, !page.isWritable());
             T9_CHECK(ctx, !page.library().blockers.isEmpty());

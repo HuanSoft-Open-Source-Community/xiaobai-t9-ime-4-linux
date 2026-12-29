@@ -4,6 +4,7 @@
 
 #include "skin_image.h"
 #include "skin_ini.h"
+#include "skin_fcitx4.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -16,6 +17,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QMap>
+#include <QProcess>
 #include <QProcessEnvironment>
 #include <QThread>
 #include <QRandomGenerator>
@@ -600,6 +602,7 @@ struct StoreState {
 };
 
 struct StoreEnv {
+    FcitxFramework framework = FcitxFramework::Fcitx5;
     QString home;
     QString configHome;
     QString dataHome;
@@ -613,6 +616,15 @@ struct StoreEnv {
     QString backupsRoot;
     QString stagingRoot;
     QString statePath;
+    QString stateSymlinkBase;
+    QString stateSymlinkRel;
+    QString configLabel;
+    QString themeKey;
+    QString darkThemeKey;
+    QString useDarkThemeKey;
+    QString defaultTheme;
+    QString defaultDarkTheme;
+    bool supportsDark = true;
     QStringList systemThemeDirs;
     QStringList blockers;
     QString dbusSessionAddress;
@@ -621,27 +633,56 @@ struct StoreEnv {
 StoreEnv buildEnv(const XdgPaths &paths, FcitxFramework framework)
 {
     StoreEnv e;
+    e.framework = framework;
     const QProcessEnvironment &env = paths.environment();
     e.dbusSessionAddress = env.value(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"));
     e.home = paths.home();
     e.configHome = paths.configHome();
     e.dataHome = paths.dataHome();
-    e.fcitxConfigRoot = paths.configDir(QStringLiteral("fcitx5"));
-    e.confDir = e.fcitxConfigRoot + QStringLiteral("/conf");
-    e.classicuiPath = e.confDir + QStringLiteral("/classicui.conf");
-    e.fcitxDataRoot = paths.dataDir(QStringLiteral("fcitx5"));
-    e.themesRoot = e.fcitxDataRoot + QStringLiteral("/themes");
-    e.stateRoot = e.themesRoot + QStringLiteral("/.xiaobai-t9");
+    if (framework == FcitxFramework::Fcitx4) {
+        e.fcitxConfigRoot = paths.configDir(QStringLiteral("fcitx"));
+        e.confDir = e.fcitxConfigRoot + QStringLiteral("/conf");
+        e.classicuiPath = e.confDir + QStringLiteral("/fcitx-classic-ui.config");
+        e.fcitxDataRoot = paths.dataDir(QStringLiteral("fcitx"));
+        e.themesRoot = e.fcitxConfigRoot + QStringLiteral("/skin");
+        e.stateRoot = e.themesRoot + QStringLiteral("/.xiaobai-t9");
+        e.configLabel = QStringLiteral("fcitx-classic-ui.config");
+        e.themeKey = QStringLiteral("ClassicUI/SkinType");
+        e.defaultTheme = QStringLiteral("default");
+        e.defaultDarkTheme.clear();
+        e.supportsDark = false;
+        e.stateSymlinkBase = e.configHome;
+        e.stateSymlinkRel = QStringLiteral("fcitx/skin/.xiaobai-t9/state.json");
+        for (const QString &dir : paths.dataDirs()) {
+            e.systemThemeDirs.append(dir + QStringLiteral("/fcitx/skin"));
+        }
+    } else {
+        e.fcitxConfigRoot = paths.configDir(QStringLiteral("fcitx5"));
+        e.confDir = e.fcitxConfigRoot + QStringLiteral("/conf");
+        e.classicuiPath = e.confDir + QStringLiteral("/classicui.conf");
+        e.fcitxDataRoot = paths.dataDir(QStringLiteral("fcitx5"));
+        e.themesRoot = e.fcitxDataRoot + QStringLiteral("/themes");
+        e.stateRoot = e.themesRoot + QStringLiteral("/.xiaobai-t9");
+        e.configLabel = QStringLiteral("classicui.conf");
+        e.themeKey = QStringLiteral("Theme");
+        e.darkThemeKey = QStringLiteral("DarkTheme");
+        e.useDarkThemeKey = QStringLiteral("UseDarkTheme");
+        e.defaultTheme = QStringLiteral("default");
+        e.defaultDarkTheme = QStringLiteral("default-dark");
+        e.supportsDark = true;
+        e.stateSymlinkBase = e.dataHome;
+        e.stateSymlinkRel = QStringLiteral("fcitx5/themes/.xiaobai-t9/state.json");
+        for (const QString &dir : paths.dataDirs()) {
+            e.systemThemeDirs.append(dir + QStringLiteral("/fcitx5/themes"));
+        }
+    }
     e.baselinesRoot = e.stateRoot + QStringLiteral("/baselines");
     e.backupsRoot = e.stateRoot + QStringLiteral("/backups");
     e.stagingRoot = e.stateRoot + QStringLiteral("/staging");
     e.statePath = e.stateRoot + QStringLiteral("/state.json");
-    for (const QString &dir : paths.dataDirs()) {
-        e.systemThemeDirs.append(dir + QStringLiteral("/fcitx5/themes"));
-    }
 
-    if (framework != FcitxFramework::Fcitx5) {
-        e.blockers.append(QStringLiteral("当前输入法框架不是 fcitx5，classicui 皮肤仅适用于 fcitx5"));
+    if (framework == FcitxFramework::Unknown) {
+        e.blockers.append(QStringLiteral("当前输入法框架无法识别，classicui 皮肤写入已禁用"));
     }
     const QString xdgConfig = env.value(QStringLiteral("XDG_CONFIG_HOME"));
     if (!xdgConfig.isEmpty() && !QDir::isAbsolutePath(xdgConfig)) {
@@ -655,26 +696,40 @@ StoreEnv buildEnv(const XdgPaths &paths, FcitxFramework framework)
         e.blockers.append(QStringLiteral("无法解析用户主目录或 XDG 目录，拒绝写入"));
     }
     if (!env.value(QStringLiteral("FCITX_CONFIG_HOME")).isEmpty()) {
-        e.blockers.append(QStringLiteral("检测到 FCITX_CONFIG_HOME，classicui.conf 的实际位置无法确认，拒绝写入"));
+        e.blockers.append(QStringLiteral("检测到 FCITX_CONFIG_HOME，%1 的实际位置无法确认，拒绝写入").arg(e.configLabel));
     }
     if (!env.value(QStringLiteral("FCITX_DATA_HOME")).isEmpty()) {
         e.blockers.append(QStringLiteral("检测到 FCITX_DATA_HOME，主题目录的实际位置无法确认，拒绝写入"));
     }
-    if (!e.dataHome.isEmpty()) {
-        for (const QString &rel :
-             {QStringLiteral("fcitx5"), QStringLiteral("fcitx5/themes"),
-              QStringLiteral("fcitx5/themes/.xiaobai-t9"),
-              QStringLiteral("fcitx5/themes/.xiaobai-t9/state.json")}) {
-            if (pathHasSymlinkUnder(e.dataHome, rel)) {
-                e.blockers.append(QStringLiteral("路径 %1/%2 包含符号链接，拒绝写入").arg(e.dataHome, rel));
+    if (framework == FcitxFramework::Fcitx4) {
+        if (!e.configHome.isEmpty()) {
+            for (const QString &rel :
+                 {QStringLiteral("fcitx"), QStringLiteral("fcitx/conf"),
+                  QStringLiteral("fcitx/conf/fcitx-classic-ui.config"), QStringLiteral("fcitx/skin"),
+                  QStringLiteral("fcitx/skin/.xiaobai-t9"),
+                  QStringLiteral("fcitx/skin/.xiaobai-t9/state.json")}) {
+                if (pathHasSymlinkUnder(e.configHome, rel)) {
+                    e.blockers.append(QStringLiteral("路径 %1/%2 包含符号链接，拒绝写入").arg(e.configHome, rel));
+                }
             }
         }
-    }
-    if (!e.configHome.isEmpty()) {
-        for (const QString &rel : {QStringLiteral("fcitx5"), QStringLiteral("fcitx5/conf"),
-                                   QStringLiteral("fcitx5/conf/classicui.conf")}) {
-            if (pathHasSymlinkUnder(e.configHome, rel)) {
-                e.blockers.append(QStringLiteral("路径 %1/%2 包含符号链接，拒绝写入").arg(e.configHome, rel));
+    } else {
+        if (!e.dataHome.isEmpty()) {
+            for (const QString &rel :
+                 {QStringLiteral("fcitx5"), QStringLiteral("fcitx5/themes"),
+                  QStringLiteral("fcitx5/themes/.xiaobai-t9"),
+                  QStringLiteral("fcitx5/themes/.xiaobai-t9/state.json")}) {
+                if (pathHasSymlinkUnder(e.dataHome, rel)) {
+                    e.blockers.append(QStringLiteral("路径 %1/%2 包含符号链接，拒绝写入").arg(e.dataHome, rel));
+                }
+            }
+        }
+        if (!e.configHome.isEmpty()) {
+            for (const QString &rel : {QStringLiteral("fcitx5"), QStringLiteral("fcitx5/conf"),
+                                       QStringLiteral("fcitx5/conf/classicui.conf")}) {
+                if (pathHasSymlinkUnder(e.configHome, rel)) {
+                    e.blockers.append(QStringLiteral("路径 %1/%2 包含符号链接，拒绝写入").arg(e.configHome, rel));
+                }
             }
         }
     }
@@ -1058,7 +1113,7 @@ bool loadState(const StoreEnv &env, StoreState *out, QString *error)
     if (env.statePath.isEmpty()) {
         return true;
     }
-    if (pathHasSymlinkUnder(env.dataHome, QStringLiteral("fcitx5/themes/.xiaobai-t9/state.json"))) {
+    if (!env.stateSymlinkBase.isEmpty() && pathHasSymlinkUnder(env.stateSymlinkBase, env.stateSymlinkRel)) {
         out->valid = false;
         out->error = QStringLiteral("状态路径包含符号链接");
         if (error) {
@@ -1165,6 +1220,7 @@ bool loadState(const StoreEnv &env, StoreState *out, QString *error)
 struct ClassicUi {
     bool exists = false;
     bool valid = true;
+    QString label;
     QString error;
     QByteArray bytes;
     QMap<QString, QString> values;
@@ -1174,19 +1230,22 @@ struct ClassicUi {
     bool hasDarkTheme = false;
     bool hasUseDarkTheme = false;
     QString theme = QStringLiteral("default");
-    QString darkTheme = QStringLiteral("default-dark");
+    QString darkTheme;
     bool useDark = false;
 };
 
 ClassicUi readClassicUi(const StoreEnv &env)
 {
     ClassicUi c;
+    c.label = env.configLabel;
+    c.theme = env.defaultTheme;
+    c.darkTheme = env.defaultDarkTheme;
     const QString &path = env.classicuiPath;
     const QFileInfo fi(path);
     if (fi.isSymLink()) {
         c.exists = true;
         c.valid = false;
-        c.error = QStringLiteral("classicui.conf 是符号链接，拒绝读写");
+        c.error = QStringLiteral("%1 是符号链接，拒绝读写").arg(env.configLabel);
         return c;
     }
     if (!fi.exists()) {
@@ -1195,7 +1254,7 @@ ClassicUi readClassicUi(const StoreEnv &env)
     c.exists = true;
     if (!fi.isFile()) {
         c.valid = false;
-        c.error = QStringLiteral("classicui.conf 不是常规文件");
+        c.error = QStringLiteral("%1 不是常规文件").arg(env.configLabel);
         return c;
     }
     QByteArray bytes;
@@ -1216,26 +1275,28 @@ ClassicUi readClassicUi(const StoreEnv &env)
     c.values = values;
     c.duplicates = dups;
     for (const QString &dup : dups) {
-        c.warnings.append(QStringLiteral("classicui.conf 中键 %1 重复定义，仅最后一项生效").arg(dup));
+        c.warnings.append(QStringLiteral("%1 中键 %2 重复定义，仅最后一项生效").arg(env.configLabel, dup));
     }
-    c.hasTheme = values.contains(QStringLiteral("Theme"));
-    if (c.hasTheme && !values.value(QStringLiteral("Theme")).trimmed().isEmpty()) {
-        c.theme = values.value(QStringLiteral("Theme")).trimmed();
+    c.hasTheme = values.contains(env.themeKey);
+    if (c.hasTheme && !values.value(env.themeKey).trimmed().isEmpty()) {
+        c.theme = values.value(env.themeKey).trimmed();
     }
-    c.hasDarkTheme = values.contains(QStringLiteral("DarkTheme"));
-    if (c.hasDarkTheme && !values.value(QStringLiteral("DarkTheme")).trimmed().isEmpty()) {
-        c.darkTheme = values.value(QStringLiteral("DarkTheme")).trimmed();
-    }
-    c.hasUseDarkTheme = values.contains(QStringLiteral("UseDarkTheme"));
-    if (c.hasUseDarkTheme) {
-        const QString raw = values.value(QStringLiteral("UseDarkTheme")).trimmed().toLower();
-        if (raw == QLatin1String("true")) {
-            c.useDark = true;
-        } else if (raw == QLatin1String("false")) {
-            c.useDark = false;
-        } else {
-            c.warnings.append(QStringLiteral("classicui.conf 的 UseDarkTheme 值 \"%1\" 非法，按 False 处理")
-                                  .arg(values.value(QStringLiteral("UseDarkTheme"))));
+    if (!env.darkThemeKey.isEmpty()) {
+        c.hasDarkTheme = values.contains(env.darkThemeKey);
+        if (c.hasDarkTheme && !values.value(env.darkThemeKey).trimmed().isEmpty()) {
+            c.darkTheme = values.value(env.darkThemeKey).trimmed();
+        }
+        c.hasUseDarkTheme = values.contains(env.useDarkThemeKey);
+        if (c.hasUseDarkTheme) {
+            const QString raw = values.value(env.useDarkThemeKey).trimmed().toLower();
+            if (raw == QLatin1String("true")) {
+                c.useDark = true;
+            } else if (raw == QLatin1String("false")) {
+                c.useDark = false;
+            } else {
+                c.warnings.append(QStringLiteral("%1 的 UseDarkTheme 值 \"%2\" 非法，按 False 处理")
+                                      .arg(env.configLabel, values.value(env.useDarkThemeKey)));
+            }
         }
     }
     return c;
@@ -1290,43 +1351,82 @@ struct DiscoveredTheme {
     bool dark = false;
 };
 
-DiscoveredTheme scanExternalTheme(const QString &dir, const QString &id, bool system)
+bool loadThemeConfigFromDir(const QString &dir, const QString &id, FcitxFramework framework, bool lenient,
+                            SkinTheme *theme, QStringList *warnings, QString *error)
+{
+    auto fail = [error](const QString &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    const QString canonicalPath = dir + QLatin1Char('/') + QStringLiteral("theme.conf");
+    const QString fcitx4Path = dir + QLatin1Char('/') + QStringLiteral("fcitx_skin.conf");
+    const QFileInfo canonicalFi(canonicalPath);
+    const QFileInfo fcitx4Fi(fcitx4Path);
+    const bool useCanonical =
+        framework != FcitxFramework::Fcitx4 || canonicalFi.exists() || canonicalFi.isSymLink();
+    const QString confPath = useCanonical ? canonicalPath : fcitx4Path;
+    const QFileInfo cfi(confPath);
+    if (cfi.isSymLink()) {
+        return fail(QStringLiteral("%1 是符号链接").arg(cfi.fileName()));
+    }
+    if (!cfi.exists() || !cfi.isFile()) {
+        if (framework == FcitxFramework::Fcitx4) {
+            return fail(QStringLiteral("缺少 theme.conf 或 fcitx_skin.conf"));
+        }
+        return fail(QStringLiteral("缺少 theme.conf"));
+    }
+    QByteArray bytes;
+    QString rerr;
+    if (!readFileLimited(confPath, kMaxThemeConfBytes, &bytes, &rerr)) {
+        return fail(rerr);
+    }
+    if (useCanonical) {
+        QString perr;
+        QStringList unknown;
+        QStringList warn;
+        if (!SkinTheme::parse(bytes, theme, &perr, &unknown, &warn, lenient)) {
+            return fail(QStringLiteral("theme.conf 解析失败：") + perr);
+        }
+        if (warnings) {
+            if (!unknown.isEmpty()) {
+                warnings->append(QStringLiteral("已忽略未知键：") + unknown.join(QStringLiteral(", ")));
+            }
+            warnings->append(warn);
+        }
+        return true;
+    }
+    QString perr;
+    QStringList warn;
+    if (!parseFcitx4SkinConf(bytes, id, dir, theme, &perr, &warn)) {
+        return fail(perr);
+    }
+    if (warnings) {
+        warnings->append(warn);
+    }
+    return true;
+}
+
+DiscoveredTheme scanExternalTheme(const QString &dir, const QString &id, bool system, FcitxFramework framework)
 {
     DiscoveredTheme d;
     d.id = id;
     d.dir = dir;
     d.system = system;
-    const QString confPath = dir + QLatin1Char('/') + QStringLiteral("theme.conf");
-    const QFileInfo cfi(confPath);
-    if (cfi.isSymLink()) {
-        d.error = QStringLiteral("theme.conf 是符号链接");
-    } else if (!cfi.exists() || !cfi.isFile()) {
-        d.error = QStringLiteral("缺少 theme.conf");
+    QString err;
+    QStringList warn;
+    SkinTheme theme;
+    if (!loadThemeConfigFromDir(dir, id, framework, true, &theme, &warn, &err)) {
+        d.error = err;
     } else {
-        QByteArray bytes;
-        QString rerr;
-        if (!readFileLimited(confPath, kMaxThemeConfBytes, &bytes, &rerr)) {
-            d.error = rerr;
+        d.warnings.append(warn);
+        QString nerr;
+        if (!theme.normalize(&nerr)) {
+            d.error = nerr;
         } else {
-            SkinTheme theme;
-            QString perr;
-            QStringList unknown;
-            QStringList warn;
-            if (!SkinTheme::parse(bytes, &theme, &perr, &unknown, &warn, true)) {
-                d.error = QStringLiteral("theme.conf 解析失败：") + perr;
-            } else {
-                if (!unknown.isEmpty()) {
-                    d.warnings.append(QStringLiteral("已忽略未知键：") + unknown.join(QStringLiteral(", ")));
-                }
-                d.warnings.append(warn);
-                QString nerr;
-                if (!theme.normalize(&nerr)) {
-                    d.error = nerr;
-                } else {
-                    d.theme = theme;
-                    d.valid = true;
-                }
-            }
+            d.theme = theme;
+            d.valid = true;
         }
     }
     inferFamilyDark(id, &d.family, &d.presetId, &d.dark);
@@ -1375,7 +1475,7 @@ QList<DiscoveredTheme> discoverThemes(const StoreEnv &env, QStringList *warnings
                 continue;
             }
             seen.insert(name);
-            out->append(scanExternalTheme(fi.absoluteFilePath(), name, system));
+            out->append(scanExternalTheme(fi.absoluteFilePath(), name, system, env.framework));
         }
     };
     scanRoot(env.themesRoot, false, &result);
@@ -1417,32 +1517,12 @@ ThemeDirSnapshot snapshotThemeDir(const StoreEnv &env, const QString &id)
         s.error = derr;
         return s;
     }
-    const QString confPath = dir + QLatin1Char('/') + QStringLiteral("theme.conf");
-    const QFileInfo cfi(confPath);
-    if (cfi.isSymLink()) {
-        s.error = QStringLiteral("theme.conf 是符号链接");
-        return s;
-    }
-    if (!cfi.exists() || !cfi.isFile()) {
-        s.error = QStringLiteral("缺少 theme.conf");
-        return s;
-    }
-    QByteArray bytes;
-    QString rerr;
-    if (!readFileLimited(confPath, kMaxThemeConfBytes, &bytes, &rerr)) {
-        s.error = rerr;
-        return s;
-    }
-    SkinTheme theme;
-    QString perr;
-    QStringList unknown;
     QStringList warn;
-    if (!SkinTheme::parse(bytes, &theme, &perr, &unknown, &warn, true)) {
-        s.error = QStringLiteral("theme.conf 解析失败：") + perr;
+    SkinTheme theme;
+    QString err;
+    if (!loadThemeConfigFromDir(dir, id, env.framework, true, &theme, &warn, &err)) {
+        s.error = err;
         return s;
-    }
-    if (!unknown.isEmpty()) {
-        s.warnings.append(QStringLiteral("已忽略未知键：") + unknown.join(QStringLiteral(", ")));
     }
     s.warnings.append(warn);
     QString nerr;
@@ -1546,7 +1626,7 @@ ResolvedTheme resolveTheme(const StoreEnv &env, const StoreState &state, const Q
             inferFamilyDark(id, &r.family, &r.presetId, &r.dark);
             return r;
         }
-        const DiscoveredTheme d = scanExternalTheme(dir, id, root.second);
+        const DiscoveredTheme d = scanExternalTheme(dir, id, root.second, env.framework);
         r.found = true;
         r.readOnly = true;
         r.id = id;
@@ -1588,7 +1668,7 @@ bool themeInstalled(const StoreEnv &env, const StoreState &state, const QString 
         if (fi.isSymLink() || !fi.isDir()) {
             return false;
         }
-        const DiscoveredTheme d = scanExternalTheme(dir, id, root != env.themesRoot);
+        const DiscoveredTheme d = scanExternalTheme(dir, id, root != env.themesRoot, env.framework);
         return d.valid;
     }
     return false;
@@ -1729,7 +1809,190 @@ struct MaterializeInput {
     SkinTheme theme;
     std::array<RoleSource, kSkinImageRoleCount> roles{};
     QString existingDir;
+    FcitxFramework framework = FcitxFramework::Fcitx5;
 };
+
+void syncNativeRecipe(const SkinTheme &theme, SkinImageRole role, SkinRoleRecipe *recipe);
+
+bool writeCompanionPng(const QString &dir, const QString &name, const QImage &image, QString *error)
+{
+    if (image.isNull()) {
+        if (error) {
+            *error = QStringLiteral("生成 fcitx4 配套图片失败：%1").arg(name);
+        }
+        return false;
+    }
+    QString encErr;
+    const QByteArray bytes = skinEncodePng(image, &encErr);
+    if (bytes.isEmpty()) {
+        if (error) {
+            *error = QStringLiteral("编码 fcitx4 配套图片失败：%1").arg(encErr);
+        }
+        return false;
+    }
+    return writeFileAtomic(dir + QLatin1Char('/') + name, bytes, perms0644(), error);
+}
+
+QImage solidIcon(const QString &colorHex, const QString &fallback, int size)
+{
+    bool ok = false;
+    QString normalized = SkinTheme::normalizeColor(colorHex, &ok);
+    if (!ok) {
+        normalized = SkinTheme::normalizeColor(fallback, &ok);
+    }
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    if (ok) {
+        QColor color = SkinTheme::toColor(normalized);
+        if (color.alpha() == 0) {
+            color = QColor(255, 255, 255, 255);
+        }
+        image.fill(color);
+    } else {
+        image.fill(QColor(255, 255, 255, 255));
+    }
+    return image;
+}
+
+/// 为 fcitx4 生成 fcitx_skin.conf 及所需配套 PNG（复用主题已有图片，原生模式自动补图）。
+bool writeFcitx4Companion(const SkinTheme &theme, const SkinRecipeSet &recipes,
+                          const std::array<SkinImageMode, kSkinImageRoleCount> &modes,
+                          const QString &dir, QString *error)
+{
+    auto fail = [error](const QString &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    auto roleIndex = [](SkinImageRole role) { return static_cast<size_t>(role); };
+    auto existingFile = [&dir](const QString &name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        const QFileInfo fi(dir + QLatin1Char('/') + name);
+        return fi.isFile() && !fi.isSymLink();
+    };
+    Fcitx4SkinImages images;
+    auto ensureRoleImage = [&](SkinImageRole role, const QString &companionName, int *width, int *height,
+                               bool *generated, int *geometryMargin) -> QString {
+        if (generated) {
+            *generated = false;
+        }
+        const QString existing = theme.value(skinRoleImageKey(role));
+        if (existingFile(existing)) {
+            if (width && height) {
+                const QImage image(dir + QLatin1Char('/') + existing);
+                if (!image.isNull()) {
+                    *width = image.width();
+                    *height = image.height();
+                }
+            }
+            return existing;
+        }
+        SkinRoleRecipe recipe = recipes.roles[roleIndex(role)];
+        if (modes[roleIndex(role)] == SkinImageMode::Native) {
+            syncNativeRecipe(theme, role, &recipe);
+        }
+        QString recipeErr;
+        if (!validateRecipe(recipe, &recipeErr)) {
+            fail(QStringLiteral("fcitx4 图片组 %1 配方非法：%2").arg(skinRoleId(role), recipeErr));
+            return QString();
+        }
+        QImage image = skinGenerateRoleImage(role, recipe, &recipeErr);
+        if (image.isNull()) {
+            fail(QStringLiteral("生成 fcitx4 图片组 %1 失败：%2").arg(skinRoleId(role), recipeErr));
+            return QString();
+        }
+        if (!writeCompanionPng(dir, companionName, image, error)) {
+            return QString();
+        }
+        if (width && height) {
+            *width = image.width();
+            *height = image.height();
+        }
+        if (generated) {
+            *generated = true;
+        }
+        if (geometryMargin) {
+            *geometryMargin = skinRoleGeometry(role, recipe).margin;
+        }
+        return companionName;
+    };
+    auto themeBox = [&theme](const QString &group) {
+        std::array<int, 4> box{};
+        box[0] = theme.value(group + QStringLiteral("/Margin/Left")).toInt();
+        box[1] = theme.value(group + QStringLiteral("/Margin/Right")).toInt();
+        box[2] = theme.value(group + QStringLiteral("/Margin/Top")).toInt();
+        box[3] = theme.value(group + QStringLiteral("/Margin/Bottom")).toInt();
+        return box;
+    };
+
+    bool generated = false;
+    int geometryMargin = 0;
+    images.panel = ensureRoleImage(SkinImageRole::Panel, QStringLiteral("fcitx4-panel.png"), nullptr, nullptr,
+                                   &generated, &geometryMargin);
+    if (images.panel.isEmpty()) {
+        return false;
+    }
+    if (generated) {
+        images.panelLeft = images.panelRight = images.panelTop = images.panelBottom = geometryMargin;
+    } else {
+        const auto box = themeBox(QStringLiteral("InputPanel/Background"));
+        images.panelLeft = box[0];
+        images.panelRight = box[1];
+        images.panelTop = box[2];
+        images.panelBottom = box[3];
+    }
+    images.menuBackground = ensureRoleImage(SkinImageRole::MenuBackground, QStringLiteral("fcitx4-menu-bg.png"),
+                                            nullptr, nullptr, &generated, &geometryMargin);
+    if (images.menuBackground.isEmpty()) {
+        return false;
+    }
+    if (generated) {
+        images.menuLeft = images.menuRight = images.menuTop = images.menuBottom = geometryMargin;
+    } else {
+        const auto box = themeBox(QStringLiteral("Menu/Background"));
+        images.menuLeft = box[0];
+        images.menuRight = box[1];
+        images.menuTop = box[2];
+        images.menuBottom = box[3];
+    }
+    images.prev = ensureRoleImage(SkinImageRole::PrevPage, QStringLiteral("fcitx4-prev.png"), &images.prevWidth,
+                                  &images.prevHeight, &generated, nullptr);
+    if (images.prev.isEmpty()) {
+        return false;
+    }
+    images.next = ensureRoleImage(SkinImageRole::NextPage, QStringLiteral("fcitx4-next.png"), &images.nextWidth,
+                                  &images.nextHeight, &generated, nullptr);
+    if (images.next.isEmpty()) {
+        return false;
+    }
+
+    auto valueOr = [&theme](const char *path, const QString &fallback) {
+        const QString value = theme.value(QString::fromLatin1(path));
+        return value.trimmed().isEmpty() ? fallback : value;
+    };
+    const QString ink = valueOr("InputPanel/NormalColor", QStringLiteral("#000000ff"));
+    const QString accent = valueOr("InputPanel/HighlightCandidateColor", QStringLiteral("#ffffffff"));
+    const QString background = valueOr("InputPanel/Background/Color", QStringLiteral("#ffffffff"));
+    const QImage activeIcon = solidIcon(accent, QStringLiteral("#ffffffff"), 22);
+    const QImage inactiveIcon = solidIcon(ink, QStringLiteral("#000000ff"), 22);
+    const QImage barImage = solidIcon(background, QStringLiteral("#ffffffff"), 8);
+    if (!writeCompanionPng(dir, QStringLiteral("t9-active.png"), activeIcon, error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive.png"), inactiveIcon, error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-en.png"), inactiveIcon, error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-bar.png"), barImage, error)) {
+        return false;
+    }
+    images.active = QStringLiteral("t9-active.png");
+    images.inactive = QStringLiteral("t9-inactive.png");
+    images.eng = QStringLiteral("t9-en.png");
+    images.bar = QStringLiteral("t9-bar.png");
+
+    const QByteArray skinConf = fcitx4SkinConf(theme, images);
+    return writeFileAtomic(dir + QLatin1Char('/') + QStringLiteral("fcitx_skin.conf"), skinConf, perms0644(),
+                           error);
+}
 
 /// 将（主题配置 + 八组图片模式）物化为完整的主题目录（theme.conf + PNG）于 stagingDir，返回目录摘要。
 bool materializeTheme(const MaterializeInput &input, const QString &stagingDir, QString *digest, QString *error,
@@ -1839,6 +2102,17 @@ bool materializeTheme(const MaterializeInput &input, const QString &stagingDir, 
                          perms0644(), error)) {
         return false;
     }
+    if (input.framework == FcitxFramework::Fcitx4) {
+        SkinRecipeSet recipes;
+        std::array<SkinImageMode, kSkinImageRoleCount> modes{};
+        for (int i = 0; i < kSkinImageRoleCount; ++i) {
+            recipes.roles[static_cast<size_t>(i)] = input.roles[static_cast<size_t>(i)].recipe;
+            modes[static_cast<size_t>(i)] = input.roles[static_cast<size_t>(i)].mode;
+        }
+        if (!writeFcitx4Companion(theme, recipes, modes, stagingDir, error)) {
+            return false;
+        }
+    }
     if (!computeDirDigest(stagingDir, digest, error)) {
         return false;
     }
@@ -1847,8 +2121,9 @@ bool materializeTheme(const MaterializeInput &input, const QString &stagingDir, 
 }
 
 /// 从现有主题目录（严格解析 theme.conf + 校验引用 PNG）生成暂存目录（用于重置与导入）。
-bool stageRawTheme(const QString &sourceDir, const QString &stagingDir, SkinTheme *themeOut, QString *digest,
-                   QStringList *warnings, QString *error)
+bool stageRawTheme(const QString &sourceDir, const QString &stagingDir, FcitxFramework framework,
+                   const SkinRecipeSet *recipesIn, const std::array<SkinImageMode, kSkinImageRoleCount> *modesIn,
+                   SkinTheme *themeOut, QString *digest, QStringList *warnings, QString *error)
 {
     auto fail = [error](const QString &message) {
         if (error) {
@@ -1856,30 +2131,14 @@ bool stageRawTheme(const QString &sourceDir, const QString &stagingDir, SkinThem
         }
         return false;
     };
-    const QString confPath = sourceDir + QLatin1Char('/') + QStringLiteral("theme.conf");
-    const QFileInfo cfi(confPath);
-    if (cfi.isSymLink()) {
-        return fail(QStringLiteral("theme.conf 是符号链接"));
-    }
-    if (!cfi.exists() || !cfi.isFile()) {
-        return fail(QStringLiteral("缺少 theme.conf"));
-    }
-    QByteArray conf;
-    QString rerr;
-    if (!readFileLimited(confPath, kMaxThemeConfBytes, &conf, &rerr)) {
-        return fail(rerr);
-    }
+    const QString sourceId = QFileInfo(sourceDir).fileName();
     SkinTheme theme;
-    QString perr;
-    QStringList unknown;
     QStringList warn;
-    if (!SkinTheme::parse(conf, &theme, &perr, &unknown, &warn, false)) {
-        return fail(QStringLiteral("theme.conf 解析失败：") + perr);
+    QString loadErr;
+    if (!loadThemeConfigFromDir(sourceDir, sourceId, framework, false, &theme, &warn, &loadErr)) {
+        return fail(loadErr);
     }
     if (warnings) {
-        if (!unknown.isEmpty()) {
-            warnings->append(QStringLiteral("已忽略未知键：") + unknown.join(QStringLiteral(", ")));
-        }
         warnings->append(warn);
     }
     QString nerr;
@@ -1905,6 +2164,15 @@ bool stageRawTheme(const QString &sourceDir, const QString &stagingDir, SkinThem
     if (!writeFileAtomic(stagingDir + QLatin1Char('/') + QStringLiteral("theme.conf"), theme.serialize(),
                          perms0644(), error)) {
         return false;
+    }
+    if (framework == FcitxFramework::Fcitx4) {
+        const SkinRecipeSet inferredRecipes = skinInferRecipes(theme);
+        const auto inferredModes = skinInferModes(theme);
+        const SkinRecipeSet &recipes = recipesIn ? *recipesIn : inferredRecipes;
+        const auto &modes = modesIn ? *modesIn : inferredModes;
+        if (!writeFcitx4Companion(theme, recipes, modes, stagingDir, error)) {
+            return false;
+        }
     }
     if (!computeDirDigest(stagingDir, digest, error)) {
         return false;
@@ -1946,7 +2214,7 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
         return IniPrepareStatus::Ok;
     }
     if (cui.exists && !cui.valid) {
-        *error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        *error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(cui.label, cui.error);
         return IniPrepareStatus::Error;
     }
     QList<SkinIniChange> changes;
@@ -1960,7 +2228,7 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
     }
     const SkinIniPatchResult pr = SkinIni::patch(cui.bytes, changes);
     if (!pr.ok) {
-        *error = QStringLiteral("修补 classicui.conf 失败：") + pr.error;
+        *error = QStringLiteral("修补 %1 失败：%2").arg(cui.label, pr.error);
         return IniPrepareStatus::Error;
     }
     out->newContent = pr.content;
@@ -1990,8 +2258,8 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
             const bool curHas = cui.values.contains(req.key);
             const QString curVal = cui.values.value(req.key);
             if (slot.present != curHas || (slot.present && slot.value != curVal)) {
-                conflicts.append(QStringLiteral("classicui.conf 的键 %1 已被外部修改（上次写入：%2；当前：%3）")
-                                     .arg(req.key,
+                conflicts.append(QStringLiteral("%1 的键 %2 已被外部修改（上次写入：%3；当前：%4）")
+                                     .arg(cui.label, req.key,
                                           slot.present ? QStringLiteral("存在，值 \"%1\"").arg(slot.value)
                                                        : QStringLiteral("不存在"),
                                           curHas ? QStringLiteral("存在，值 \"%1\"").arg(curVal)
@@ -2013,6 +2281,31 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
 SkinReloadResult defaultReloadClassicUi(const StoreEnv &env)
 {
     SkinReloadResult r;
+    if (env.framework == FcitxFramework::Fcitx4) {
+        QProcess process;
+        process.start(QStringLiteral("fcitx-remote"), QStringList{QStringLiteral("-r")});
+        if (!process.waitForStarted(800)) {
+            r.status = SkinReloadStatus::Skipped;
+            r.detail = QStringLiteral("未找到或无法启动 fcitx-remote，未执行重载；配置已保存，将在 fcitx4 下次加载时生效");
+            return r;
+        }
+        if (!process.waitForFinished(1500)) {
+            process.kill();
+            process.waitForFinished(300);
+            r.status = SkinReloadStatus::Unverified;
+            r.detail = QStringLiteral("fcitx-remote -r 重载超时，无法确认 fcitx4 已重载；配置已保存");
+            return r;
+        }
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            r.status = SkinReloadStatus::Failed;
+            r.detail = QStringLiteral("重载 fcitx4 classicui 配置失败（fcitx-remote -r 退出码 %1）")
+                           .arg(process.exitCode());
+            return r;
+        }
+        r.status = SkinReloadStatus::Reloaded;
+        r.detail = QStringLiteral("fcitx4 已重载 classicui 配置");
+        return r;
+    }
     const QString explicitAddress = env.dbusSessionAddress.trimmed();
     const QString processAddress = qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").trimmed();
     const bool useExplicitBus = !explicitAddress.isEmpty() && explicitAddress != processAddress;
@@ -2250,7 +2543,7 @@ SkinOperationResult executeCommit(const StoreEnv &env, const StoreState &oldStat
             mode = iniFi.permissions();
         }
         if (!mkdirp(env.confDir) || !writeFileAtomic(env.classicuiPath, plan.newIniContent, mode, &err)) {
-            return abortWith(QStringLiteral("写入 classicui.conf 失败：") + err);
+            return abortWith(QStringLiteral("写入 %1 失败：%2").arg(env.configLabel, err));
         }
         const QByteArray oldIni = plan.oldIniContent;
         const bool oldExisted = plan.oldIniExisted;
@@ -2279,10 +2572,16 @@ SkinOperationResult executeCommit(const StoreEnv &env, const StoreState &oldStat
         res.reload = handler ? handler() : defaultReloadClassicUi(env);
         switch (res.reload.status) {
         case SkinReloadStatus::Failed:
-            res.warnings.append(QStringLiteral("皮肤文件已保存，但 fcitx5 重载失败：") + res.reload.detail);
+            res.warnings.append(QStringLiteral("皮肤文件已保存，但 %1 重载失败：%2")
+                                    .arg(env.framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx4")
+                                                                                   : QStringLiteral("fcitx5"),
+                                         res.reload.detail));
             break;
         case SkinReloadStatus::Unverified:
-            res.warnings.append(QStringLiteral("皮肤文件已保存，但无法确认 fcitx5 已重载：") + res.reload.detail);
+            res.warnings.append(QStringLiteral("皮肤文件已保存，但无法确认 %1 已重载：%2")
+                                    .arg(env.framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx4")
+                                                                                   : QStringLiteral("fcitx5"),
+                                         res.reload.detail));
             break;
         case SkinReloadStatus::Skipped:
             res.warnings.append(QStringLiteral("皮肤文件已保存；未执行重载：") + res.reload.detail);
@@ -2392,7 +2691,7 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        return fail(QStringLiteral("classicui.conf 解析失败，无法安全回滚：") + cui.error);
+        return fail(QStringLiteral("%1 解析失败，无法安全回滚：%2").arg(env.configLabel, cui.error));
     }
     const QString txDir = env.backupsRoot + QLatin1Char('/') + txId;
 
@@ -2405,8 +2704,8 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
         const bool curHas = cui.values.contains(e.key);
         const QString curVal = cui.values.value(e.key);
         if (!curHas || curVal != e.newValue) {
-            conflicts.append(QStringLiteral("classicui.conf 的键 %1 当前值已被外部修改（事务写入值：%2；当前：%3）")
-                                 .arg(e.key, e.newValue,
+            conflicts.append(QStringLiteral("%1 的键 %2 当前值已被外部修改（事务写入值：%3；当前：%4）")
+                                 .arg(env.configLabel, e.key, e.newValue,
                                       curHas ? QStringLiteral("\"%1\"").arg(curVal) : QStringLiteral("不存在")));
         }
     }
@@ -2452,12 +2751,12 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
     if (!changes.isEmpty()) {
         const SkinIniPatchResult pr = SkinIni::patch(cui.bytes, changes);
         if (!pr.ok) {
-            return fail(QStringLiteral("恢复 classicui.conf 失败：") + pr.error);
+            return fail(QStringLiteral("恢复 %1 失败：%2").arg(env.configLabel, pr.error));
         }
         if (!tx.classicUiFileExisted && pr.content.isEmpty()) {
             if (cui.exists) {
                 if (!QFile::remove(env.classicuiPath)) {
-                    return fail(QStringLiteral("无法删除恢复后的空 classicui.conf"));
+                    return fail(QStringLiteral("无法删除恢复后的空 %1").arg(env.configLabel));
                 }
                 iniChanged = true;
                 changedPaths.append(env.classicuiPath);
@@ -2469,7 +2768,7 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
                 mode = iniFi.permissions();
             }
             if (!mkdirp(env.confDir) || !writeFileAtomic(env.classicuiPath, pr.content, mode, &err)) {
-                return fail(QStringLiteral("恢复 classicui.conf 失败：") + err);
+                return fail(QStringLiteral("恢复 %1 失败：%2").arg(env.configLabel, err));
             }
             iniChanged = true;
             changedPaths.append(env.classicuiPath);
@@ -2554,10 +2853,12 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
             *reloadOut = rr;
         }
         if (warningsOut) {
+            const QString fw = env.framework == FcitxFramework::Fcitx4 ? QStringLiteral("fcitx4")
+                                                                       : QStringLiteral("fcitx5");
             if (rr.status == SkinReloadStatus::Failed) {
-                warningsOut->append(QStringLiteral("回滚已写入，但 fcitx5 重载失败：") + rr.detail);
+                warningsOut->append(QStringLiteral("回滚已写入，但 %1 重载失败：%2").arg(fw, rr.detail));
             } else if (rr.status == SkinReloadStatus::Unverified) {
-                warningsOut->append(QStringLiteral("回滚已写入，但无法确认 fcitx5 已重载：") + rr.detail);
+                warningsOut->append(QStringLiteral("回滚已写入，但无法确认 %1 已重载：%2").arg(fw, rr.detail));
             } else if (rr.status == SkinReloadStatus::Skipped) {
                 warningsOut->append(QStringLiteral("回滚已写入；未执行重载：") + rr.detail);
             }
@@ -2654,7 +2955,7 @@ SkinLibrary SkinStore::library() const
             e.description = snap.parseOk ? snap.theme.value(QStringLiteral("Metadata/Description")) : QString();
             e.descriptionZh = snap.parseOk ? snap.theme.value(QStringLiteral("Metadata/Description[zh_CN]")) : QString();
             e.active = cui.valid && cui.theme == id;
-            e.activeDark = cui.valid && cui.darkTheme == id;
+            e.activeDark = env.supportsDark && cui.valid && cui.darkTheme == id;
             lib.themes.append(e);
         }
     }
@@ -2684,29 +2985,30 @@ SkinLibrary SkinStore::library() const
         e.description = d.valid ? d.theme.value(QStringLiteral("Metadata/Description")) : QString();
         e.descriptionZh = d.valid ? d.theme.value(QStringLiteral("Metadata/Description[zh_CN]")) : QString();
         e.active = cui.valid && cui.theme == d.id;
-        e.activeDark = cui.valid && cui.darkTheme == d.id;
+        e.activeDark = env.supportsDark && cui.valid && cui.darkTheme == d.id;
         lib.themes.append(e);
     }
 
     if (cui.valid) {
         lib.activeTheme = cui.theme;
-        lib.activeDarkTheme = cui.darkTheme;
-        lib.useDarkTheme = cui.useDark;
+        lib.activeDarkTheme = env.supportsDark ? cui.darkTheme : QString();
+        lib.useDarkTheme = env.supportsDark && cui.useDark;
         QSet<QString> known;
         for (const SkinThemeEntry &e : lib.themes) {
             known.insert(e.id);
         }
-        if (cui.theme != QLatin1String("default") && !cui.theme.isEmpty() && !known.contains(cui.theme)) {
+        if (cui.theme != env.defaultTheme && !cui.theme.isEmpty() && !known.contains(cui.theme)) {
             lib.warnings.append(
-                QStringLiteral("classicui.conf 引用的主题 \"%1\" 未找到（fcitx 将回退默认样式）").arg(cui.theme));
+                QStringLiteral("%1 引用的主题 \"%2\" 未找到（fcitx 将回退默认样式）").arg(env.configLabel, cui.theme));
         }
-        if (cui.useDark && cui.darkTheme != QLatin1String("default-dark") && !cui.darkTheme.isEmpty()
+        if (env.supportsDark && cui.useDark && cui.darkTheme != env.defaultDarkTheme && !cui.darkTheme.isEmpty()
             && !known.contains(cui.darkTheme)) {
             lib.warnings.append(
-                QStringLiteral("classicui.conf 引用的深色主题 \"%1\" 未找到（fcitx 将回退默认样式）").arg(cui.darkTheme));
+                QStringLiteral("%1 引用的深色主题 \"%2\" 未找到（fcitx 将回退默认样式）")
+                    .arg(env.configLabel, cui.darkTheme));
         }
     } else {
-        lib.warnings.append(QStringLiteral("classicui.conf 无法解析：") + cui.error);
+        lib.warnings.append(QStringLiteral("%1 无法解析：%2").arg(env.configLabel, cui.error));
     }
 
     // classicui.conf 中由本库写入的受管键若被外部修改/删除，同样视为外部变更（写操作会拒绝静默覆盖）。
@@ -2718,9 +3020,10 @@ SkinLibrary SkinStore::library() const
             const QString curVal = cui.values.value(key);
             if (slot.present != curHas || (slot.present && slot.value != curVal)) {
                 lib.hasExternalChanges = true;
-                lib.warnings.append(QStringLiteral("classicui.conf 的键 %1 已被外部修改（上次写入：%2；当前：%3）")
-                                        .arg(key, slot.present ? QStringLiteral("存在，值 \"%1\"").arg(slot.value)
-                                                               : QStringLiteral("不存在"),
+                lib.warnings.append(QStringLiteral("%1 的键 %2 已被外部修改（上次写入：%3；当前：%4）")
+                                        .arg(env.configLabel, key,
+                                             slot.present ? QStringLiteral("存在，值 \"%1\"").arg(slot.value)
+                                                          : QStringLiteral("不存在"),
                                              curHas ? QStringLiteral("存在，值 \"%1\"").arg(curVal)
                                                     : QStringLiteral("不存在")));
             }
@@ -2869,7 +3172,7 @@ SkinOperationResult SkinStore::applyPreset(const QString &presetOrFamily, SkinPr
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     QString family = presetOrFamily.trimmed();
@@ -2884,7 +3187,9 @@ SkinOperationResult SkinStore::applyPreset(const QString &presetOrFamily, SkinPr
     const QString lightPreset = QStringLiteral("xiaobai-t9-%1-light").arg(family);
     const QString darkPreset = QStringLiteral("xiaobai-t9-%1-dark").arg(family);
     QStringList presetIds;
-    if (mode == SkinPresetApplyMode::Paired) {
+    if (!env.supportsDark) {
+        presetIds << (mode == SkinPresetApplyMode::DarkOnly ? darkPreset : lightPreset);
+    } else if (mode == SkinPresetApplyMode::Paired) {
         presetIds << lightPreset << darkPreset;
     } else if (mode == SkinPresetApplyMode::LightOnly) {
         presetIds << lightPreset;
@@ -2952,6 +3257,7 @@ SkinOperationResult SkinStore::applyPreset(const QString &presetOrFamily, SkinPr
             return res;
         }
         MaterializeInput mi;
+        mi.framework = env.framework;
         mi.theme = ptheme;
         for (int i = 0; i < kSkinImageRoleCount; ++i) {
             mi.roles[static_cast<size_t>(i)].mode = pmodes[static_cast<size_t>(i)];
@@ -3014,19 +3320,22 @@ SkinOperationResult SkinStore::applyPreset(const QString &presetOrFamily, SkinPr
     QList<IniRequest> reqs;
     QString themeTarget;
     bool anyActive = false;
-    if (mode == SkinPresetApplyMode::Paired) {
+    if (!env.supportsDark) {
+        themeTarget = targetByPreset.value(mode == SkinPresetApplyMode::DarkOnly ? darkPreset : lightPreset);
+        reqs << IniRequest{env.themeKey, true, themeTarget};
+    } else if (mode == SkinPresetApplyMode::Paired) {
         themeTarget = targetByPreset.value(lightPreset);
-        reqs << IniRequest{QStringLiteral("Theme"), true, themeTarget};
-        reqs << IniRequest{QStringLiteral("DarkTheme"), true, targetByPreset.value(darkPreset)};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("True")};
+        reqs << IniRequest{env.themeKey, true, themeTarget};
+        reqs << IniRequest{env.darkThemeKey, true, targetByPreset.value(darkPreset)};
+        reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("True")};
     } else if (mode == SkinPresetApplyMode::LightOnly) {
         themeTarget = targetByPreset.value(lightPreset);
-        reqs << IniRequest{QStringLiteral("Theme"), true, themeTarget};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+        reqs << IniRequest{env.themeKey, true, themeTarget};
+        reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
     } else {
         themeTarget = targetByPreset.value(darkPreset);
-        reqs << IniRequest{QStringLiteral("Theme"), true, themeTarget};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+        reqs << IniRequest{env.themeKey, true, themeTarget};
+        reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
     }
     IniPlan ini;
     QString iniErr;
@@ -3043,7 +3352,7 @@ SkinOperationResult SkinStore::applyPreset(const QString &presetOrFamily, SkinPr
         return res;
     }
     for (const PlanOp &op : ops) {
-        if (cui.valid && (cui.theme == op.id || (cui.useDark && cui.darkTheme == op.id))) {
+        if (cui.valid && (cui.theme == op.id || (env.supportsDark && cui.useDark && cui.darkTheme == op.id))) {
             anyActive = true;
         }
     }
@@ -3100,7 +3409,7 @@ SkinOperationResult SkinStore::applyTheme(const QString &themeId, bool force)
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     if (!skinIsValidThemeId(themeId)) {
@@ -3121,8 +3430,10 @@ SkinOperationResult SkinStore::applyTheme(const QString &themeId, bool force)
         return res;
     }
     QList<IniRequest> reqs;
-    reqs << IniRequest{QStringLiteral("Theme"), true, themeId};
-    reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+    reqs << IniRequest{env.themeKey, true, themeId};
+    if (env.supportsDark) {
+        reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
+    }
     IniPlan ini;
     QString iniErr;
     const IniPrepareStatus st = prepareIniPlan(cui, reqs, state.lastWritten, force, &ini, &iniErr);
@@ -3162,6 +3473,10 @@ SkinOperationResult SkinStore::applyThemePair(const QString &lightThemeId, const
         res.error = QStringLiteral("无法写入：") + env.blockers.join(QStringLiteral("；"));
         return res;
     }
+    if (!env.supportsDark) {
+        res.error = QStringLiteral("当前 fcitx4 基线仅支持单个皮肤，不支持深浅色配对");
+        return res;
+    }
     StoreState state;
     QString err;
     if (!loadState(env, &state, &err)) {
@@ -3170,7 +3485,7 @@ SkinOperationResult SkinStore::applyThemePair(const QString &lightThemeId, const
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     for (const QString &id : {lightThemeId, darkThemeId}) {
@@ -3193,9 +3508,9 @@ SkinOperationResult SkinStore::applyThemePair(const QString &lightThemeId, const
         }
     }
     QList<IniRequest> reqs;
-    reqs << IniRequest{QStringLiteral("Theme"), true, lightThemeId};
-    reqs << IniRequest{QStringLiteral("DarkTheme"), true, darkThemeId};
-    reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("True")};
+    reqs << IniRequest{env.themeKey, true, lightThemeId};
+    reqs << IniRequest{env.darkThemeKey, true, darkThemeId};
+    reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("True")};
     IniPlan ini;
     QString iniErr;
     const IniPrepareStatus st = prepareIniPlan(cui, reqs, state.lastWritten, force, &ini, &iniErr);
@@ -3242,7 +3557,7 @@ SkinOperationResult SkinStore::copyTheme(const QString &sourceId, const QString 
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     const ResolvedTheme rt = resolveTheme(env, state, sourceId);
@@ -3276,6 +3591,7 @@ SkinOperationResult SkinStore::copyTheme(const QString &sourceId, const QString 
     const QString newZh = requestedName.isEmpty() ? zhBase + QStringLiteral(" 副本") : requestedName;
 
     MaterializeInput mi;
+    mi.framework = env.framework;
     mi.theme = rt.theme;
     mi.existingDir = rt.dir;
     mi.theme.setValue(QStringLiteral("Metadata/Name"), newEn);
@@ -3336,8 +3652,10 @@ SkinOperationResult SkinStore::copyTheme(const QString &sourceId, const QString 
 
     QList<IniRequest> reqs;
     if (apply) {
-        reqs << IniRequest{QStringLiteral("Theme"), true, newId};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+        reqs << IniRequest{env.themeKey, true, newId};
+        if (env.supportsDark) {
+            reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
+        }
     }
     IniPlan ini;
     QString iniErr;
@@ -3438,7 +3756,7 @@ SkinOperationResult SkinStore::deleteTheme(const QString &themeId, bool force)
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法判断引用关系：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法判断引用关系：%2").arg(env.configLabel, cui.error);
         return res;
     }
     const StoredTheme old = state.themes.value(themeId);
@@ -3462,12 +3780,12 @@ SkinOperationResult SkinStore::deleteTheme(const QString &themeId, bool force)
         if (cui.theme == themeId) {
             QString target;
             resolveRebindTarget(env, state, old, themeId, false, &target);
-            reqs << IniRequest{QStringLiteral("Theme"), true, target};
+            reqs << IniRequest{env.themeKey, true, target};
         }
-        if (cui.darkTheme == themeId) {
+        if (env.supportsDark && cui.darkTheme == themeId) {
             QString target;
             resolveRebindTarget(env, state, old, themeId, true, &target);
-            reqs << IniRequest{QStringLiteral("DarkTheme"), true, target};
+            reqs << IniRequest{env.darkThemeKey, true, target};
         }
     }
     IniPlan ini;
@@ -3556,7 +3874,8 @@ SkinOperationResult SkinStore::resetTheme(const QString &themeId, bool force)
     QString stagedDigest;
     QStringList warnings;
     SkinTheme stagedTheme;
-    if (!stageRawTheme(baselineDir, stagedDir, &stagedTheme, &stagedDigest, &warnings, &err)) {
+    if (!stageRawTheme(baselineDir, stagedDir, env.framework, &old.baselineRecipes, &old.baselineModes,
+                       &stagedTheme, &stagedDigest, &warnings, &err)) {
         removeTree(env.stagingRoot + QLatin1Char('/') + txId);
         res.error = QStringLiteral("基线快照不可用：") + err;
         return res;
@@ -3580,7 +3899,9 @@ SkinOperationResult SkinStore::resetTheme(const QString &themeId, bool force)
     op.hasNew = true;
     CommitPlan plan;
     plan.ops.append(op);
-    plan.reload = cui.valid && (cui.theme == themeId || (cui.useDark && cui.darkTheme == themeId));
+    plan.reload = cui.valid
+                  && (cui.theme == themeId
+                      || (env.supportsDark && cui.useDark && cui.darkTheme == themeId));
     res = finalizeOperation(env, state, plan, QStringLiteral("reset"), themeId, QStringList{themeId}, txId,
                             reloadHandler_);
     res.warnings.append(warnings);
@@ -3624,6 +3945,7 @@ bool draftToMaterialize(const StoreEnv &env, const StoreState &state, const QStr
     };
     Q_UNUSED(state);
     *out = MaterializeInput();
+    out->framework = env.framework;
     out->theme = draft.theme;
     out->existingDir = env.themesRoot + QLatin1Char('/') + themeId;
     for (int i = 0; i < kSkinImageRoleCount; ++i) {
@@ -3705,7 +4027,7 @@ SkinOperationResult SkinStore::saveTheme(const QString &themeId, const SkinDraft
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     QString verr;
@@ -3772,8 +4094,10 @@ SkinOperationResult SkinStore::saveTheme(const QString &themeId, const SkinDraft
 
     QList<IniRequest> reqs;
     if (apply) {
-        reqs << IniRequest{QStringLiteral("Theme"), true, themeId};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+        reqs << IniRequest{env.themeKey, true, themeId};
+        if (env.supportsDark) {
+            reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
+        }
     }
     IniPlan ini;
     QString iniErr;
@@ -3789,7 +4113,8 @@ SkinOperationResult SkinStore::saveTheme(const QString &themeId, const SkinDraft
         res.error = iniErr;
         return res;
     }
-    const bool active = cui.valid && (cui.theme == themeId || (cui.useDark && cui.darkTheme == themeId));
+    const bool active =
+        cui.valid && (cui.theme == themeId || (env.supportsDark && cui.useDark && cui.darkTheme == themeId));
     CommitPlan plan;
     plan.ops.append(op);
     plan.hasIniRequests = ini.hasRequests;
@@ -3826,7 +4151,7 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
     }
     const ClassicUi cui = readClassicUi(env);
     if (cui.exists && !cui.valid) {
-        res.error = QStringLiteral("classicui.conf 解析失败，无法安全写入：") + cui.error;
+        res.error = QStringLiteral("%1 解析失败，无法安全写入：%2").arg(env.configLabel, cui.error);
         return res;
     }
     if (sourceDir.trimmed().isEmpty() || !QDir::isAbsolutePath(sourceDir)) {
@@ -4031,10 +4356,17 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
     SkinTheme parsedTheme;
     QStringList stageWarnings;
     if (!isPackage) {
-        // 先探测 theme.conf 是否可读，使错误信息更准确（实际解析在 stageRawTheme 中）。
-        const QFileInfo cfi(src + QStringLiteral("/theme.conf"));
-        if (cfi.isSymLink() || !cfi.exists() || !cfi.isFile()) {
+        // 先探测主题配置是否可读，使错误信息更准确（实际解析在 stageRawTheme 中）。
+        const bool hasCanonical = QFileInfo::exists(src + QStringLiteral("/theme.conf"))
+                                  || QFileInfo(src + QStringLiteral("/theme.conf")).isSymLink();
+        const bool hasFcitx4 = QFileInfo::exists(src + QStringLiteral("/fcitx_skin.conf"))
+                               || QFileInfo(src + QStringLiteral("/fcitx_skin.conf")).isSymLink();
+        if (env.framework != FcitxFramework::Fcitx4 && !hasCanonical) {
             res.error = QStringLiteral("旧式主题目录缺少 theme.conf：") + src;
+            return res;
+        }
+        if (env.framework == FcitxFramework::Fcitx4 && !hasCanonical && !hasFcitx4) {
+            res.error = QStringLiteral("旧式主题目录缺少 theme.conf 或 fcitx_skin.conf：") + src;
             return res;
         }
         const QSet<QString> allNames = [&entries]() {
@@ -4044,19 +4376,15 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
             }
             return s;
         }();
-        QByteArray confBytes;
-        QString rerr;
-        if (!readFileLimited(src + QStringLiteral("/theme.conf"), kMaxThemeConfBytes, &confBytes, &rerr)) {
-            res.error = rerr;
-            return res;
-        }
         SkinTheme tmpTheme;
+        QStringList preWarnings;
         QString perr;
-        QStringList unknown;
-        if (!SkinTheme::parse(confBytes, &tmpTheme, &perr, &unknown, nullptr, false)) {
-            res.error = QStringLiteral("theme.conf 解析失败：") + perr;
+        if (!loadThemeConfigFromDir(src, QFileInfo(src).fileName(), env.framework, false, &tmpTheme, &preWarnings,
+                                    &perr)) {
+            res.error = perr;
             return res;
         }
+        warnings.append(preWarnings);
         QString nerr;
         if (!tmpTheme.normalize(&nerr)) {
             res.error = QStringLiteral("主题校验失败：") + nerr;
@@ -4065,7 +4393,7 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
         const QStringList refs = referencedImages(tmpTheme);
         for (const QFileInfo &fi : entries) {
             const QString name = fi.fileName();
-            if (name == QLatin1String("theme.conf")) {
+            if (name == QLatin1String("theme.conf") || name == QLatin1String("fcitx_skin.conf")) {
                 continue;
             }
             if (refs.contains(name)) {
@@ -4080,7 +4408,7 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
     // 暂存（净化后的 theme.conf + 引用 PNG）
     const QString tempStage = stagingTx + QStringLiteral("/import");
     QString stagedDigest;
-    if (!stageRawTheme(src, tempStage, &parsedTheme, &stagedDigest, &stageWarnings, &err)) {
+    if (!stageRawTheme(src, tempStage, env.framework, nullptr, nullptr, &parsedTheme, &stagedDigest, &stageWarnings, &err)) {
         cleanupStaging();
         res.error = QStringLiteral("导入失败：") + err;
         return res;
@@ -4203,7 +4531,7 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
             }
             if (!QFile::copy(fi.absoluteFilePath(), stagedDir + QLatin1Char('/') + fi.fileName())) {
                 cleanupStaging();
-                res.error = QStringLiteral("复制图片失败：") + fi.fileName();
+                res.error = QStringLiteral("复制主题资源失败：") + fi.fileName();
                 return res;
             }
             QFile::setPermissions(stagedDir + QLatin1Char('/') + fi.fileName(), perms0644());
@@ -4212,6 +4540,13 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
             cleanupStaging();
             res.error = err;
             return res;
+        }
+        if (env.framework == FcitxFramework::Fcitx4) {
+            if (!writeFcitx4Companion(parsedTheme, recipes, modes, stagedDir, &err)) {
+                cleanupStaging();
+                res.error = err;
+                return res;
+            }
         }
         if (!computeDirDigest(stagedDir, &stagedDigest, &err)) {
             cleanupStaging();
@@ -4260,8 +4595,10 @@ SkinOperationResult SkinStore::importTheme(const QString &sourceDir, const QStri
 
     QList<IniRequest> reqs;
     if (apply) {
-        reqs << IniRequest{QStringLiteral("Theme"), true, newId};
-        reqs << IniRequest{QStringLiteral("UseDarkTheme"), true, QStringLiteral("False")};
+        reqs << IniRequest{env.themeKey, true, newId};
+        if (env.supportsDark) {
+            reqs << IniRequest{env.useDarkThemeKey, true, QStringLiteral("False")};
+        }
     }
     IniPlan ini;
     QString iniErr;
