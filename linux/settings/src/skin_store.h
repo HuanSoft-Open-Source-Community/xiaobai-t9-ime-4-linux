@@ -9,7 +9,7 @@
 //  - 状态/基线/备份/暂存位于主题库根下 .xiaobai-t9/{state.json,baselines,backups,staging}；
 //  - 所有写入仅用户 XDG，键级 INI 修补保留注释与其他键；
 //  - 外部/系统主题只读，可复制为受管主题，不可原地改写或删除；
-//  - 重载 fcitx5 走 D-Bus ReloadAddonConfig("classicui")，fcitx4 走 fcitx-remote -r。
+//  - 重载 fcitx5 走 D-Bus ReloadAddonConfig("classicui")，fcitx4 走 D-Bus ReloadAddonConfig("ui")。
 #pragma once
 
 #include "skin_theme.h"
@@ -171,7 +171,7 @@ class SkinStore {
 public:
     explicit SkinStore(const XdgPaths &paths, FcitxFramework framework = FcitxFramework::Fcitx5);
 
-    /// 注入重载处理（测试/集成用）；未设置时 fcitx5 使用 D-Bus，fcitx4 使用 fcitx-remote -r。
+    /// 注入重载处理（测试/集成用）；未设置时 fcitx5/fcitx4 均使用会话 D-Bus ReloadAddonConfig。
     void setReloadHandler(SkinReloadHandler handler);
     FcitxFramework framework() const { return framework_; }
 

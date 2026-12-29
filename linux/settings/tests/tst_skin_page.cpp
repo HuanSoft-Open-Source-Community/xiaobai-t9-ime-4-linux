@@ -32,6 +32,7 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QListView>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPoint>
 #include <QProcessEnvironment>
@@ -1102,6 +1103,36 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, readFile(f.conf()).contains("UseDarkTheme=False"));
         T9_CHECK(ctx, !page.previewImage().isNull());
         T9_CHECK(ctx, page.previewError().isEmpty());
+        // 重建主题列表后模型行数应与主题库一致，并用真实鼠标点击选中受管主题。
+        auto *list = page.findChild<QListView *>(QStringLiteral("skinList"));
+        T9_CHECK(ctx, list != nullptr && list->model() != nullptr);
+        if (list && list->model()) {
+            T9_CHECK_EQ(ctx, list->model()->rowCount(),
+                        page.library().presets.size() + page.library().themes.size());
+            int targetRow = -1;
+            for (int row = 0; row < list->model()->rowCount(); ++row) {
+                if (list->model()->index(row, 0).data(Qt::DisplayRole).toString().contains(QStringLiteral("我的主题"))) {
+                    targetRow = row;
+                    break;
+                }
+            }
+            T9_CHECK(ctx, targetRow >= 0);
+            if (targetRow >= 0) {
+                const QModelIndex index = list->model()->index(targetRow, 0);
+                const QRect rect = list->visualRect(index);
+                T9_CHECK(ctx, rect.isValid());
+                const QPointF localPos(rect.center());
+                const QPointF globalPos(list->viewport()->mapToGlobal(rect.center()));
+                QMouseEvent press(QEvent::MouseButtonPress, localPos, globalPos, Qt::LeftButton,
+                                  Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(list->viewport(), &press);
+                QMouseEvent release(QEvent::MouseButtonRelease, localPos, globalPos, Qt::LeftButton,
+                                    Qt::NoButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(list->viewport(), &release);
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+                T9_CHECK_EQ(ctx, page.selectedThemeId(), f.customId);
+            }
+        }
 
         // ---- 勾选深浅配对但主题无同族深色：回退单主题并附提示 ----
         T9_CHECK(ctx, selectRowContaining(&page, QStringLiteral("我的主题")));
