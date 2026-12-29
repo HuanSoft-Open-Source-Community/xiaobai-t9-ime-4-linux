@@ -9,7 +9,7 @@
   - 每项 42 px 高、圆角 8 px，未选中项不绘制卡片背景（`DStyledItemDelegate::NoNormalState`），仅悬停/选中时显示圆角高亮；
   - 导航图标在运行时按 `QPalette` 前景色/高亮文字色绘制（仪表盘、键盘、水滴、盾牌勾选、信息），亮/暗主题与两套工具链保持一致；
   - 选中项为内缩的蓝色圆角胶囊，文字与图标使用高亮前景色。
-- 底部状态栏显示最近一次操作结果；离线/只读模式在右侧显示“离线模式”标记，不再在各页面重复大段离线说明。
+- 底部状态栏显示最近一次操作结果；离线/只读模式仅在右侧显示“离线模式”标记。
 - 页面标题与主要操作放在同一行右侧（刷新、重新读取、应用等），页面内容尽量使用短标签，内部键名、路径与解释放进工具提示。
 - 页面由入口 `main.cpp` 通过 `registerPage(name, title, page)` 注册，外壳不硬编码具体页面。
 
@@ -97,4 +97,4 @@ t9-settings [--page status|t9|skin|diagnose|about] [--lang auto|zh_CN|en_US]
 
 ## 测试
 
-控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、紧凑 UI 契约、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。当前双平台全量测试结果见 [verification.md](verification.md)。
+控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、紧凑 UI 契约、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。

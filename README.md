@@ -12,21 +12,9 @@
 | `linux/src/`、`linux/include/` | 公共核心库 `libt9linux`：XDG 路径、环境探测、Rime/ fcitx 控制、事务文件、Onboard 适配等 |
 | `linux/resources/` | Onboard T9 布局、PNG/SVG 应用图标与 `.desktop` 入口 |
 | `linux/scripts/t9-onboard` | 软键盘启动包装器：部署用户布局、绘制用户背景、在 fcitx4 下部署随包 Rime Lua 运行库 |
-| `linux/vendor/rime-lua/` | 面向 fcitx4 / librime 1.4.0 的预构建 Rime Lua 运行库（仅部署到用户目录） |
+| `linux/vendor/rime-lua/` | 面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库构建脚本与源码补丁（二进制按需生成到 `.tmp/rime-lua`） |
 | `debian/` | Debian/`/opt/apps` 打包文件 |
-| `docs/` | 使用、构建与验证文档 |
-
-## 界面
-
-本轮重做了控制中心侧栏与页面信息密度：原生 DTK 侧栏使用图标 + 圆角选中态，页面移除大段规格说明，内部键名/路径下沉到提示，模糊音、图片组与颜色编辑收进可展开抽屉。
-
-| 状态概览 | T9 设置 | 皮肤 |
-| --- | --- | --- |
-| ![状态概览](docs/images/settings-status.png) | ![T9 设置](docs/images/settings-t9.png) | ![皮肤](docs/images/settings-skin.png) |
-
-| 诊断与修复 | 关于 | 安装器 |
-| --- | --- | --- |
-| ![诊断与修复](docs/images/settings-diagnose.png) | ![关于](docs/images/settings-about.png) | ![安装器](docs/images/installer-page0-check.png) |
+| `docs/` | 使用、构建与打包文档 |
 
 ## 设计边界
 
@@ -38,6 +26,12 @@
 ## 构建
 
 依赖：CMake ≥ 3.16、C++17 编译器、Qt 6（Core/DBus/Gui/Widgets）与 DTK 6（Core/Widget），或 Qt 5.11+ 与 DTK 5；构建翻译需要 `lrelease`。
+
+可选：生成面向 UOS 20 / fcitx4 的 Rime Lua 运行库到 `.tmp/rime-lua`（未生成时安装树不包含该运行库）：
+
+```bash
+bash linux/vendor/rime-lua/build-rime-lua.sh
+```
 
 ```bash
 # 自动检测工具链并执行 配置 → 构建 → 测试
@@ -93,9 +87,8 @@ t9-installer --check
 - [安装器](docs/installer.md)
 - [公共核心库](docs/core-library.md)
 - [构建、安装与打包](docs/packaging.md)
-- [双平台验证记录](docs/verification.md)
 - [许可证与第三方组件](docs/licensing.md)
 
 ## 许可证
 
-GPL-3.0-or-later。方案负载与随包第三方组件的许可说明见 [docs/licensing.md](docs/licensing.md)。
+GPL-3.0-or-later。方案负载与第三方组件的许可说明见 [docs/licensing.md](docs/licensing.md)。

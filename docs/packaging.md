@@ -2,10 +2,20 @@
 
 ## 工具链
 
-- 主树已在 Deepin 25（Qt 6.8 / DTK 6.7.52）与 UOS 20（Qt 5.11.3 / DTK 5.6.16）验证。
+- 支持 Deepin 25（Qt 6.8 / DTK 6.7）与 UOS 20（Qt 5.11 / DTK 5.6）。
 - Qt 与 DTK 主版本必须一致，可通过 `-DT9_QT_MAJOR` 与 `-DT9_DTK_MAJOR` 显式指定；`AUTO` 优先 Qt6/DTK6，找不到时回退 Qt5/DTK5。
 - CMake 最低版本 3.16，C++17；Qt5 最低要求 5.11。
 - 翻译目录：`linux/translations/{t9-installer,t9-settings}_{zh_CN,en_US}.ts`，使用 `lrelease` 生成 4 个 `.qm`；`t9-update-translations` 目标可重新提取源文案。
+
+## Rime Lua 运行库
+
+面向 UOS 20 / fcitx4 的 Rime Lua 运行库不纳入源码仓库，按需用脚本下载源码并构建到仓库根目录的 `.tmp/rime-lua`：
+
+```bash
+bash linux/vendor/rime-lua/build-rime-lua.sh
+```
+
+CMake 配置默认查找 `.tmp/rime-lua`，并在目录存在 `manifest.json` 时把它安装到 `<prefix>/lib/t9linux/rime-lua`；未生成时构建与测试仍可进行，只是安装树不包含该运行库。也可通过 `-DT9_RIME_RUNTIME_DIR=<目录>` 指定其他已构建的运行库目录。
 
 ## 构建命令
 
@@ -38,7 +48,7 @@ ctest --test-dir .tmp/build-uos --output-on-failure
 <prefix>/include/t9linux/*.h
 <prefix>/lib/libt9linux.a
 <prefix>/lib/cmake/t9linux/*.cmake
-<prefix>/lib/t9linux/rime-lua/{fcitx-rime.so,librime.so.1,librime.so.1.4.0,manifest.json}
+<prefix>/lib/t9linux/rime-lua/{fcitx-rime.so,librime.so.1,librime.so.1.4.0,manifest.json}  # 已生成 .tmp/rime-lua 时
 <prefix>/share/t9linux/scheme/...           # Rime 方案负载
 <prefix>/share/t9linux/onboard/...          # Onboard 布局与 SVG
 <prefix>/share/t9linux/i18n/*.qm            # 4 个翻译文件
@@ -57,10 +67,10 @@ ctest --test-dir .tmp/build-uos --output-on-failure
 - 包名：`cn.org.huansoft.xiaobai-t9-ime`；`debian/rules` 调用 CMake 并将安装树暂存到 `debian/.../opt/apps/cn.org.huansoft.xiaobai-t9-ime/files/`。
 - `linux/scripts/stage-apps-layout.sh` 生成 `entries/applications/*.desktop` 与 `entries/icons/...`，把 `Exec` 改写为 `/opt/apps/<appid>/files/bin/...`。
 - `debian/links` 将桌面入口与图标链接到 `/usr/share/applications` 与 `/usr/share/icons/hicolor/scalable/apps`，供启动台发现；`StartupWMClass` 与 `app_identity` 一致。
-- 当前仓库未重新打包 `.deb`；`debian/changelog` 版本保持原有冻结基线。打包前请按需更新 `debian/changelog` 并运行 `dpkg-buildpackage -us -uc -b`。
+- 需要随包分发 fcitx4 运行库时，先执行 `bash linux/vendor/rime-lua/build-rime-lua.sh` 生成 `.tmp/rime-lua`，再更新 `debian/changelog` 并运行 `dpkg-buildpackage -us -uc -b`。
 
 ## 资源与安全
 
 - 方案负载在 `scheme/manifest.json` 中列出；安装器不修改系统共享 Rime 数据。
-- 随包 `linux/vendor/rime-lua/` 仅在 fcitx4 环境部署到用户目录，重建脚本与哈希见该目录及 [licensing.md](licensing.md)。
+- `linux/vendor/rime-lua/` 只保存构建脚本与源码补丁，二进制生成到 `.tmp/rime-lua`；安装后的运行库仅在 fcitx4 环境部署到用户目录。许可说明见 [licensing.md](licensing.md)。
 - 图标同时提供 SVG 与 16/24/32/48/64/128/256 PNG，避免旧 DTK 的 SVG 图标缓存写入用户缓存目录。

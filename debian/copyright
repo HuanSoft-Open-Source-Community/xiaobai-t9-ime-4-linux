@@ -4,9 +4,10 @@ Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
  https://github.com/xiaobai9978/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
  上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 GPL-3+ 提供
  （与上游 GPLv3 及随包 GPL-2+ 的 fcitx-rime 兼容；根目录 LICENSE 为 GPLv3 全文）。
- 本包在 linux/vendor/rime-lua/ 中随包分发面向 fcitx4 / librime 1.4.0 预构建的
-  Rime Lua 运行库（fcitx-rime、librime 合入 librime-lua 与 Lua 5.3.6），
- 仅在运行期部署到当前用户的 XDG 目录，不修改系统文件。
+ 源码仓库不存放二进制；面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库
+ （fcitx-rime、librime 合入 librime-lua 与 Lua 5.3.6）由
+ linux/vendor/rime-lua/build-rime-lua.sh 按需构建到 .tmp/rime-lua，
+ 打包时随安装树分发，运行期仅部署到当前用户的 XDG 目录，不修改系统文件。
 
 Files: *
 Copyright: 2026 燕戏竹林 <cym666xx@163.com>
@@ -18,17 +19,17 @@ License: GPL-3+
 Comment: 方案负载（含 manifest.json、default.custom.yaml 模板、词典与 Lua 脚本）
  派生自上游小白 T9 项目 output/data/。
 
-Files: linux/vendor/rime-lua/fcitx-rime.so
+Files: .tmp/rime-lua/fcitx-rime.so
 Copyright: fcitx-rime contributors
 License: GPL-2+
-Comment: fcitx-rime 0.3.2，https://github.com/fcitx/fcitx-rime。
+Comment: fcitx-rime 0.3.2，https://github.com/fcitx/fcitx-rime；由 build-rime-lua.sh 构建生成。
 
-Files: linux/vendor/rime-lua/librime.so.1 linux/vendor/rime-lua/librime.so.1.4.0
+Files: .tmp/rime-lua/librime.so.1 .tmp/rime-lua/librime.so.1.4.0
 Copyright: Rime contributors; hchunhui; Lua.org, PUC-Rio
 License: BSD-3-Clause and MIT
 Comment: librime 1.4.0（BSD-3-Clause，https://github.com/rime/librime）合入
  librime-lua d284336（BSD-3-Clause，https://github.com/hchunhui/librime-lua）与
- Lua 5.3.6（MIT，https://www.lua.org/）。
+ Lua 5.3.6（MIT，https://www.lua.org/）；由 build-rime-lua.sh 构建生成。
 
 Files: linux/vendor/rime-lua/librime-lua-1.4.0.patch
 Copyright: hchunhui; 2026 燕戏竹林 <cym666xx@163.com>

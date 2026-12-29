@@ -3,18 +3,51 @@
 # 构建 UOS 20（fcitx4 + librime 1.4.0）兼容的随包 Rime Lua 运行库：
 #   - librime 1.4.0 合入 librime-lua d284336（Lua 5.3.6 内置），生成 librime.so.1.4.0；
 #   - fcitx-rime 0.3.2 链接上述 librime（RUNPATH=$ORIGIN），生成 fcitx-rime.so；
-#   - 输出到本目录：fcitx-rime.so、librime.so.1.4.0、librime.so.1（软链）与 manifest.json。
+#   - 输出到仓库根目录 .tmp/rime-lua：fcitx-rime.so、librime.so.1.4.0、librime.so.1（软链）与 manifest.json。
+# 二进制产物不纳入源码仓库，按需生成到 .tmp。
 #
 # 需要：UOS 20 / Debian 系 fcitx4 开发包（fcitx-libs-dev）、libboost-{filesystem,regex,system,locale}-dev、
 # libglog-dev、libyaml-cpp-dev、libleveldb-dev、libmarisa-dev、libopencc-dev、libgflags-dev、
 # liblua5.3-dev、ninja-build、cmake、pkg-config、curl、patchelf。
-# 用法：bash build-rime-lua.sh [工作目录，默认 .tmp/rime-lua-build]
+# 用法：bash build-rime-lua.sh [--output <目录>] [--work <目录>]
+#   默认 --output <仓库根>/.tmp/rime-lua，--work <仓库根>/.tmp/rime-lua-build
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=${1:-"$PWD/.tmp/rime-lua-build"}
+ROOT=$(cd "$HERE/../../.." && pwd)
+OUTPUT="$ROOT/.tmp/rime-lua"
+WORK="$ROOT/.tmp/rime-lua-build"
+
+usage() {
+    cat <<'EOF'
+用法：build-rime-lua.sh [--output <目录>] [--work <目录>]
+
+  --output <目录>  运行库输出目录（默认 <仓库根>/.tmp/rime-lua）
+  --work <目录>    源码下载与构建目录（默认 <仓库根>/.tmp/rime-lua-build）
+  -h, --help       显示此帮助
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --output)
+            [[ $# -ge 2 ]] || { echo "build-rime-lua.sh: --output 需要参数" >&2; exit 1; }
+            OUTPUT="$2"; shift 2 ;;
+        --work)
+            [[ $# -ge 2 ]] || { echo "build-rime-lua.sh: --work 需要参数" >&2; exit 1; }
+            WORK="$2"; shift 2 ;;
+        -h|--help)
+            usage; exit 0 ;;
+        *)
+            echo "build-rime-lua.sh: 未知选项：$1（使用 --help 查看帮助）" >&2
+            exit 1 ;;
+    esac
+done
+
+OUTPUT=$(realpath -m -- "$OUTPUT")
+WORK=$(realpath -m -- "$WORK")
 STAGE="$WORK/stage"
-mkdir -p "$WORK/src" "$WORK/logs" "$STAGE"
+mkdir -p "$WORK/src" "$WORK/logs" "$STAGE" "$OUTPUT"
 cd "$WORK/src"
 
 fetch() {
@@ -84,12 +117,13 @@ cmake -S fcitx-rime -B "$WORK/build-fcitx-rime" -G Ninja \
 ninja -C "$WORK/build-fcitx-rime" > "$WORK/logs/fcitx-rime-build.log" 2>&1
 
 # 只安装运行期需要的三个文件；fcitx-rime.so 的 RUNPATH 已是 $ORIGIN。
-cp -f "$WORK/build-fcitx-rime/src/fcitx-rime.so" "$HERE/fcitx-rime.so"
-cp -f "$STAGE/lib/librime.so.1.4.0" "$HERE/librime.so.1.4.0"
-ln -sfn librime.so.1.4.0 "$HERE/librime.so.1"
-chmod 0755 "$HERE/fcitx-rime.so" "$HERE/librime.so.1.4.0"
+rm -f "$OUTPUT/fcitx-rime.so" "$OUTPUT/librime.so.1" "$OUTPUT/librime.so.1.4.0" "$OUTPUT/manifest.json"
+cp -f "$WORK/build-fcitx-rime/src/fcitx-rime.so" "$OUTPUT/fcitx-rime.so"
+cp -f "$STAGE/lib/librime.so.1.4.0" "$OUTPUT/librime.so.1.4.0"
+ln -sfn librime.so.1.4.0 "$OUTPUT/librime.so.1"
+chmod 0755 "$OUTPUT/fcitx-rime.so" "$OUTPUT/librime.so.1.4.0"
 
-python3 - "$HERE" <<'PY'
+python3 - "$OUTPUT" <<'PY'
 import hashlib, json, os, sys
 d = sys.argv[1]
 files = []
@@ -105,4 +139,4 @@ manifest = {
 open(os.path.join(d, "manifest.json"), "w", encoding="utf-8").write(
     json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 PY
-echo "runtime built into $HERE"
+echo "runtime built into $OUTPUT"
