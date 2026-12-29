@@ -177,7 +177,8 @@ bool DependencyInstaller::isValidPackageName(const QString &name)
 
 QString DependencyInstaller::packageForEnvironment(const Environment &environment, const QString &packageName)
 {
-    if (!isUosEnvironment(environment)) {
+    // UOS 20（Debian 10 基线）与 KOS V10（Ubuntu 20.04 基线）使用同一套官方源包名。
+    if (!isUosEnvironment(environment) && !isKylinV10Environment(environment)) {
         return packageName;
     }
     if (packageName == QLatin1String("rime-prelude") || packageName == QLatin1String("rime-essay")) {
@@ -186,7 +187,7 @@ QString DependencyInstaller::packageForEnvironment(const Environment &environmen
     if (packageName == QLatin1String("rime-data-stroke")) {
         return QStringLiteral("librime-data-stroke");
     }
-    // UOS 20 方案数据包的官方源命名（librime-data-*）。
+    // UOS 20 / KOS V10 方案数据包的官方源命名（librime-data-*）。
     if (packageName == QLatin1String("rime-data-bopomofo")) {
         return QStringLiteral("librime-data-bopomofo");
     }
@@ -217,12 +218,13 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
 {
     QStringList packages;
     const bool uos = isUosEnvironment(environment);
+    const bool fcitx4Default = uos || isKylinV10Environment(environment);
     const auto addPackage = [&environment, &packages](const QString &packageName) {
         appendUnique(packages, packageForEnvironment(environment, packageName));
     };
 
-    // fcitx 框架与 Rime 插件。UOS V20 只按 fcitx4 栈验收，不产生任何 fcitx5 建议。
-    if (uos) {
+    // fcitx 框架与 Rime 插件。UOS V20 / KOS V10 只按 fcitx4 栈验收，不产生 fcitx5 建议。
+    if (fcitx4Default) {
         if (!environment.fcitx4.installed) {
             addPackage(QStringLiteral("fcitx"));
             addPackage(QStringLiteral("fcitx-rime"));
@@ -237,7 +239,7 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
             addPackage(QStringLiteral("fcitx5-rime"));
         }
         if (environment.fcitx4.installed && !environment.fcitx4.rimeAddonAvailable) {
-            // UOS V20 使用 fcitx-rime 包名。
+            // UOS V20 / KOS V10 使用 fcitx-rime 包名。
             addPackage(QStringLiteral("fcitx-rime"));
         }
     }
@@ -300,7 +302,7 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
         } else {
             continue;
         }
-        // UOS 20 官方源包名为 librime-data-*；经 packageForEnvironment 转换，
+        // UOS 20 / KOS V10 官方源包名为 librime-data-*；经 packageForEnvironment 转换，
         // 其它环境原样返回。
         addPackage(package);
     }

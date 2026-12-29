@@ -183,6 +183,30 @@ int main()
         T9_CHECK(ctx, !isUosEnvironment(mismatched));
     }
 
+    // ---------- KOS V10 识别：ID=kylin + VERSION_ID=v10，默认优先 fcitx4 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("tst_env_kylin_v10"));
+        writeFile(f.sysroot + "/etc/os-release",
+                  "PRETTY_NAME=\"Kylin V10 SP1\"\nVERSION_ID=\"v10\"\nID=kylin\n");
+        ProbeOptions options;
+        options.environment = f.env;
+        options.detectRunning = false;
+        const Environment env = EnvironmentProbe::detect(options);
+        T9_CHECK(ctx, env.osId == QStringLiteral("kylin"));
+        T9_CHECK(ctx, env.osVersionId == QStringLiteral("v10"));
+        T9_CHECK(ctx, isKylinV10Environment(env));
+        T9_CHECK(ctx, !isUosEnvironment(env));
+        T9_CHECK(ctx, env.activeFramework == FcitxFramework::Fcitx4);
+        Environment v11 = env;
+        v11.osVersionId = QStringLiteral("v11");
+        T9_CHECK(ctx, !isKylinV10Environment(v11));
+        Environment openkylin;
+        openkylin.osId = QStringLiteral("openkylin");
+        openkylin.osPrettyName = QStringLiteral("OpenKylin 2.0");
+        openkylin.osVersionId = QStringLiteral("2.0");
+        T9_CHECK(ctx, !isKylinV10Environment(openkylin));
+    }
+
     // ---------- UOS 仅有 fcitx5 时：不选择 fcitx5，提示缺少 fcitx4 ----------
     {
         Fixture f = makeFixture(QStringLiteral("tst_env_uos_only_fcitx5"));

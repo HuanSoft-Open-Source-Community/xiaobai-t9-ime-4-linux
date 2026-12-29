@@ -91,6 +91,10 @@ struct Environment {
 /// 是否为 UOS：优先按 /etc/os-release 的 ID=uos 判断，缺失 ID 时回退到 PRETTY_NAME 包含 UOS。
 bool isUosEnvironment(const Environment &environment);
 
+/// 是否为银河麒麟 KOS V10 系列（Ubuntu 20.04 基线，fcitx4/Rime 包名与 UOS 20 近似）：
+/// ID=kylin（或 PRETTY_NAME 含 Kylin）且 VERSION_ID 为 v10/10。
+bool isKylinV10Environment(const Environment &environment);
+
 struct ProbeOptions {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     /// 是否允许执行只读探测命令（如 fcitx5-remote --check）。测试可关闭。

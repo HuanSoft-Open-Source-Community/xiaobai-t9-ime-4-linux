@@ -9,6 +9,14 @@ APP_ID := cn.org.huansoft.xiaobai-t9-ime
 APP_ROOT := /opt/apps/$(APP_ID)
 BUILD_DIR := $(CURDIR)/debian/build
 
+# 可通过 build-deb.sh 或环境变量覆盖：
+#   T9_BUNDLE_DEPS=1       将 Qt/DTK 等运行期依赖库打包到 $(APP_ROOT)/files/lib
+#   T9_QT_MAJOR / T9_DTK_MAJOR  指定 AUTO/5/6（必须一致）
+T9_BUNDLE_DEPS ?= 0
+T9_QT_MAJOR ?= AUTO
+T9_DTK_MAJOR ?= AUTO
+T9_RIME_RUNTIME_DIR ?=
+
 %:
 	dh $@
 
@@ -27,12 +35,18 @@ override_dh_auto_configure:
 	    echo "debian/rules: 未找到可用的 lrelease（需要 qt6-l10n-tools 或 qttools5-dev-tools）" >&2; \
 	    exit 1; \
 	fi; \
-	echo "debian/rules: lrelease=$$lrelease_bin"; \
+	case "$(T9_BUNDLE_DEPS)" in 0|1) ;; *) echo "debian/rules: T9_BUNDLE_DEPS 仅支持 0 或 1：$(T9_BUNDLE_DEPS)" >&2; exit 1 ;; esac; \
+	case "$(T9_QT_MAJOR)" in AUTO|5|6) ;; *) echo "debian/rules: T9_QT_MAJOR 仅支持 AUTO/5/6：$(T9_QT_MAJOR)" >&2; exit 1 ;; esac; \
+	case "$(T9_DTK_MAJOR)" in AUTO|5|6) ;; *) echo "debian/rules: T9_DTK_MAJOR 仅支持 AUTO/5/6：$(T9_DTK_MAJOR)" >&2; exit 1 ;; esac; \
+	echo "debian/rules: lrelease=$$lrelease_bin bundle_deps=$(T9_BUNDLE_DEPS) qt=$(T9_QT_MAJOR) dtk=$(T9_DTK_MAJOR)"; \
 	dh_auto_configure --buildsystem=cmake --sourcedirectory=linux --builddirectory=$(BUILD_DIR) -- \
 	    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 	    -DCMAKE_INSTALL_PREFIX=$(APP_ROOT)/files \
 	    -DCMAKE_INSTALL_LIBDIR=lib \
 	    -DCMAKE_INSTALL_DATADIR=share \
+	    -DT9_QT_MAJOR="$(T9_QT_MAJOR)" \
+	    -DT9_DTK_MAJOR="$(T9_DTK_MAJOR)" \
+	    -DT9_RIME_RUNTIME_DIR="$(T9_RIME_RUNTIME_DIR)" \
 	    -DT9_BUILD_TESTS=OFF \
 	    -DT9_BUILD_TRANSLATIONS=ON \
 	    -DT9_LRELEASE_EXECUTABLE="$$lrelease_bin" \
@@ -48,6 +62,10 @@ override_dh_auto_test:
 override_dh_auto_install:
 	dh_auto_install --buildsystem=cmake --sourcedirectory=linux --builddirectory=$(BUILD_DIR) --destdir=$(CURDIR)/debian/tmp
 	linux/scripts/stage-apps-layout.sh "$(CURDIR)/debian/tmp$(APP_ROOT)" "$(APP_ID)"
+	@if [ "$(T9_BUNDLE_DEPS)" = "1" ]; then \
+		echo "debian/rules: 打包运行期依赖库到 $(APP_ROOT)/files/lib（不含 fcitx/glibc）"; \
+		linux/scripts/bundle-app-deps.sh "$(CURDIR)/debian/tmp$(APP_ROOT)" "$(APP_ID)"; \
+	fi
 
 override_dh_auto_clean:
 	rm -rf $(BUILD_DIR)
@@ -56,10 +74,26 @@ override_dh_strip:
 	# Rime Lua 运行库按需生成到 .tmp/rime-lua，manifest 记录其大小与 SHA-256，不能被 dh_strip 改写。
 	dh_strip --no-automatic-dbgsym -Xlib/t9linux/rime-lua
 
+override_dh_makeshlibs:
+	# 依赖库打包模式下，files/lib 中是随包分发的 Qt/DTK 等私有库，
+	# 不写入系统 shlibs 元数据（避免其他包依赖本应用或触发无关 ldconfig）。
+	@if [ "$(T9_BUNDLE_DEPS)" = "1" ]; then \
+		dh_makeshlibs -Xfiles/lib/lib -Xfiles/plugins; \
+	else \
+		dh_makeshlibs; \
+	fi
+
 override_dh_shlibdeps:
 	# Rime Lua 运行库是面向 UOS 20 / fcitx4 构建的运行库，不参与系统 shlibs 依赖推导：
 	# 否则 Deepin 25 会因缺少其链接的 UOS 20 专有库而打包失败，或引入错误的系统依赖。
-	dh_shlibdeps -Xlib/t9linux/rime-lua
+	@if [ "$(T9_BUNDLE_DEPS)" = "1" ]; then \
+		dh_shlibdeps -Xlib/t9linux/rime-lua -Xfiles/lib/lib -Xfiles/plugins; \
+		linux/scripts/filter-bundled-shlibdeps.sh \
+			"$(CURDIR)/debian/$(APP_ID).substvars" \
+			"$(CURDIR)/debian/tmp$(APP_ROOT)/files/lib/t9linux/bundled-libs.manifest"; \
+	else \
+		dh_shlibdeps -Xlib/t9linux/rime-lua; \
+	fi
 
 # 不生成自动 dbgsym 包，也不在主包内附带 /usr/lib/debug/.dwz 调试文件。
 override_dh_dwz:

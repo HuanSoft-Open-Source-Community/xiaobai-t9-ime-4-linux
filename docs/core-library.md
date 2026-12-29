@@ -21,7 +21,7 @@
 | `t9linux/install_service.h` | 安装/升级/卸载事务编排、提交后部署与重载、结果汇总 |
 | `t9linux/onboard_adapter.h` | Onboard 布局发现、启动命令（优先 `t9-onboard`）、D-Bus 显隐/切换、用户级 `gsettings` 命令 |
 | `t9linux/rime_runtime.h` | 随包 fcitx4 Rime Lua 运行库校验、用户目录部署与状态记录 |
-| `t9linux/dependency_installer.h` | 按发行版/Rime 共享方案生成依赖包建议；普通环境 `pkexec` 安装命令；UOS `apt download` 到临时目录 + 系统软件包安装器批量安装 |
+| `t9linux/dependency_installer.h` | 按发行版/Rime 共享方案生成依赖包建议与包名映射（UOS 20 / KOS V10 使用 librime-data 等命名）；普通环境 `pkexec` 安装命令；UOS `apt download` 到临时目录 + 系统软件包安装器批量安装 |
 | `t9linux/window_platform.h`、`window_chrome.h`、`app_identity.h` | 标题栏/平台策略、DTK 标准关于对话框元信息、图标解析与桌面身份 |
 
 ## 接口与安全约定
