@@ -2,8 +2,8 @@
 // 控制中心 DTK 原生外壳：左侧 DListView 导航 + QStackedWidget 页面栈 + 底部状态栏。
 //
 // 页面通过 registerPage(name, title, page) 注册，不在本类硬编码具体页面：
-// status / diagnose / about 由入口 main.cpp 注册；T9 设置、皮肤等页面由集成器注册
-// （例如以 index=1 插入 T9 页），不修改本类。
+// status / diagnose 由入口 main.cpp 注册；T9 设置、皮肤等页面由集成器注册
+// （例如以 index=1 插入 T9 页），不修改本类；关于信息由标题栏 DTK 菜单提供。
 #pragma once
 
 #include <QCoreApplication>

@@ -149,14 +149,20 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     recheckBtn_ = new Dtk::Widget::DPushButton(tr("重新检查"), this);
     recheckBtn_->setObjectName(QStringLiteral("diagnoseRecheckButton"));
     recheckBtn_->setAccessibleName(tr("重新检查"));
-    repairBtn_ = new Dtk::Widget::DSuggestButton(tr("执行修复"), this);
+    repairBtn_ = new Dtk::Widget::DPushButton(tr("执行修复"), this);
     repairBtn_->setObjectName(QStringLiteral("diagnoseRepairButton"));
     repairBtn_->setAccessibleName(tr("执行修复"));
     repairBtn_->setEnabled(false);
+    repairAllBtn_ = new Dtk::Widget::DSuggestButton(tr("一键修复"), this);
+    repairAllBtn_->setObjectName(QStringLiteral("diagnoseRepairAllButton"));
+    repairAllBtn_->setAccessibleName(tr("一键修复全部异常项"));
+    repairAllBtn_->setEnabled(false);
     registerBusyButton(recheckBtn_);
     registerBusyButton(repairBtn_);
+    registerBusyButton(repairAllBtn_);
     header->addWidget(recheckBtn_);
     header->addWidget(repairBtn_);
+    header->addWidget(repairAllBtn_);
     root->addLayout(header);
 
     summaryLabel_ = diagnoseMakeValue(QStringLiteral("—"), this);
@@ -236,11 +242,12 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
         if (onMessage)
             onMessage(tr("检查完成"), true);
     });
-    connect(repairBtn_, &Dtk::Widget::DSuggestButton::clicked, this, [this]() { runSelectedRepair(); });
+    connect(repairBtn_, &Dtk::Widget::DPushButton::clicked, this, [this]() { runSelectedRepair(); });
+    connect(repairAllBtn_, &Dtk::Widget::DSuggestButton::clicked, this, [this]() { runAllRepairs(); });
     connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             [this](const QModelIndex &current, const QModelIndex &) {
                 updateDetail(current.isValid() ? current.row() : -1);
-                updateRepairButton();
+                updateRepairButtons();
             });
 
     refresh();
@@ -314,7 +321,7 @@ void DiagnosePage::refresh()
         list_->scrollTo(index);
     }
     updateDetail(row);
-    updateRepairButton();
+    updateRepairButtons();
 
     const int errors = report_.count(DiagnosticLevel::Error);
     const int warnings = report_.count(DiagnosticLevel::Warning);
@@ -370,8 +377,15 @@ QString DiagnosePage::selectedRepairAction() const
     return report_.items.at(row).repairAction;
 }
 
-void DiagnosePage::updateRepairButton()
+QStringList DiagnosePage::pendingRepairActions() const
 {
+    return report_.orderedRepairActions();
+}
+
+void DiagnosePage::updateRepairButtons()
+{
+    if (!repairBtn_ || !repairAllBtn_)
+        return;
     const bool hasAction = !selectedRepairAction().isEmpty();
     repairBtn_->setEnabled(!offline_ && hasAction);
     if (offline_)
@@ -380,6 +394,16 @@ void DiagnosePage::updateRepairButton()
         repairBtn_->setToolTip(tr("当前项没有可执行的修复"));
     else
         repairBtn_->setToolTip(tr("执行所选修复"));
+
+    const QStringList actions = pendingRepairActions();
+    const bool hasBatch = !actions.isEmpty();
+    repairAllBtn_->setEnabled(!offline_ && hasBatch);
+    if (offline_)
+        repairAllBtn_->setToolTip(tr("离线模式下禁用修复"));
+    else if (!hasBatch)
+        repairAllBtn_->setToolTip(tr("没有可一键修复的异常项"));
+    else
+        repairAllBtn_->setToolTip(tr("一键修复全部异常项（%1 项）").arg(actions.size()));
 }
 
 bool DiagnosePage::confirmRepair(const QString &checkTitle, const QString &actionLabel,
@@ -398,6 +422,31 @@ bool DiagnosePage::confirmRepair(const QString &checkTitle, const QString &actio
     dialog.setIcon(QIcon::fromTheme(QStringLiteral("dialog-warning"),
                                     style()->standardIcon(QStyle::SP_MessageBoxWarning)));
     // 默认按钮为“取消”，避免回车直接执行修复动作。
+    dialog.addButton(tr("取消"), true, DDialog::ButtonNormal);
+    dialog.addButton(confirmText, false, DDialog::ButtonWarning);
+    return dialog.exec() == 1;
+}
+
+bool DiagnosePage::confirmRepairAll(const QStringList &actions)
+{
+    QStringList lines;
+    for (int i = 0; i < actions.size(); ++i) {
+        lines.append(tr("%1. %2").arg(i + 1).arg(Diagnostics::repairActionLabel(actions.at(i))));
+    }
+    const QString title = tr("确认一键修复");
+    const QString message = tr("将按顺序修复全部可自动处理的异常项：\n%1\n\n"
+                               "打开部署安装器后需在安装器中确认完成；其余操作仅影响当前用户配置。")
+                                .arg(lines.join(QLatin1Char('\n')));
+    const QString confirmText = tr("全部修复");
+
+    if (confirmHandler_)
+        return confirmHandler_(title, message, confirmText);
+
+    DDialog dialog(title, message, this);
+    dialog.setWordWrapMessage(true);
+    dialog.setIcon(QIcon::fromTheme(QStringLiteral("dialog-warning"),
+                                    style()->standardIcon(QStyle::SP_MessageBoxWarning)));
+    // 默认按钮为“取消”，避免回车直接执行批量修复动作。
     dialog.addButton(tr("取消"), true, DDialog::ButtonNormal);
     dialog.addButton(confirmText, false, DDialog::ButtonWarning);
     return dialog.exec() == 1;
@@ -442,7 +491,69 @@ void DiagnosePage::runSelectedRepair()
         onEnvironmentChanged();
     else
         refresh();
-    updateRepairButton();
+    updateRepairButtons();
+}
+
+void DiagnosePage::runAllRepairs()
+{
+    if (offline_ || isBusy())
+        return;
+    const QStringList actions = pendingRepairActions();
+    if (actions.isEmpty())
+        return;
+
+    if (!confirmRepairAll(actions)) {
+        if (onMessage)
+            onMessage(tr("已取消修复"), true);
+        return;
+    }
+
+    PageBusyGuard guard(this, tr("正在一键修复 %1 项异常…").arg(actions.size()));
+    if (!guard.active())
+        return;
+
+    SettingsService service(paths_, environment_);
+    QStringList lines;
+    int succeeded = 0;
+    int failed = 0;
+    for (const QString &action : actions) {
+        const QString label = Diagnostics::repairActionLabel(action);
+        OperationResult result;
+        try {
+            result = service.repair(action);
+        } catch (...) {
+            throw;
+        }
+        if (result.ok) {
+            ++succeeded;
+            lines.append(tr("成功：%1").arg(label));
+        } else {
+            ++failed;
+            const QString detail = result.detail.trimmed();
+            lines.append(detail.isEmpty() ? tr("失败：%1").arg(label)
+                                          : tr("失败：%1（%2）").arg(label, detail));
+        }
+        for (const QString &warning : result.warnings) {
+            if (!warning.trimmed().isEmpty())
+                lines.append(tr("提示：%1").arg(warning.trimmed()));
+        }
+    }
+
+    const bool allOk = failed == 0;
+    const QString summary = tr("一键修复完成：成功 %1 项，失败 %2 项").arg(succeeded).arg(failed);
+    QString text = summary;
+    if (!lines.isEmpty())
+        text += QLatin1Char('\n') + lines.join(QLatin1Char('\n'));
+    resultLabel_->setForegroundRole(allOk ? DPalette::TextTitle : DPalette::TextWarning);
+    resultLabel_->setText(text);
+    resultLabel_->setVisible(true);
+    if (onMessage)
+        onMessage(summary, allOk);
+    if (onEnvironmentChanged)
+        onEnvironmentChanged();
+    else
+        refresh();
+    updateRepairButtons();
 }
 
 } // namespace t9

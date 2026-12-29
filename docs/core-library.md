@@ -11,7 +11,7 @@
 | `t9linux/i18n.h` | 语言标签规范化、翻译目录解析与 `.qm` 安装 |
 | `t9linux/xdg_paths.h` | HOME/XDG 路径解析、`T9_SYSROOT` 映射、框架对应用户目录与 profile 路径 |
 | `t9linux/framework.h` | `FcitxFramework`（fcitx5/fcitx4）枚举与显示名 |
-| `t9linux/environment.h` | 探测系统、Qt/DTK、librime/插件、fcitx 安装与运行态、Onboard、pkexec 等 |
+| `t9linux/environment.h` | 探测系统、Qt/DTK、librime/插件、fcitx 安装与运行态、Onboard、pkexec 与系统软件包安装器等 |
 | `t9linux/process.h` | 命令构造、带超时的进程执行与按 PATH/sysroot 查找可执行文件 |
 | `t9linux/rime_patch.h` | Rime custom patch 解析、合并与受管键生成；含 librime 版本相关绑定适配判据 |
 | `t9linux/profile_merge.h` | fcitx5/fcitx4 用户 profile 合并，启用并选择 rime 输入法 |
@@ -21,8 +21,8 @@
 | `t9linux/install_service.h` | 安装/升级/卸载事务编排、提交后部署与重载、结果汇总 |
 | `t9linux/onboard_adapter.h` | Onboard 布局发现、启动命令（优先 `t9-onboard`）、D-Bus 显隐/切换、用户级 `gsettings` 命令 |
 | `t9linux/rime_runtime.h` | 随包 fcitx4 Rime Lua 运行库校验、用户目录部署与状态记录 |
-| `t9linux/dependency_installer.h` | 按发行版/Rime 共享方案生成依赖包建议与 `pkexec` 安装命令 |
-| `t9linux/window_platform.h`、`window_chrome.h`、`app_identity.h` | 标题栏/平台策略、图标解析与桌面身份 |
+| `t9linux/dependency_installer.h` | 按发行版/Rime 共享方案生成依赖包建议；普通环境 `pkexec` 安装命令；UOS `apt download` 到临时目录 + 系统软件包安装器批量安装 |
+| `t9linux/window_platform.h`、`window_chrome.h`、`app_identity.h` | 标题栏/平台策略、DTK 标准关于对话框元信息、图标解析与桌面身份 |
 
 ## 接口与安全约定
 

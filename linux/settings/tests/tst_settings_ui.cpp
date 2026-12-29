@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 控制中心离屏 UI 测试：DTK 原生外壳（页面注册/切换/状态栏）、状态页、诊断页、关于页、
+// 控制中心离屏 UI 测试：DTK 原生外壳（页面注册/切换/状态栏）、状态页、诊断页、
 // 离线模式禁用与源码静态约束。T9 设置页由 tst_t9_settings_page 单独覆盖，此处用测试桩
-// 页面验证“集成器挂载自定义页面”的注册机制。
+// 页面验证“集成器挂载自定义页面”的注册机制。关于信息遵循 DTK 标题栏 About 对话框。
 // 需要 QT_QPA_PLATFORM=offscreen（由 CMake/CTest 设置，也可手动指定）。
 // 所有写入、外部命令与截图都隔离在 T9_TEST_TMP 下的夹具目录中。
 #include "../../tests/test_support.h"
@@ -35,7 +35,6 @@
 #include <DLabel>
 #include <DListView>
 
-#include "about_page.h"
 #include "diagnose_page.h"
 #include "mainwindow.h"
 #include "settings_page.h"
@@ -124,16 +123,6 @@ bool waitForLog(const QString &path, const QString &needle, int timeoutMs = 4000
     return logText(path).contains(needle);
 }
 
-bool windowHasLabelContaining(QWidget *root, const QString &needle)
-{
-    const QList<QLabel *> labels = root->findChildren<QLabel *>();
-    for (QLabel *label : labels) {
-        if (label->text().contains(needle))
-            return true;
-    }
-    return false;
-}
-
 bool anyLabelContains(QWidget *root, const QString &needle, QString *offender = nullptr)
 {
     const QList<QLabel *> labels = root->findChildren<QLabel *>();
@@ -205,8 +194,11 @@ UiFixture prepareFixture(const QString &name)
                     .arg(shellQuote(f.root + QStringLiteral("/remote.log")), shellQuote(f.runningFlag))
                     .toUtf8());
     writeScript(f.bin + QStringLiteral("/fcitx5"),
-                QStringLiteral("echo \"$*\" >> %1\nexit 0\n")
-                    .arg(shellQuote(f.root + QStringLiteral("/fcitx5.log")))
+                QStringLiteral("echo \"$*\" >> %1\n"
+                               "case \"$1\" in -d) : > %2 ;; esac\n"
+                               "exit 0\n")
+                    .arg(shellQuote(f.root + QStringLiteral("/fcitx5.log")),
+                         shellQuote(f.runningFlag))
                     .toUtf8());
     writeScript(f.bin + QStringLiteral("/rime_deployer"),
                 QStringLiteral("echo \"$*\" >> %1\nexit 0\n")
@@ -309,15 +301,13 @@ void checkLogsUnchanged(Context &ctx, const UiFixture &f, const LogCounts &befor
 }
 
 // ---- 在线窗口：外壳与页面注册 ----
-// 外壳不硬编码具体页面；测试按 main.cpp 的组合根方式注册内置三页。
+// 外壳不硬编码具体页面；测试按 main.cpp 的组合根方式注册内置页（关于由标题栏菜单提供）。
 void registerBuiltinPages(SettingsWindow &window, const XdgPaths &paths, bool offline)
 {
     window.registerPage(QStringLiteral("status"), QStringLiteral("状态概览"),
                         new StatusPage(paths, offline));
     window.registerPage(QStringLiteral("diagnose"), QStringLiteral("诊断与修复"),
                         new DiagnosePage(paths, offline));
-    window.registerPage(QStringLiteral("about"), QStringLiteral("关于"),
-                        new AboutPage(paths, offline));
 }
 
 void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
@@ -332,12 +322,11 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("就绪"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK_EQ(ctx, window.pageNames(),
-                (QStringList{QStringLiteral("status"), QStringLiteral("diagnose"),
-                             QStringLiteral("about")}));
+                (QStringList{QStringLiteral("status"), QStringLiteral("diagnose")}));
     T9_CHECK(ctx, window.hasPage(QStringLiteral("status")));
     T9_CHECK(ctx, !window.hasPage(QStringLiteral("t9")));
+    T9_CHECK(ctx, !window.hasPage(QStringLiteral("about")));
     T9_CHECK_EQ(ctx, window.pageIndex(QStringLiteral("diagnose")), 1);
-    T9_CHECK_EQ(ctx, window.pageTitle(QStringLiteral("about")), QStringLiteral("关于"));
     T9_CHECK_EQ(ctx, window.pageIndex(QStringLiteral("missing")), -1);
     T9_CHECK(ctx, !window.selectPage(QStringLiteral("missing")));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
@@ -349,14 +338,13 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     if (!nav || !stack)
         return;
     T9_CHECK(ctx, nav->model() != nullptr);
-    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 3);
-    T9_CHECK_EQ(ctx, stack->count(), 3);
+    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 2);
+    T9_CHECK_EQ(ctx, stack->count(), 2);
     T9_CHECK_EQ(ctx, stack->currentIndex(), 0);
     T9_CHECK_EQ(ctx, nav->currentIndex().row(), 0);
     if (nav->model()) {
         T9_CHECK_EQ(ctx, nav->model()->index(0, 0).data().toString(), QStringLiteral("状态概览"));
         T9_CHECK_EQ(ctx, nav->model()->index(1, 0).data().toString(), QStringLiteral("诊断与修复"));
-        T9_CHECK_EQ(ctx, nav->model()->index(2, 0).data().toString(), QStringLiteral("关于"));
     }
 
     auto *badge = window.findChild<QLabel *>(QStringLiteral("offlineBadge"));
@@ -370,8 +358,8 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, !window.registerPage(QStringLiteral("blank"), QStringLiteral("  "), &rejected));
     T9_CHECK(ctx, !window.registerPage(QStringLiteral("null"), QStringLiteral("标题"), nullptr));
     T9_CHECK(ctx, !window.registerPage(QStringLiteral("status"), QStringLiteral("重复"), &rejected));
-    T9_CHECK_EQ(ctx, window.pageNames().size(), 3);
-    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 3);
+    T9_CHECK_EQ(ctx, window.pageNames().size(), 2);
+    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 2);
     T9_CHECK_EQ(ctx, rejected.setEnvironmentCalls, 0);
     T9_CHECK(ctx, rejected.parentWidget() == nullptr);
 
@@ -380,7 +368,7 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, window.registerPage(QStringLiteral(" stub "), QStringLiteral(" 测试页 "), stub));
     T9_CHECK_EQ(ctx, window.pageNames(),
                 (QStringList{QStringLiteral("status"), QStringLiteral("diagnose"),
-                             QStringLiteral("about"), QStringLiteral("stub")}));
+                             QStringLiteral("stub")}));
     T9_CHECK_EQ(ctx, window.pageTitle(QStringLiteral("stub")), QStringLiteral("测试页"));
     T9_CHECK_EQ(ctx, stub->setEnvironmentCalls, 1);
     T9_CHECK(ctx, stub->environment_.fcitx5.installed);
@@ -388,10 +376,10 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK_EQ(ctx, stub->refreshCalls, 1);
     T9_CHECK(ctx, stub->parentWidget() != nullptr);
     T9_CHECK(ctx, stub->parentWidget() && qobject_cast<QScrollArea *>(stub->parentWidget()->parentWidget()) != nullptr);
-    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 4);
-    T9_CHECK_EQ(ctx, stack->count(), 4);
-    T9_CHECK_EQ(ctx, window.pageIndex(QStringLiteral("stub")), 3);
-    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->index(3, 0).data().toString() : QString(),
+    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 3);
+    T9_CHECK_EQ(ctx, stack->count(), 3);
+    T9_CHECK_EQ(ctx, window.pageIndex(QStringLiteral("stub")), 2);
+    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->index(2, 0).data().toString() : QString(),
                 QStringLiteral("测试页"));
 
     // 重名与重复实例。
@@ -399,13 +387,13 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     QScopedPointer<StubPage> extraGuard(extra);
     T9_CHECK(ctx, !window.registerPage(QStringLiteral("stub"), QStringLiteral("再注册"), extra));
     T9_CHECK(ctx, !window.registerPage(QStringLiteral("stub2"), QStringLiteral("再注册"), stub));
-    T9_CHECK_EQ(ctx, window.pageNames().size(), 4);
+    T9_CHECK_EQ(ctx, window.pageNames().size(), 3);
 
     // 切换到测试页：页面刷新、导航选中、栈当前页为包裹它的滚动区。
     T9_CHECK(ctx, window.selectPage(QStringLiteral("stub")));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("stub"));
-    T9_CHECK_EQ(ctx, stack->currentIndex(), 3);
-    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 3);
+    T9_CHECK_EQ(ctx, stack->currentIndex(), 2);
+    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 2);
     T9_CHECK(ctx, stub->refreshCalls >= 2);
     auto *scroll = qobject_cast<QScrollArea *>(stack->currentWidget());
     T9_CHECK(ctx, scroll != nullptr);
@@ -419,26 +407,25 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, window.registerPage(QStringLiteral("front"), QStringLiteral("前置页"), front, 0));
     T9_CHECK_EQ(ctx, window.pageNames(),
                 (QStringList{QStringLiteral("front"), QStringLiteral("status"),
-                             QStringLiteral("diagnose"), QStringLiteral("about"),
-                             QStringLiteral("stub")}));
+                             QStringLiteral("diagnose"), QStringLiteral("stub")}));
     T9_CHECK_EQ(ctx, front->setEnvironmentCalls, 1);
-    T9_CHECK_EQ(ctx, stack->count(), 5);
-    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 5);
+    T9_CHECK_EQ(ctx, stack->count(), 4);
+    T9_CHECK_EQ(ctx, nav->model() ? nav->model()->rowCount() : -1, 4);
     T9_CHECK_EQ(ctx, nav->model() ? nav->model()->index(0, 0).data().toString() : QString(),
                 QStringLiteral("前置页"));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("stub"));
-    T9_CHECK_EQ(ctx, stack->currentIndex(), 4);
-    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 4);
+    T9_CHECK_EQ(ctx, stack->currentIndex(), 3);
+    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 3);
     T9_CHECK_EQ(ctx, window.pageIndex(QStringLiteral("status")), 1);
 
     // 越界索引按追加处理。
     auto *tail = new StubPage;
     T9_CHECK(ctx, window.registerPage(QStringLiteral("tail"), QStringLiteral("尾页"), tail, 99));
     T9_CHECK_EQ(ctx, window.pageNames().last(), QStringLiteral("tail"));
-    T9_CHECK_EQ(ctx, stack->count(), 6);
+    T9_CHECK_EQ(ctx, stack->count(), 5);
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("stub"));
-    T9_CHECK_EQ(ctx, stack->currentIndex(), 4);
-    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 4);
+    T9_CHECK_EQ(ctx, stack->currentIndex(), 3);
+    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 3);
 
     // 通过导航列表切换页面驱动栈切换。
     if (nav->model()) {
@@ -448,12 +435,13 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     }
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
     T9_CHECK_EQ(ctx, stack->currentIndex(), 1);
-    T9_CHECK(ctx, window.selectPage(QStringLiteral("about")));
-    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("about"));
-    T9_CHECK_EQ(ctx, stack->currentIndex(), 3);
-    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 3);
+    T9_CHECK(ctx, window.selectPage(QStringLiteral("diagnose")));
+    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("diagnose"));
+    T9_CHECK_EQ(ctx, stack->currentIndex(), 2);
+    T9_CHECK_EQ(ctx, nav->currentIndex().row(), 2);
+    T9_CHECK(ctx, !window.selectPage(QStringLiteral("about")));
     T9_CHECK(ctx, !window.selectPage(QStringLiteral("missing")));
-    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("about"));
+    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("diagnose"));
 
     // 同页再次切换也会刷新。
     T9_CHECK(ctx, window.selectPage(QStringLiteral("stub")));
@@ -624,58 +612,6 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, window.lastStatusOk());
 }
 
-// ---- 关于页在线 ----
-void testAboutOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
-{
-    SettingsWindow window(paths, f.env, false);
-    registerBuiltinPages(window, paths, false);
-    window.show();
-    pump();
-    T9_CHECK(ctx, window.selectPage(QStringLiteral("about")));
-    pump();
-
-    auto *page = static_cast<AboutPage *>(window.findChild<QWidget *>(QStringLiteral("aboutPage")));
-    T9_CHECK(ctx, page != nullptr);
-    T9_CHECK(ctx, page && !page->isOffline());
-
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("Qt"));
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GPL-3.0-or-later"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GNU GPL v3"));
-    T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("写入仅限当前用户目录")));
-    T9_CHECK(ctx, !windowHasLabelContaining(&window, QStringLiteral("不迁移")));
-
-    auto *home = findButton(&window, "aboutHomepageButton");
-    auto *upstream = findButton(&window, "aboutUpstreamButton");
-    T9_CHECK(ctx, home != nullptr);
-    T9_CHECK(ctx, upstream != nullptr);
-    const QString homeUrl = AboutPage::homepageUrl();
-    const QString upstreamUrl = AboutPage::upstreamUrl();
-    T9_CHECK(ctx, homeUrl.startsWith(QStringLiteral("https://")));
-    T9_CHECK(ctx, upstreamUrl.startsWith(QStringLiteral("https://")));
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
-    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), homeUrl);
-    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(), upstreamUrl);
-    T9_CHECK_EQ(ctx, home ? home->accessibleName() : QString(), QStringLiteral("打开项目官网"));
-    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleName() : QString(),
-                QStringLiteral("打开上游仓库"));
-    T9_CHECK(ctx, home && home->isEnabled());
-    T9_CHECK(ctx, upstream && upstream->isEnabled());
-    T9_CHECK_CONTAINS(ctx, home ? home->toolTip() : QString(), QStringLiteral("在默认浏览器中打开"));
-    T9_CHECK_CONTAINS(ctx, upstream ? upstream->toolTip() : QString(),
-                      QStringLiteral("在默认浏览器中打开"));
-
-    QString offender;
-    T9_CHECK(ctx, !anyLabelContains(&window, QStringLiteral("原型"), &offender));
-    if (!offender.isEmpty())
-        std::fprintf(stderr, "offender: %s\n", qPrintable(offender));
-
-    saveScreenshot(ctx, window, f.root + QStringLiteral("/shot-about-online.png"));
-}
-
 // ---- 诊断页在线（二次确认 + 修复动作） ----
 void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
 {
@@ -712,12 +648,17 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
                       Diagnostics::levelName(firstItem.level));
 
     auto *repairBtn = findButton(&window, "diagnoseRepairButton");
+    auto *repairAllBtn = findButton(&window, "diagnoseRepairAllButton");
     auto *recheckBtn = findButton(&window, "diagnoseRecheckButton");
     auto *result = window.findChild<QLabel *>(QStringLiteral("diagnoseResult"));
     T9_CHECK(ctx, repairBtn != nullptr);
+    T9_CHECK(ctx, repairAllBtn != nullptr);
     T9_CHECK(ctx, recheckBtn != nullptr);
     T9_CHECK(ctx, result != nullptr);
     T9_CHECK(ctx, recheckBtn && recheckBtn->isEnabled());
+    T9_CHECK(ctx, repairAllBtn && repairAllBtn->isEnabled());
+    T9_CHECK_CONTAINS(ctx, repairAllBtn ? repairAllBtn->toolTip() : QString(),
+                      QStringLiteral("一键修复"));
     T9_CHECK(ctx, !widgetVisible(&window, "diagnoseResult"));
 
     // 找到第一条带修复动作的行（schema 未启用 → open-installer）。
@@ -841,10 +782,58 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("启动 fcitx"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("diagnose"));
-    // 修复后环境被重新探测（fcitx 仍未运行，故该项仍可再次修复）。
-    T9_CHECK(ctx, page->report().hasAction(QStringLiteral("start-fcitx")));
-    T9_CHECK_EQ(ctx, labelText(&window, "diagnoseAction"),
-                QStringLiteral("可用修复：启动 fcitx"));
+    // 修复后环境被重新探测：fcitx 已启动，该异常项消失。
+    T9_CHECK(ctx, window.environment().fcitx5.running);
+    T9_CHECK(ctx, !page->report().hasAction(QStringLiteral("start-fcitx")));
+
+    // 再次停止 fcitx，一键修复全部异常项：按安全顺序执行（先启动 fcitx，最后打开部署安装器）。
+    T9_CHECK(ctx, QFile::remove(f.runningFlag));
+    recheckBtn->click();
+    pump();
+    const QStringList batchActions = page->pendingRepairActions();
+    T9_CHECK(ctx, batchActions.contains(QStringLiteral("start-fcitx")));
+    T9_CHECK(ctx, batchActions.contains(QStringLiteral("open-installer")));
+    T9_CHECK_EQ(ctx, batchActions.last(), QStringLiteral("open-installer"));
+    T9_CHECK(ctx, repairAllBtn && repairAllBtn->isEnabled());
+
+    // 取消批量修复：不执行任何动作。
+    const int batchInstallerBefore = logLines(f.installerLog);
+    const int batchFcitxBefore = logLines(f.root + QStringLiteral("/fcitx5.log"));
+    confirmResult = false;
+    const int batchCallsBefore = confirmCalls;
+    repairAllBtn->click();
+    pump();
+    T9_CHECK_EQ(ctx, confirmCalls, batchCallsBefore + 1);
+    T9_CHECK_EQ(ctx, lastTitle, QStringLiteral("确认一键修复"));
+    T9_CHECK_CONTAINS(ctx, lastMessage, QStringLiteral("启动 fcitx"));
+    T9_CHECK_CONTAINS(ctx, lastMessage, QStringLiteral("打开部署安装器"));
+    T9_CHECK(ctx, lastMessage.indexOf(QStringLiteral("启动 fcitx"))
+                      < lastMessage.indexOf(QStringLiteral("打开部署安装器")));
+    T9_CHECK_EQ(ctx, lastConfirmText, QStringLiteral("全部修复"));
+    T9_CHECK_EQ(ctx, logLines(f.installerLog), batchInstallerBefore);
+    T9_CHECK_EQ(ctx, logLines(f.root + QStringLiteral("/fcitx5.log")), batchFcitxBefore);
+    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("已取消修复"));
+
+    // 确认批量修复：结果逐项列出成功/失败，安装器与 fcitx 命令均被触发。
+    confirmResult = true;
+    repairAllBtn->click();
+    pump();
+    T9_CHECK(ctx, waitForLog(f.root + QStringLiteral("/fcitx5.log"), QStringLiteral("-d")));
+    T9_CHECK(ctx, waitForLog(f.installerLog, QStringLiteral("launched")));
+    T9_CHECK(ctx, logLines(f.root + QStringLiteral("/fcitx5.log")) > batchFcitxBefore);
+    T9_CHECK(ctx, result->isVisible());
+    T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("一键修复完成"));
+    T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("成功：启动 fcitx"));
+    T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("成功：打开部署安装器"));
+    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("一键修复完成"));
+    T9_CHECK(ctx, window.lastStatusOk());
+    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("diagnose"));
+    // 打开部署安装器只负责启动安装器；安装级缺失需用户在安装器中完成后才会消失。
+    T9_CHECK(ctx, !page->pendingRepairActions().contains(QStringLiteral("start-fcitx")));
+    T9_CHECK(ctx, page->pendingRepairActions().contains(QStringLiteral("open-installer")));
+    T9_CHECK(ctx, repairAllBtn && repairAllBtn->isEnabled());
+    T9_CHECK_CONTAINS(ctx, repairAllBtn ? repairAllBtn->toolTip() : QString(),
+                      QStringLiteral("一键修复全部异常项"));
 }
 
 // ---- 离线窗口：只读、禁用写入/外部命令 ----
@@ -928,9 +917,12 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     auto *list = window.findChild<DListView *>(QStringLiteral("diagnoseList"));
     T9_CHECK(ctx, list && list->count() == (diagPage ? diagPage->report().items.size() : -1));
     auto *repairBtn = findButton(&window, "diagnoseRepairButton");
+    auto *repairAllBtn = findButton(&window, "diagnoseRepairAllButton");
     auto *recheckBtn = findButton(&window, "diagnoseRecheckButton");
     T9_CHECK(ctx, repairBtn && !repairBtn->isEnabled());
     T9_CHECK_CONTAINS(ctx, repairBtn ? repairBtn->toolTip() : QString(), QStringLiteral("离线"));
+    T9_CHECK(ctx, repairAllBtn && !repairAllBtn->isEnabled());
+    T9_CHECK_CONTAINS(ctx, repairAllBtn ? repairAllBtn->toolTip() : QString(), QStringLiteral("离线"));
     T9_CHECK(ctx, recheckBtn && recheckBtn->isEnabled());
     T9_CHECK(ctx, !widgetVisible(&window, "diagnoseResult"));
 
@@ -961,6 +953,8 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     }
     if (repairBtn)
         repairBtn->click();
+    if (repairAllBtn)
+        repairAllBtn->click();
     pump();
     T9_CHECK_EQ(ctx, confirmCalls, 0);
     T9_CHECK(ctx, !widgetVisible(&window, "diagnoseResult"));
@@ -976,33 +970,7 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
 
     saveScreenshot(ctx, window, f.root + QStringLiteral("/shot-diagnose-offline.png"));
 
-    // 关于页：只读展示，链接禁用。
-    T9_CHECK(ctx, window.selectPage(QStringLiteral("about")));
-    pump();
-    auto *aboutPage = static_cast<AboutPage *>(window.findChild<QWidget *>(QStringLiteral("aboutPage")));
-    T9_CHECK(ctx, aboutPage && aboutPage->isOffline());
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
-    auto *home = findButton(&window, "aboutHomepageButton");
-    auto *upstream = findButton(&window, "aboutUpstreamButton");
-    T9_CHECK(ctx, home && !home->isEnabled());
-    T9_CHECK(ctx, upstream && !upstream->isEnabled());
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
-    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), AboutPage::homepageUrl());
-    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(),
-                AboutPage::upstreamUrl());
-    T9_CHECK_EQ(ctx, home ? home->toolTip() : QString(), QStringLiteral("离线模式下禁用外部链接"));
-    T9_CHECK_EQ(ctx, upstream ? upstream->toolTip() : QString(),
-                QStringLiteral("离线模式下禁用外部链接"));
-    if (home)
-        home->click();
-    if (upstream)
-        upstream->click();
-    pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("检查完成"));
-    T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("about"));
+    T9_CHECK(ctx, !window.hasPage(QStringLiteral("about")));
     T9_CHECK(ctx, !anyLabelContains(&window, QStringLiteral("原型")));
 
     // 全程零外部命令日志、零用户目录写入。
@@ -1097,8 +1065,6 @@ void testSourceConstraints(Context &ctx)
         QStringLiteral("status_page.cpp"),
         QStringLiteral("diagnose_page.h"),
         QStringLiteral("diagnose_page.cpp"),
-        QStringLiteral("about_page.h"),
-        QStringLiteral("about_page.cpp"),
     };
     const QRegularExpression hardcodedPath(QStringLiteral(R"((/home/|/Users/|/tmp(?:/|\b)))"));
     for (const QString &name : files) {
@@ -1146,7 +1112,6 @@ int main(int argc, char **argv)
     // 在线页面用例需要运行中的 fcitx；若前序用例移除了运行标记则恢复。
     writeFile(f.runningFlag, "1\n");
     testStatusOnline(ctx, f, paths);
-    testAboutOnline(ctx, f, paths);
     testDiagnoseOnline(ctx, f, paths);
     testOffline(ctx, f, paths);
     testBusyGuardReentrancy(ctx, f, paths);

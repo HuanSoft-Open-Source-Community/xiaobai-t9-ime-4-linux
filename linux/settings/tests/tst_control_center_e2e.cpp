@@ -3,8 +3,8 @@
 //
 // 直接启动构建出的 t9-settings 可执行文件，在隔离 XDG 目录、离屏平台与可回放夹具
 // （tests/fixtures/control-center-xdg）下验证对外行为契约：
-//   - --page 支持 status/t9/skin/diagnose/about，未知页面退出码 2 且不渲染；
-//   - --screenshot 隐式离线只读、输出 1000×780 PNG，五个页面均成功且互不相同；
+//   - --page 支持 status/t9/skin/diagnose，未知页面退出码 2 且不渲染；
+//   - --screenshot 隐式离线只读、输出 1000×780 PNG，四个页面均成功且互不相同；
 //   - 离线截图不写入任何用户 XDG 目录，也不执行外部命令；
 //   - zh_CN/en_US 帮助、错误文案与界面渲染随翻译目录切换（构建启用翻译时）；
 //   - 夹具中的 fcitx5 profile、classicui.conf、Rime 用户补丁与 Onboard 布局只读回放。
@@ -164,7 +164,7 @@ bool isPng1000x780(const QString &path)
     return readBigEndian(16) == 1000 && readBigEndian(20) == 780;
 }
 
-const char *const kPages[] = {"status", "t9", "skin", "diagnose", "about"};
+const char *const kPages[] = {"status", "t9", "skin", "diagnose"};
 
 /// 去除空白：QCommandLineParser 会按 80 列折行帮助文本，折叠后再做内容断言。
 QString flat(const QString &text)
@@ -205,10 +205,10 @@ int main()
         reportStartupFailure(helpZh, "help zh_CN", ctx);
         T9_CHECK(ctx, helpZh.finished && helpZh.exitCode == 0);
         T9_CHECK_CONTAINS(ctx, flat(helpZh.standardOutput),
-                          flat(QStringLiteral("小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复、关于。"
+                          flat(QStringLiteral("小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复。"
                                               "所有写入仅发生在用户 XDG 目录。")));
         T9_CHECK_CONTAINS(ctx, flat(helpZh.standardOutput),
-                          flat(QStringLiteral("起始页面：status、t9、skin、diagnose、about（默认 status）。")));
+                          flat(QStringLiteral("起始页面：status、t9、skin、diagnose（默认 status）。")));
         // QCommandLineParser 内置的 "Usage:" 不经过本应用翻译目录，保持英文。
         T9_CHECK_CONTAINS(ctx, helpZh.standardOutput, QStringLiteral("Usage:"));
 
@@ -223,7 +223,7 @@ int main()
                                     QStringLiteral("zh_CN")});
         T9_CHECK(ctx, unknownZh.finished && unknownZh.exitCode == 2);
         T9_CHECK_CONTAINS(ctx, unknownZh.standardError,
-                          QStringLiteral("未知页面：nope（可选：status、t9、skin、diagnose、about）"));
+                          QStringLiteral("未知页面：nope（可选：status、t9、skin、diagnose）"));
 
         // 无效语言：退出码 2。
         const RunResult invalidLang =
@@ -256,10 +256,10 @@ int main()
             T9_CHECK(ctx, helpEn.finished && helpEn.exitCode == 0);
             T9_CHECK_CONTAINS(ctx, flat(helpEn.standardOutput),
                               flat(QStringLiteral("Xiaobai T9 Control Center: status overview, T9 settings, skin, "
-                                                  "diagnose and repair, and about. All writes are limited to the "
+                                                  "diagnose and repair. All writes are limited to the "
                                                   "user's XDG directories.")));
             T9_CHECK_CONTAINS(ctx, flat(helpEn.standardOutput),
-                              flat(QStringLiteral("Starting page: status, t9, skin, diagnose, about (default status).")));
+                              flat(QStringLiteral("Starting page: status, t9, skin, diagnose (default status).")));
             T9_CHECK_NOT_CONTAINS(ctx, flat(helpEn.standardOutput), flat(QStringLiteral("小白 T9 控制中心：")));
 
             // 不传 --lang 时按 T9_LANG 自动选择 en_US。
@@ -274,12 +274,12 @@ int main()
                                         QStringLiteral("en_US")});
             T9_CHECK(ctx, unknownEn.finished && unknownEn.exitCode == 2);
             T9_CHECK_CONTAINS(ctx, unknownEn.standardError,
-                              QStringLiteral("Unknown page: nope (choices: status, t9, skin, diagnose, about)"));
+                              QStringLiteral("Unknown page: nope (choices: status, t9, skin, diagnose)"));
         }
     }
 
     // -----------------------------------------------------------------------
-    // 2) 夹具回放：隔离 XDG + 合成 sysroot + 假外部命令；五个页面离屏截图。
+    // 2) 夹具回放：隔离 XDG + 合成 sysroot + 假外部命令；四个页面离屏截图。
     // -----------------------------------------------------------------------
     {
         const QString root = testRoot(QStringLiteral("control_center_e2e_fixture"));
@@ -338,7 +338,7 @@ int main()
             T9_CHECK(ctx, isPng1000x780(png));
             pageDigests << fileDigest(png);
         }
-        // 五个页面必须渲染出不同内容（--page 真正生效）。
+        // 四个页面必须渲染出不同内容（--page 真正生效）。
         for (int i = 0; i < pageDigests.size(); ++i) {
             T9_CHECK(ctx, !pageDigests.at(i).isEmpty());
             for (int j = i + 1; j < pageDigests.size(); ++j) {

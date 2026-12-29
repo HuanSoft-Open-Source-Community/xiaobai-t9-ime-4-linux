@@ -112,10 +112,13 @@ struct DiagnosticsReport {
     ResourcePaths resources;
     QList<DiagItem> items;
     QStringList missingPackages;
-    /// 建议的 pkexec 依赖安装命令（仅当 buildDependencyInstallCommand 成功时有效）。
+    /// 建议的依赖安装命令（非 UOS：pkexec 命令；UOS 本地流程见 dependencyUsesSystemInstaller）。
     Command dependencyCommand;
     QString dependencyCommandError;
     bool dependencyCommandValid = false;
+    /// true：UOS 环境走 apt download 到临时目录 + 系统软件包安装器（无需开发者模式）。
+    bool dependencyUsesSystemInstaller = false;
+    QString dependencySystemInstallerPath;
     QList<TransactionRecord> installTransactions;
     SchemeManifest manifest;
     bool schemeValid = false;

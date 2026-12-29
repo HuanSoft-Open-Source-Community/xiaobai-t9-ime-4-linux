@@ -36,6 +36,9 @@ struct DiagnosticReport {
     bool hasErrors() const { return count(DiagnosticLevel::Error) > 0; }
     bool hasAction(const QString &action) const;
     QStringList repairActions() const;
+    /// 按安全执行顺序返回全部可修复异常项的去重动作：
+    /// 先部署/启动/重载/切换等自动动作，最后打开部署安装器。
+    QStringList orderedRepairActions() const;
 };
 
 /// 诊断逻辑与约定动作：

@@ -111,6 +111,8 @@ inline InstallerFixture makeReadyFixture(const QString &name)
     writeScript(f.bin + "/gsettings", "exit 0\n");
     writeScript(f.bin + "/pkexec", "echo \"pkexec $*\"\nexit 0\n");
     writeScript(f.bin + "/apt-get", "echo \"apt-get $*\"\nexit 0\n");
+    writeScript(f.bin + "/apt", "echo \"apt $*\"\nexit 0\n");
+    writeScript(f.bin + "/deepin-deb-installer", "echo \"deepin-deb-installer $*\"\nexit 0\n");
 
     // 方案源（含 manifest.json 与主方案文件）
     writeFile(f.payload + "/manifest.json",

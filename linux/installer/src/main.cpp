@@ -316,12 +316,20 @@ int main(int argc, char **argv)
     Dtk::Widget::DApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("t9"));
     applyLanguage(app, options);
+    const QIcon appIcon = t9::app_identity::applicationIcon(
+        t9::app_identity::installerIconName(), t9::i18n::runtimeApplicationDirectory());
     app.setApplicationName(t9::app_identity::installerExecutableName());
     app.setApplicationVersion(QStringLiteral(T9_LINUX_VERSION));
     app.setApplicationDisplayName(t9::app_identity::installerDisplayName());
     app.setDesktopFileName(t9::app_identity::installerDesktopFileId());
-    app.setWindowIcon(t9::app_identity::applicationIcon(
-        t9::app_identity::installerIconName(), t9::i18n::runtimeApplicationDirectory()));
+    app.setWindowIcon(appIcon);
+    t9::window_chrome::configureApplicationAbout(
+        &app, t9::app_identity::installerDisplayName(), appIcon,
+        QString::fromLatin1(T9_LINUX_VERSION),
+        QCoreApplication::translate(
+            "InstallerCli", "Linux 上的小白 T9 输入法一键部署安装工具，所有写入仅限当前用户目录。"),
+        QStringLiteral("https://t9.xiaobai.pro/"),
+        QCoreApplication::translate("InstallerCli", "GNU GPL v3（GPL-3.0-or-later）"));
 
     if (options.mode == RunMode::Screenshot) {
         InstallerWindow window(makeWindowOptions(options));
