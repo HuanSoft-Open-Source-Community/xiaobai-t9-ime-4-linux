@@ -3,7 +3,7 @@
 // 导入导出 .t9skin 与离线预览。
 //
 // 页面只负责界面与离线预览；所有读写、事务、键级 INI 修补与重载均委托 SkinStore
-// （core 库仅写入用户 XDG 目录，见 docs/skin-audit.md §7、§8）。
+// （core 库仅写入用户 XDG 目录，见 docs/control-center.md）。
 #pragma once
 
 #include <array>
@@ -191,7 +191,6 @@ private:
 
     // 头部与主题列表
     Dtk::Widget::DLabel *heading_ = nullptr;
-    Dtk::Widget::DLabel *offlineNote_ = nullptr;
     Dtk::Widget::DLabel *summaryLabel_ = nullptr;
     Dtk::Widget::DLabel *blockerNote_ = nullptr;
     Dtk::Widget::DLabel *externalNote_ = nullptr;
@@ -231,7 +230,6 @@ private:
     Dtk::Widget::DLabel *resultLabel_ = nullptr;
 
     // 软键盘背景
-    Dtk::Widget::DLabel *onboardNote_ = nullptr;
     Dtk::Widget::DLabel *onboardStatusLabel_ = nullptr;
     Dtk::Widget::DLabel *onboardPreview_ = nullptr;
     QPushButton *onboardChooseBtn_ = nullptr;

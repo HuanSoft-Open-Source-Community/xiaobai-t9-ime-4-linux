@@ -519,7 +519,7 @@ void testDiagnosticsMissingDeps(Context &ctx)
 
 void testFrameworkSelection(Context &ctx)
 {
-    // 只有 fcitx4 的环境：自动选择 fcitx4。
+    // 只有 fcitx4 的环境：自动选择 fcitx4，并按已验证框架直接通过。
     InstallerFixture f = makeReadyFixture("installer-core-diag-fcitx4");
     QFile::remove(f.bin + "/fcitx5");
     QFile::remove(f.bin + "/fcitx5-remote");
@@ -541,7 +541,7 @@ void testFrameworkSelection(Context &ctx)
     T9_CHECK(ctx, report.selectionValid);
     T9_CHECK(ctx, hasDiag(report, QStringLiteral("framework"), DiagStatus::Pass));
     const DiagItem *item = findDiag(report, QStringLiteral("framework"));
-    T9_CHECK(ctx, item != nullptr && item->detail.contains(QStringLiteral("仅在 UOS V20 验证")));
+    T9_CHECK(ctx, item != nullptr && !item->detail.contains(QStringLiteral("未验证")));
     // fcitx4 的 fcitx-remote 不支持 -n：只允许无参状态探测，不得传入 -n。
     const DiagItem *inputMethod = findDiag(report, QStringLiteral("current-input-method"));
     T9_CHECK(ctx, inputMethod != nullptr && inputMethod->status == DiagStatus::Info);
@@ -950,7 +950,9 @@ void testHeadlessInstallFlow(Context &ctx)
     T9_CHECK_CONTAINS(ctx, deployLog, QStringLiteral("--build"));
     T9_CHECK_CONTAINS(ctx, deployLog, userDir);
     T9_CHECK_CONTAINS(ctx, deployLog, sysrootPath(f, "/usr/share/rime-data"));
-    T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.root + "/reload.log")), QStringLiteral("-r"));
+    const QString installReloadLog = QString::fromUtf8(readFile(f.root + "/reload.log"));
+    T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-e"));
+    T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-d"));
 
     // 共享数据 default.yaml 未被修改
     T9_CHECK_EQ(ctx, readFile(sysrootPath(f, "/usr/share/rime-data/default.yaml")),

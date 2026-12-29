@@ -15,11 +15,13 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QPoint>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
 
 #include <DApplication>
+#include <DArrowLineDrawer>
 
 #include "settings_store.h"
 #include "t9_settings_page.h"
@@ -57,10 +59,10 @@ int changedPixelsInRect(const QImage &a, const QImage &b, const QRect &region)
     return changed;
 }
 
-/// 开关使用 DTK 原生 DSwitchButton：检查可访问状态、可测试属性、可见状态标签与开关指示的渲染变化。
+/// 开关使用 DTK 原生 DSwitchButton：检查可访问状态、可测试属性与开关指示的渲染变化。
 bool hasVisibleStateIndicator(DSwitchButton *box)
 {
-    if (!box || !box->isVisible() || box->width() < 24 || box->height() < 14)
+    if (!box || box->width() < 24 || box->height() < 14)
         return false;
     const auto stateFor = [](bool checked) {
         return checked ? QStringLiteral("已开启") : QStringLiteral("已关闭");
@@ -71,19 +73,6 @@ bool hasVisibleStateIndicator(DSwitchButton *box)
     if (box->property("t9StateText").toString() != expected
         || box->property("t9Checked").toBool() != box->isChecked())
         return false;
-    QLabel *stateLabel = nullptr;
-    if (QWidget *container = box->parentWidget()) {
-        const QList<QLabel *> labels =
-            container->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
-        for (QLabel *label : labels) {
-            if (label && label->isVisible() && label->text() == expected) {
-                stateLabel = label;
-                break;
-            }
-        }
-    }
-    if (!stateLabel)
-        return false;
 
     const bool original = box->isChecked();
     const QImage first = box->grab().toImage().convertToFormat(QImage::Format_ARGB32);
@@ -91,8 +80,7 @@ bool hasVisibleStateIndicator(DSwitchButton *box)
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     const QImage second = box->grab().toImage().convertToFormat(QImage::Format_ARGB32);
     const QString toggledExpected = stateFor(!original);
-    const bool toggledSynced = stateLabel->text() == toggledExpected
-                               && box->accessibleDescription() == toggledExpected
+    const bool toggledSynced = box->accessibleDescription() == toggledExpected
                                && box->property("t9StateText").toString() == toggledExpected
                                && box->property("t9Checked").toBool() == !original;
     box->setChecked(original);
@@ -103,7 +91,6 @@ bool hasVisibleStateIndicator(DSwitchButton *box)
     const QImage &offImage = original ? second : first;
     const int indicatorDiff = changedPixelsInRect(onImage, offImage, onImage.rect());
     return indicatorDiff >= 20 && box->isChecked() == original && toggledSynced
-           && stateLabel->text() == expected
            && box->accessibleDescription() == expected
            && box->property("t9StateText").toString() == expected;
 }
@@ -394,30 +381,45 @@ int main(int argc, char **argv)
         page.setEnvironment(env);
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-        // 页内主标题与说明（外壳不渲染页面标题）。
+        // 页内标题精简；内部键名与路径下沉到控件提示，不铺在界面上。
         T9_CHECK(ctx, hasLabelExact(&page, QStringLiteral("T9 设置")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("仅写入用户 Rime 目录")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("受管键")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("用户方案目录：")));
+        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("所需方案文件")));
+        T9_CHECK(ctx, findVisibleLabelContaining(&page, QStringLiteral("离线模式")) == nullptr);
+        auto *fileStatusLabel = page.findChild<QLabel *>(QStringLiteral("t9FileStatus"));
+        T9_CHECK(ctx, fileStatusLabel && !fileStatusLabel->isVisible());
 
-        // 暴露真实文件路径与受管键。
-        T9_CHECK(ctx, hasLabelExact(&page,
-                                    QStringLiteral("用户方案目录：%1\n"
-                                                   "受管文件：xiaobai_simp.custom.yaml、default.custom.yaml、bmzs.txt")
-                                        .arg(f.rimeDir)));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("受管键")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("xiaobai/learning")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("menu/page_size")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("其他键原样保留")));
-
-        // 所需方案文件状态说明（全部就绪，无缺失）。
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("所需方案文件（%1）").arg(f.rimeDir)));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("lua/xiaobai_emoji.lua：已就绪（emoji 联想）")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("lua/xiaobai_kaomoji.lua：已就绪（颜文字联想）")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("dicts/ywz.dict.yaml：已就绪（颜文字词典）")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("lua/xiaobai_learning.lua：已就绪（选词记忆与短语组合）")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("lua/t9_code_comment.lua：已就绪（编码提示）")));
-        T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("缺失")));
-        QLabel *offlineNote = findVisibleLabelContaining(&page, QStringLiteral("离线模式"));
-        T9_CHECK(ctx, offlineNote == nullptr);
+        // 展开模糊音抽屉并模拟窗口从宽到窄变化后，内容不得被 DDrawer 的居中对齐
+        // 推挤出可视区域；两列共 19 个开关都应完整落在抽屉宽度内。
+        if (auto *drawer = page.findChild<Dtk::Widget::DArrowLineDrawer *>(QStringLiteral("t9FuzzyDrawer"))) {
+            drawer->setAnimationDuration(0);
+            page.resize(1000, 2200);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            page.resize(760, 2200);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            drawer->setExpand(true);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            QWidget *content = drawer->getContent();
+            T9_CHECK(ctx, content != nullptr);
+            if (content) {
+                const QPoint contentOrigin = content->mapTo(drawer, QPoint(0, 0));
+                T9_CHECK(ctx, contentOrigin.x() >= 0 && contentOrigin.x() <= 2);
+                T9_CHECK(ctx, content->width() <= drawer->width());
+            }
+            for (int i = 0; i < kT9FuzzyRuleCount; ++i) {
+                DSwitchButton *box = fuzzyBox(&page, i);
+                T9_CHECK(ctx, box != nullptr);
+                if (!box)
+                    continue;
+                QWidget *row = box->parentWidget();
+                const QPoint topLeft = row->mapTo(drawer, QPoint(0, 0));
+                T9_CHECK(ctx, topLeft.x() >= 0);
+                T9_CHECK(ctx, topLeft.x() + row->width() <= drawer->width());
+            }
+            page.resize(900, 2200);
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+        }
 
         // 复选框与数值控件。
         DSwitchButton *learning = findSwitch(&page, QStringLiteral("选词与改词记忆"));
@@ -428,8 +430,8 @@ int main(int argc, char **argv)
         DSwitchButton *emoji = findSwitch(&page, QStringLiteral("emoji 联想"));
         DSwitchButton *kaomoji = findSwitch(&page, QStringLiteral("颜文字联想"));
         DSwitchButton *duoyima = findSwitch(&page, QStringLiteral("多一码"));
-        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
-        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
+        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime"));
+        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx"));
         QSpinBox *pageSize = page.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QRadioButton *delimiterSeparator = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterSeparator"));
         QRadioButton *delimiterFilter = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
@@ -449,6 +451,9 @@ int main(int argc, char **argv)
             || !arrowCursor || !arrowPaging || !applyBtn || !resetBtn || !reloadBtn) {
             return finish(ctx, "tst_t9_settings_page");
         }
+        T9_CHECK(ctx, learning->toolTip().contains(QStringLiteral("xiaobai/learning")));
+        T9_CHECK(ctx, pageSize->toolTip().contains(QStringLiteral("menu/page_size")));
+        T9_CHECK(ctx, digitCode->toolTip().contains(QStringLiteral("bmzs.txt")));
         T9_CHECK_EQ(ctx, applyBtn->text(), QStringLiteral("应用设置"));
         T9_CHECK_EQ(ctx, resetBtn->text(), QStringLiteral("恢复默认"));
         T9_CHECK_EQ(ctx, reloadBtn->text(), QStringLiteral("重新读取"));
@@ -595,8 +600,8 @@ int main(int argc, char **argv)
         DSwitchButton *emoji = findSwitch(&page, QStringLiteral("emoji 联想"));
         DSwitchButton *kaomoji = findSwitch(&page, QStringLiteral("颜文字联想"));
         DSwitchButton *duoyima = findSwitch(&page, QStringLiteral("多一码"));
-        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"));
-        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"));
+        DSwitchButton *deploy = findSwitch(&page, QStringLiteral("应用后重新部署 Rime"));
+        DSwitchButton *reload = findSwitch(&page, QStringLiteral("应用后重载 fcitx"));
         QSpinBox *pageSize = page.findChild<QSpinBox *>(QStringLiteral("t9PageSizeSpin"));
         QRadioButton *delimiterFilter = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterFilter"));
         QRadioButton *delimiterSeparator = page.findChild<QRadioButton *>(QStringLiteral("t9DelimiterSeparator"));
@@ -638,9 +643,9 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, messages.size() >= 2);
         T9_CHECK(ctx, messages.first().startsWith(QStringLiteral("ok:")));
         T9_CHECK(ctx, messages.first().contains(QStringLiteral("正在写入 T9 设置")));
-        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK(ctx, messages.last().contains(QStringLiteral("设置已保存")));
-        QLabel *resultLabel = findVisibleLabelContaining(&page, QStringLiteral("[成功] 应用设置"));
+        QLabel *resultLabel = findVisibleLabelContaining(&page, QStringLiteral("成功：应用设置"));
         T9_CHECK(ctx, resultLabel != nullptr);
 
         // 部署与重载按勾选项执行（只调用夹具假命令）。
@@ -763,7 +768,7 @@ int main(int argc, char **argv)
             fuzzyBox(&page2, i)->setChecked(true);
         applyBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:成功：")));
         {
             std::array<bool, kT9FuzzyRuleCount> allOnExpected{};
             allOnExpected.fill(true);
@@ -785,7 +790,7 @@ int main(int argc, char **argv)
             fuzzyBox(&page2, i)->setChecked(false);
         applyBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:成功：")));
         {
             const QByteArray allOff = readFile(f.customPath);
             for (int i = 0; i < kT9FuzzyRuleCount; ++i)
@@ -805,13 +810,13 @@ int main(int argc, char **argv)
         pageSize2->setValue(1);
         applyBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK_EQ(ctx, scalarText(f.defaultCustomPath, QStringLiteral("menu/page_size")),
                     QStringLiteral("1"));
         pageSize2->setValue(9);
         applyBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK_EQ(ctx, scalarText(f.defaultCustomPath, QStringLiteral("menu/page_size")),
                     QStringLiteral("9"));
         // page_size 只写 default.custom.yaml，用户 schema_list 键保留。
@@ -839,7 +844,7 @@ int main(int argc, char **argv)
             fuzzyBox(&page2, 3)->setChecked(true);
             applyBtn2->click();
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-            T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+            T9_CHECK(ctx, !messages2.isEmpty() && messages2.last().startsWith(QStringLiteral("ok:成功：")));
             T9_CHECK(ctx, page2.settingsFromWidgets() != T9Settings::defaults());
         }
 
@@ -847,9 +852,9 @@ int main(int argc, char **argv)
         resetBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         T9_CHECK(ctx, messages2.size() >= 2);
-        T9_CHECK(ctx, messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, messages2.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK(ctx, messages2.last().contains(QStringLiteral("已移除 T9 受管设置")));
-        T9_CHECK(ctx, findVisibleLabelContaining(&page2, QStringLiteral("[成功]")) != nullptr);
+        T9_CHECK(ctx, findVisibleLabelContaining(&page2, QStringLiteral("成功：")) != nullptr);
         T9_CHECK_EQ(ctx, logLines(deployLog), deployBeforeReset + 1);
         T9_CHECK(ctx, logText(deployLog).contains(QStringLiteral("--build")));
 
@@ -881,7 +886,7 @@ int main(int argc, char **argv)
         const int remoteBeforeNoop = logLines(remoteLog);
         resetBtn2->click();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        T9_CHECK(ctx, messages2.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, messages2.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK(ctx, messages2.last().contains(QStringLiteral("已是默认值")));
         T9_CHECK_EQ(ctx, logLines(deployLog), deployBeforeNoop);
         T9_CHECK_EQ(ctx, logLines(remoteLog), remoteBeforeNoop);
@@ -944,11 +949,9 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, digitCode->isChecked());
         T9_CHECK_EQ(ctx, pageSize->value(), 4);
 
-        // 离线提示可见，写入与外部命令入口全部禁用，仅重新读取可用。
-        T9_CHECK(ctx, findVisibleLabelContaining(&offlinePage,
-                                                 QStringLiteral("离线模式：应用设置与恢复默认已禁用。"))
-                            != nullptr);
-        T9_CHECK(ctx, findVisibleLabelContaining(&offlinePage, QStringLiteral("离线模式")) != nullptr);
+        // 离线状态由外壳状态栏提示；页内不再铺离线说明，写入与外部命令入口全部禁用。
+        T9_CHECK(ctx, findVisibleLabelContaining(&offlinePage, QStringLiteral("离线模式")) == nullptr);
+        T9_CHECK(ctx, applyBtn->toolTip().isEmpty() || !applyBtn->isEnabled());
         T9_CHECK(ctx, !applyBtn->isEnabled());
         T9_CHECK(ctx, !resetBtn->isEnabled());
         T9_CHECK(ctx, reloadBtn->isEnabled());
@@ -961,9 +964,9 @@ int main(int argc, char **argv)
         }
         T9_CHECK(ctx, fuzzyWidgetsEnabled(offlinePage, false));
         T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("多一码"))->isEnabled());
-        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重新部署 Rime（rime_deployer --build）"))
+        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重新部署 Rime"))
                             ->isEnabled());
-        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重载 fcitx（仅在 fcitx 正在运行时）"))
+        T9_CHECK(ctx, !findSwitch(&offlinePage, QStringLiteral("应用后重载 fcitx"))
                             ->isEnabled());
         T9_CHECK(ctx, offlinePage.findChild<DSwitchButton *>(QStringLiteral("t9FuzzyRule0"))->isEnabled() == false);
 
@@ -991,9 +994,9 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         T9_CHECK(ctx, messages.size() >= 2);
         T9_CHECK(ctx, messages.first().contains(QStringLiteral("正在重新读取设置")));
-        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("ok:[成功] ")));
+        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("ok:成功：")));
         T9_CHECK(ctx, messages.last().contains(QStringLiteral("已从磁盘重新读取设置")));
-        T9_CHECK(ctx, findVisibleLabelContaining(&offlinePage, QStringLiteral("[成功] 已从磁盘重新读取设置。"))
+        T9_CHECK(ctx, findVisibleLabelContaining(&offlinePage, QStringLiteral("成功：已从磁盘重新读取设置。"))
                             != nullptr);
         T9_CHECK_EQ(ctx, envChanged, 0);
         T9_CHECK_EQ(ctx, logLines(deployLog), deployBeforeOffline);
@@ -1036,8 +1039,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, !applyBtn->isEnabled());
         T9_CHECK(ctx, !resetBtn->isEnabled());
         T9_CHECK(ctx, reloadBtn->isEnabled());
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("未识别到受支持的输入法框架")));
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("未识别到输入法框架，无法检查方案文件。")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("未识别输入法框架")));
         T9_CHECK(ctx, findVisibleLabelContaining(&page, QStringLiteral("请安装并启用 fcitx5-rime")) != nullptr);
         T9_CHECK(ctx, !hasLabelContaining(&page, QStringLiteral("用户方案目录：")));
         T9_CHECK(ctx, widgetsAreDefaults(page));
@@ -1065,13 +1067,13 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         QPushButton *reloadBtn2 = offlineUnknown.findChild<QPushButton *>(QStringLiteral("t9ReloadButton"));
         T9_CHECK(ctx, reloadBtn2 && reloadBtn2->isEnabled());
-        T9_CHECK(ctx, findVisibleLabelContaining(&offlineUnknown, QStringLiteral("离线模式")) != nullptr);
+        T9_CHECK(ctx, findVisibleLabelContaining(&offlineUnknown, QStringLiteral("离线模式")) == nullptr);
         if (reloadBtn2) {
             reloadBtn2->click();
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
             // F-C11：未识别框架下按真实重载结果提示失败，不无条件报成功。
             T9_CHECK(ctx, !messages2.isEmpty()
-                            && messages2.last().startsWith(QStringLiteral("fail:[失败] ")));
+                            && messages2.last().startsWith(QStringLiteral("fail:失败：")));
             T9_CHECK(ctx, messages2.last().contains(QStringLiteral("读取设置失败")));
         }
         T9_CHECK_EQ(ctx, logLines(deployLog), deployBeforeUnknown);
@@ -1110,9 +1112,9 @@ int main(int argc, char **argv)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
         T9_CHECK(ctx, messages.size() >= 2);
-        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("fail:[失败] ")));
+        T9_CHECK(ctx, messages.last().startsWith(QStringLiteral("fail:失败：")));
         T9_CHECK(ctx, messages.last().contains(QStringLiteral("Rime 部署失败")));
-        QLabel *resultLabel = findVisibleLabelContaining(&page, QStringLiteral("[失败]"));
+        QLabel *resultLabel = findVisibleLabelContaining(&page, QStringLiteral("失败："));
         T9_CHECK(ctx, resultLabel != nullptr);
         T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("deploy boom")));
         // 写入已落盘（事务已提交），页面回读磁盘状态。

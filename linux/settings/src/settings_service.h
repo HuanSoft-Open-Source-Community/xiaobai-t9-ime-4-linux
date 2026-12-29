@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心业务层：读取/写入 T9 设置、Rime 部署、fcitx 重载、Onboard 启动与运行期修复。
 //
-// 边界（见 docs/tool-mapping.md §5.3）：控制中心只负责日常使用与个性化；
+// 边界（见 docs/control-center.md）：控制中心只负责日常使用与个性化；
 // 依赖安装、方案/Onboard 文件安装升级、方案启用、事务回滚/卸载属于部署安装器
 // （t9-installer）职责，这里只提供“打开部署安装器”跳转入口。
 #pragma once

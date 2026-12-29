@@ -30,7 +30,7 @@ const QString kKeyAlgebra = QStringLiteral("speller/algebra");
 const QString kKeyBindings = QStringLiteral("key_binder/bindings");
 const QString kKeyPageSize = QStringLiteral("menu/page_size");
 
-/// 多一码规则与 7 键筛选规则（docs/rime-audit.md §5.7.2）。
+/// 多一码规则与 7 键筛选规则（docs/control-center.md）。
 const QString kDuoyimaRule = QStringLiteral("derive/^([a-z]{1})([a-z])$/$1/");
 const QString kFilterLeadingXform = QStringLiteral("xform/^;/7/");
 const QString kFilterTrailingXform = QStringLiteral("xform/;/7/");

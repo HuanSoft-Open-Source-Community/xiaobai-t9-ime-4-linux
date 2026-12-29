@@ -63,8 +63,11 @@ inline bool sendActivation(const QString &serverName)
         return false;
     // 在极端时序下（既有实例刚退出并关闭连接），write 后可能立即转入 UnconnectedState，
     // 此时调用 waitForBytesWritten 会输出警告并返回 false；连接建立成功且已提交写请求即视为激活送达。
-    socket.write("activate\n");
-    const bool submitted = socket.flush() || socket.state() == QLocalSocket::ConnectedState;
+    const qint64 written = socket.write("activate\n");
+    socket.flush();
+    // 既有实例可能在收到请求后立即关闭连接，flush() 会因对端断开返回 false；
+    // 只要连接已建立且写请求被套接字接受（write 返回完整字节数）即视为激活已送达。
+    const bool submitted = written == qint64(qstrlen("activate\n"));
     socket.disconnectFromServer();
     return submitted;
 }

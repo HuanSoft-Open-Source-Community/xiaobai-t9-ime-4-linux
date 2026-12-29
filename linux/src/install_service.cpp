@@ -631,7 +631,7 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
     }
 
     if (resolved.reloadFcitx) {
-        steps.append(QStringLiteral("若 fcitx 正在运行则重载配置"));
+        steps.append(QStringLiteral("若 fcitx 正在运行则重载配置（更新 profile 时重启以加载输入法列表）"));
     }
     steps.append(QStringLiteral("事务标签：%1").arg(transactionLabel()));
     if (plan) {
@@ -688,6 +688,7 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
     if (!controller.isRimeAddonAvailable(&addonDetail)) {
         result.warnings.append(QStringLiteral("%1（Rime 可能不会被 fcitx 加载）").arg(addonDetail));
     }
+    bool profileWritten = false;
 
     if (resolved.installRimeRuntime && RimeRuntime::supportsFramework(resolved.framework)) {
         const RimeRuntimeBundle runtimeBundle =
@@ -853,6 +854,7 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
             if (!tx.writeFile(profilePath, merged, -1, &writeError)) {
                 return abortWithRollback(QStringLiteral("写入 %1 失败：%2").arg(profilePath, writeError));
             }
+            profileWritten = true;
         }
     }
 
@@ -892,17 +894,18 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
             runningError.clear();
             running = controller.isRunning(&runningError);
         }
-        if (running && result.rimeRuntimeChanged && resolved.framework == FcitxFramework::Fcitx4) {
-            // fcitx4 只有重新加载进程才会使用新的用户库（librime.so.1 / fcitx-rime.so），
-            // 配置重载（-r）不会重新 dlopen，因此严格按「停止→等待退出→启动」顺序执行。
+        if (running && (profileWritten || result.rimeRuntimeChanged)) {
+            // fcitx5 的 profile 只在启动时读取，`-r` 不会重新加载输入法列表；
+            // fcitx4 的输入法列表/运行库同样需要重启进程才能完整生效。
+            // 因此统一按「停止→等待退出→启动」顺序重启，避免 profile 仍停留在旧列表。
             const Command exitCommand = controller.exitCommand();
             if (!exitCommand.isValid()) {
-                result.warnings.append(QStringLiteral("未找到 %1 的退出命令，无法重启以加载 Rime Lua 运行库")
+                result.warnings.append(QStringLiteral("未找到 %1 的退出命令，无法重启以加载新配置")
                                                .arg(result.frameworkId));
             } else {
                 const ProcessResult exitResult = runner(exitCommand, resolved.reloadTimeoutMs);
                 if (!exitResult.success()) {
-                    result.warnings.append(QStringLiteral("停止 fcitx 以加载 Rime Lua 运行库失败：%1")
+                    result.warnings.append(QStringLiteral("停止 fcitx 以加载新配置失败：%1")
                                                    .arg(exitResult.summary()));
                 } else {
                     bool exited = false;
@@ -914,20 +917,21 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
                         QThread::msleep(100);
                     }
                     if (!exited) {
-                        result.warnings.append(QStringLiteral("等待旧 fcitx4 进程退出超时，已取消启动以避免 userdb 锁冲突"));
+                        result.warnings.append(QStringLiteral("等待旧 %1 进程退出超时，已取消启动以避免 userdb 锁冲突")
+                                                       .arg(result.frameworkId));
                         result.ok = true;
                         return result;
                     }
                     const Command startCommand = controller.startCommand();
                     if (!startCommand.isValid()) {
-                        result.warnings.append(QStringLiteral("未找到 %1 的启动命令，Rime Lua 运行库将在下次启动时生效")
+                        result.warnings.append(QStringLiteral("未找到 %1 的启动命令，新配置将在下次启动时生效")
                                                        .arg(result.frameworkId));
                     } else {
                         result.reloadProcess = runner(startCommand, resolved.reloadTimeoutMs);
                         if (result.reloadProcess.success()) {
                             result.reloaded = true;
                         } else {
-                            result.warnings.append(QStringLiteral("重启 fcitx 以加载 Rime Lua 运行库失败：%1")
+                            result.warnings.append(QStringLiteral("重启 fcitx 以加载新配置失败：%1")
                                                            .arg(result.reloadProcess.summary()));
                         }
                     }

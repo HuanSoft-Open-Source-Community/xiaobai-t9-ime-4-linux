@@ -2,13 +2,14 @@
 // Onboard 布局资源结构测试：
 // 1) xiaobai-t9.onboard 与 xiaobai-t9.svg 键位一一对应、XML 可解析、几何不重叠；
 // 2) 九宫格为 7 8 9 / 4 5 6 / 1 2 3 / 0，左列标点与上游顺序一致；
-// 3) 方向键为 ← ↑ → / ↓ 十字布局，且 KP_Divide/KP_Subtract/KP_Multiply/KP_Add
+// 3) 方向键为 ← ↓ → 同一行、↑ 居中在上，且 KP_Divide/KP_Subtract/KP_Multiply/KP_Add
 //    的语义与标签、Rime key_binder（上页/上选/下页/下选）一致，防止布局或功能反转；
 // 4) 顶部 settings/move/hide 按钮只使用 Onboard 内置 key_defs.xml 模板 id 与 svg_id，
-//    不引入 Onboard 不支持的 action/command 属性。
+//    不引入 Onboard 不支持的 action/command 属性；NumLock 为普通非粘滞 Num_Lock 按键；
 // 5) 工具栏下第一行为 9 个候选选择键（主键盘数字 keysym 0x31..0x39，标签 1..9），
 //    位于所有 T9 键行之上，与九宫格 KP_* 数字键共存；
-// 6) SVG 面板 380x413，所有按键不重叠、不越界。
+// 6) 0 右侧为 KP_Decimal 前删编码键（num_.），退格键发送真实 BackSpace；
+// 7) SVG 面板 380x413，所有按键不重叠、不越界。
 #include "test_support.h"
 
 #include <QFile>
@@ -159,13 +160,13 @@ int main()
     T9_CHECK_EQ(ctx, panelFile, QStringLiteral("xiaobai-t9.svg"));
     T9_CHECK_EQ(ctx, includes.count(QStringLiteral("key_defs.xml")), 1);
 
-    // 32 个键：29 个输入/功能键（含 9 个候选键）+ Onboard 内置 settings/move/hide 按钮。
-    T9_CHECK_EQ(ctx, keys.size(), 32);
+    // 34 个键：31 个输入/功能键（含 9 个候选键、NumLock、KP_Decimal）+ Onboard 内置 settings/move/hide 按钮。
+    T9_CHECK_EQ(ctx, keys.size(), 34);
     QStringList keyIds;
     for (const KeyDef &key : keys) {
         keyIds.append(key.id);
     }
-    T9_CHECK_EQ(ctx, keyIds.size(), 32);
+    T9_CHECK_EQ(ctx, keyIds.size(), 34);
     QStringList uniqueKeyIds = keyIds;
     std::sort(uniqueKeyIds.begin(), uniqueKeyIds.end());
     uniqueKeyIds.erase(std::unique(uniqueKeyIds.begin(), uniqueKeyIds.end()), uniqueKeyIds.end());
@@ -179,10 +180,11 @@ int main()
         QStringLiteral("key-comma"),    QStringLiteral("key-7"),        QStringLiteral("key-8"),
         QStringLiteral("key-9"),        QStringLiteral("key-backspace"), QStringLiteral("key-period"),
         QStringLiteral("key-4"),        QStringLiteral("key-5"),        QStringLiteral("key-6"),
-        QStringLiteral("key-divide"),   QStringLiteral("key-subtract"), QStringLiteral("key-multiply"),
+        QStringLiteral("key-numlock"),  QStringLiteral("key-subtract"),
         QStringLiteral("key-quest"),    QStringLiteral("key-1"),        QStringLiteral("key-2"),
-        QStringLiteral("key-3"),        QStringLiteral("key-add"),      QStringLiteral("key-excl"),
-        QStringLiteral("key-0"),        QStringLiteral("key-enter"),
+        QStringLiteral("key-3"),        QStringLiteral("key-divide"),   QStringLiteral("key-add"),
+        QStringLiteral("key-multiply"), QStringLiteral("key-excl"),     QStringLiteral("key-0"),
+        QStringLiteral("key-decimal"),  QStringLiteral("key-enter"),
     };
     QStringList sortedKeyIds = keyIds;
     std::sort(sortedKeyIds.begin(), sortedKeyIds.end());
@@ -270,8 +272,28 @@ int main()
     const KeyDef *backspace = findKey(keys, QStringLiteral("key-backspace"));
     T9_CHECK(ctx, backspace != nullptr);
     if (backspace) {
-        T9_CHECK_EQ(ctx, backspace->keysym, QStringLiteral("0xffae"));
+        T9_CHECK_EQ(ctx, backspace->keysym, QStringLiteral("0xff08"));
         T9_CHECK_EQ(ctx, backspace->label, QStringLiteral("⌫\n退格"));
+        T9_CHECK(ctx, backspace->tooltip.contains(QStringLiteral("BackSpace")));
+    }
+    // KP_Decimal 前删编码键：位于 0 右侧，供 Rime key_binder 删除当前编码位。
+    const KeyDef *decimal = findKey(keys, QStringLiteral("key-decimal"));
+    T9_CHECK(ctx, decimal != nullptr);
+    if (decimal) {
+        T9_CHECK_EQ(ctx, decimal->keysym, QStringLiteral("0xffae"));
+        T9_CHECK_EQ(ctx, decimal->label, QStringLiteral(".\n前删"));
+        T9_CHECK(ctx, decimal->charValue.isEmpty());
+        T9_CHECK(ctx, decimal->tooltip.contains(QStringLiteral("KP_Decimal")));
+    }
+    // NumLock：普通 Num_Lock 按键，点击发送 keysym 切换系统状态，不设置 modifier/sticky 属性。
+    const KeyDef *numlock = findKey(keys, QStringLiteral("key-numlock"));
+    T9_CHECK(ctx, numlock != nullptr);
+    if (numlock) {
+        T9_CHECK_EQ(ctx, numlock->keysym, QStringLiteral("0xff7f"));
+        T9_CHECK_EQ(ctx, numlock->label, QStringLiteral("Nm\nLk"));
+        T9_CHECK(ctx, numlock->charValue.isEmpty());
+        T9_CHECK(ctx, numlock->tooltip.contains(QStringLiteral("NumLock")));
+        T9_CHECK(ctx, numlock->tooltip.contains(QStringLiteral("不粘滞")));
     }
     const KeyDef *enter = findKey(keys, QStringLiteral("key-enter"));
     T9_CHECK(ctx, enter != nullptr);
@@ -386,8 +408,8 @@ int main()
     }
 
     // ---------- 几何布局断言 ----------
-    RectF rSet, rMove, rHide, rComma, r7, r8, r9, rBack, rPeriod, r4, r5, r6, rDiv, rSub, rMul, rQuest;
-    RectF r1, r2, r3, rAdd, rExcl, r0, rEnter;
+    RectF rSet, rMove, rHide, rComma, r7, r8, r9, rBack, rPeriod, r4, r5, r6, rMul, rSub, rNum, rDiv, rQuest;
+    RectF r1, r2, r3, rAdd, rExcl, r0, rDec, rEnter;
     QList<RectF> rCands;
     checkRect(ctx, rects, QStringLiteral("key-settings"), &rSet);
     checkRect(ctx, rects, QStringLiteral("key-move"), &rMove);
@@ -401,8 +423,9 @@ int main()
     checkRect(ctx, rects, QStringLiteral("key-4"), &r4);
     checkRect(ctx, rects, QStringLiteral("key-5"), &r5);
     checkRect(ctx, rects, QStringLiteral("key-6"), &r6);
-    checkRect(ctx, rects, QStringLiteral("key-divide"), &rDiv);
+    checkRect(ctx, rects, QStringLiteral("key-numlock"), &rNum);
     checkRect(ctx, rects, QStringLiteral("key-subtract"), &rSub);
+    checkRect(ctx, rects, QStringLiteral("key-divide"), &rDiv);
     checkRect(ctx, rects, QStringLiteral("key-multiply"), &rMul);
     checkRect(ctx, rects, QStringLiteral("key-quest"), &rQuest);
     checkRect(ctx, rects, QStringLiteral("key-1"), &r1);
@@ -411,6 +434,7 @@ int main()
     checkRect(ctx, rects, QStringLiteral("key-add"), &rAdd);
     checkRect(ctx, rects, QStringLiteral("key-excl"), &rExcl);
     checkRect(ctx, rects, QStringLiteral("key-0"), &r0);
+    checkRect(ctx, rects, QStringLiteral("key-decimal"), &rDec);
     checkRect(ctx, rects, QStringLiteral("key-enter"), &rEnter);
     for (int i = 1; i <= 9; ++i) {
         RectF rCand;
@@ -468,10 +492,16 @@ int main()
     T9_CHECK(ctx, nearlyEqual(r4.x, r7.x) && nearlyEqual(r5.x, r8.x) && nearlyEqual(r6.x, r9.x));
     T9_CHECK(ctx, r7.y < r4.y && r4.y < r1.y && r1.y < r0.y);
     T9_CHECK(ctx, nearlyEqual(r1.x, r7.x) && nearlyEqual(r2.x, r8.x) && nearlyEqual(r3.x, r9.x));
-    T9_CHECK(ctx, nearlyEqual(r0.x, r1.x));
-    T9_CHECK(ctx, nearlyEqual(r0.x + r0.w, r3.x + r3.w));
-    // 0 横跨三列，位于 1 2 3 下方同一行。
+    // 0 横跨两列，位于 1 2 3 下方同一行；0 右侧为 KP_Decimal 前删编码键。
     T9_CHECK(ctx, r0.y > r1.y);
+    T9_CHECK(ctx, nearlyEqual(r0.x, r1.x));
+    T9_CHECK(ctx, nearlyEqual(r0.x + r0.w, r2.x + r2.w));
+    T9_CHECK(ctx, r0.x + r0.w < rDec.x);
+    T9_CHECK(ctx, nearlyEqual(rDec.x, r3.x));
+    T9_CHECK(ctx, nearlyEqual(rDec.w, r3.w));
+    T9_CHECK(ctx, nearlyEqual(rDec.y, r0.y));
+    T9_CHECK(ctx, rDec.x + rDec.w < rEnter.x);
+    T9_CHECK(ctx, rDec.x + rDec.w <= r9.x + r9.w + kEpsilon);
 
     // 左列标点自上而下为 ， 。 ？ ！，且位于数字区左侧。
     T9_CHECK(ctx, nearlyEqual(rComma.x, rPeriod.x) && nearlyEqual(rPeriod.x, rQuest.x)
@@ -479,19 +509,22 @@ int main()
     T9_CHECK(ctx, rComma.y < rPeriod.y && rPeriod.y < rQuest.y && rQuest.y < rExcl.y);
     T9_CHECK(ctx, rComma.x + rComma.w < r7.x);
 
-    // 方向键十字布局：← ↑ → 同一行，↓ 在 ↑ 正下方。
-    T9_CHECK(ctx, nearlyEqual(rDiv.y, rSub.y) && nearlyEqual(rSub.y, rMul.y));
-    T9_CHECK(ctx, rDiv.x < rSub.x && rSub.x < rMul.x);
-    T9_CHECK(ctx, rAdd.y > rSub.y);
+    // 方向键：上排仅 ↑（居中），下排 ← ↓ → 同行；按 Rime 语义排列。
+    T9_CHECK(ctx, rSub.y < rDiv.y);
+    T9_CHECK(ctx, nearlyEqual(rDiv.y, rAdd.y) && nearlyEqual(rAdd.y, rMul.y));
+    T9_CHECK(ctx, rDiv.x < rAdd.x && rAdd.x < rMul.x);
     T9_CHECK(ctx, nearlyEqual(rAdd.x, rSub.x));
     T9_CHECK(ctx, nearlyEqual(rAdd.w, rSub.w));
+    T9_CHECK(ctx, nearlyEqual(rSub.y, rNum.y));
+    T9_CHECK(ctx, rNum.x + rNum.w < rSub.x);
     T9_CHECK(ctx, rDiv.x >= rBack.x - kEpsilon);
     T9_CHECK(ctx, rMul.x + rMul.w <= rBack.x + rBack.w + kEpsilon);
     // 方向键位于数字区右侧，不侵占 9/6/3 列。
-    T9_CHECK(ctx, rDiv.x > r9.x + r9.w);
+    T9_CHECK(ctx, rNum.x > r6.x + r6.w);
+    T9_CHECK(ctx, rDiv.x > r3.x + r3.w);
     // 退格在右上、确认在右下，与数字区同排。
     T9_CHECK(ctx, nearlyEqual(rBack.y, r7.y));
-    T9_CHECK(ctx, nearlyEqual(rBack.x, rDiv.x));
+    T9_CHECK(ctx, nearlyEqual(rBack.x, rNum.x));
     T9_CHECK(ctx, nearlyEqual(rEnter.y, r0.y));
     T9_CHECK(ctx, nearlyEqual(rEnter.x, rBack.x));
 

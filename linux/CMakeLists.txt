@@ -175,6 +175,8 @@ if(_t9_need_widgets)
     message(STATUS "t9linux: GUI 使用 Qt${_t9_qt_major}::Widgets 与 ${_t9_dtk_widget_target}")
 endif()
 
+find_package(Threads REQUIRED)
+
 include(GNUInstallDirs)
 
 # ---------------------------------------------------------------------------
@@ -229,9 +231,9 @@ set_target_properties(t9linux PROPERTIES
 
 # 构建树图标：未安装运行（ctest、开发目录直接启动）时 <appDir>/../share/icons 指向
 # <build>/share/icons，复制图标资源使标题栏/窗口图标在构建目录同样可解析。
-file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/share/icons/hicolor/scalable")
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/hicolor/scalable/apps"
-    DESTINATION "${CMAKE_BINARY_DIR}/share/icons/hicolor/scalable")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/share/icons")
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/hicolor"
+    DESTINATION "${CMAKE_BINARY_DIR}/share/icons")
 
 # ---------------------------------------------------------------------------
 # Qt 翻译（.ts → .qm）

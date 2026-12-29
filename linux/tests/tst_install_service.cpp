@@ -80,9 +80,17 @@ Fixture makeFixture(const QString &name, bool withFcitx5 = true, bool withFcitx4
                 "  printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/reload.log") + "\n"
                 "  exit 0\n"
                 "fi\n"
+                "if [ \"$1\" = \"-e\" ]; then\n"
+                "  printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/reload.log") + "\n"
+                "  /bin/rm -f " + shellQuote(f.root + "/fcitx-running") + "\n"
+                "  exit 0\n"
+                "fi\n"
                 "if [ -f " + shellQuote(f.root + "/fcitx-running") + " ]; then exit 0; fi\n"
                 "exit 1\n").toUtf8());
-    writeScript(f.bin + "/fcitx5", "exit 0\n");
+    writeScript(f.bin + "/fcitx5", (
+                "printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/reload.log") + "\n"
+                "/bin/touch " + shellQuote(f.root + "/fcitx-running") + "\n"
+                "exit 0\n").toUtf8());
     writeScript(f.bin + "/fcitx-remote", (
                 "if [ \"$1\" = \"-r\" ]; then\n"
                 "  printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/reload.log") + "\n"
@@ -201,7 +209,7 @@ int main()
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("更新 fcitx profile：%1（启用 rime 并设为默认）").arg(profile));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("部署 Rime：%1/rime_deployer --build %2 %3/usr/share/rime-data")
                                              .arg(f.bin, userDir, f.sysroot));
-        T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("若 fcitx 正在运行则重载配置"));
+        T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("若 fcitx 正在运行则重载配置（更新 profile 时重启以加载输入法列表）"));
         T9_CHECK_CONTAINS(ctx, joined, QStringLiteral("事务标签：t9linux-install"));
 
         // preflight 不写入用户目录与 profile。
@@ -432,6 +440,7 @@ int main()
         request.deployRime = false;
         request.reloadFcitx = true;
         request.reloadTimeoutMs = 4321;
+        request.configureFcitx = false;
 
         QList<Command> commands;
         int reloadTimeout = -1;
@@ -460,6 +469,28 @@ int main()
         T9_CHECK(ctx, undo.ok);
         T9_CHECK(ctx, undo.reloaded);
         T9_CHECK_EQ(ctx, readFile(f.root + "/reload.log"), QByteArray("-r\n"));
+    }
+
+    // ---------- 回归：fcitx5 profile 更新后必须重启，才能加载新的输入法列表 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("t9_install_profile_restart"));
+        writePayload(f.src);
+        writeFile(f.root + "/fcitx-running", "1\n");
+        const XdgPaths paths(f.env);
+        const InstallService service(paths);
+        InstallRequest request;
+        request.sourceRimeDir = f.src;
+        request.framework = FcitxFramework::Fcitx5;
+        request.deployRime = false;
+        request.reloadFcitx = true;
+        request.reloadTimeoutMs = 1234;
+        const InstallResult result = service.install(request);
+        T9_CHECK(ctx, result.ok);
+        T9_CHECK(ctx, result.reloaded);
+        const QByteArray profile = readFile(profileFor(f, FcitxFramework::Fcitx5));
+        T9_CHECK_CONTAINS(ctx, profile, QByteArray("DefaultIM=rime"));
+        T9_CHECK_CONTAINS(ctx, profile, QByteArray("Name=rime"));
+        T9_CHECK_EQ(ctx, readFile(f.root + "/reload.log"), QByteArray("-e\n-d\n"));
     }
 
     // ---------- 回归：--check 退出 0 且 stdout=1，不得误判运行中或执行重载 ----------
@@ -677,8 +708,9 @@ int main()
                               QByteArray("schema_list/+"));
         const QByteArray profileContent = readFile(profile);
         T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("[Profile]"));
-        T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("rime=True"));
-        // fcitx4 profile 无 makeDefault 对应键，不写入 DefaultIM。
+        T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("EnabledIMList=rime:True"));
+        T9_CHECK_CONTAINS(ctx, profileContent, QByteArray("IMName=rime"));
+        // fcitx4 不使用 fcitx5 的 DefaultIM 键。
         T9_CHECK_NOT_CONTAINS(ctx, profileContent, QByteArray("DefaultIM"));
 
         // 卸载：redeployRime=true 时真实执行 fake rime_deployer；reload 未运行跳过。

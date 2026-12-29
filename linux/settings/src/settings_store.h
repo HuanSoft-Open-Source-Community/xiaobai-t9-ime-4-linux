@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 T9 设置的持久化：只写用户 Rime 目录中的 custom patch 与 bmzs.txt。
 //
-// 受管键与取值规则见 docs/rime-audit.md §5.7：除 bmzs.txt 外全部写在用户级
+// 受管键与取值规则见 docs/control-center.md：除 bmzs.txt 外全部写在用户级
 // xiaobai_simp.custom.yaml / default.custom.yaml 的 patch: 下；绝不触碰共享
 // schema、/usr/share/rime-data 或部署生成的方案文件。
 #pragma once
@@ -43,7 +43,7 @@ enum class T9ArrowMode {
 };
 
 /// 控制中心管理的全部 T9 设置（上游 t9configui 设置项与 Linux 映射见
-/// docs/tool-mapping.md §5.2，受管键与生成规则见 docs/rime-audit.md §5.7）。
+/// docs/control-center.md）。
 struct T9Settings {
     bool learning = true;       ///< xiaobai/learning：选词/改词记忆
     bool combine = true;        ///< xiaobai/combine：短语组合

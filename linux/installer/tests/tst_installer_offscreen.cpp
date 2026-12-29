@@ -313,7 +313,9 @@ int main(int argc, char **argv)
                           QStringLiteral("rime"));
         T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.root + "/deploy.log")),
                           QStringLiteral("--build "));
-        T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(f.root + "/reload.log")), QStringLiteral("-r"));
+        const QString installReloadLog = QString::fromUtf8(readFile(f.root + "/reload.log"));
+        T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-e"));
+        T9_CHECK_CONTAINS(ctx, installReloadLog, QStringLiteral("-d"));
         T9_CHECK_EQ(ctx, readFile(sysrootPath(f, "/usr/share/rime-data/default.yaml")),
                     QByteArray("schema_list: []\n"));
     }

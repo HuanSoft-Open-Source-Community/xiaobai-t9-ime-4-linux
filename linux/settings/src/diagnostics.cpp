@@ -280,8 +280,9 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
     } else if (framework == FcitxFramework::Fcitx4) {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
             uos ? tr("检测到 fcitx4（UOS V20 默认输入法栈）。")
-                : tr("检测到 fcitx4（UOS V20 已验证；当前环境非 UOS，请确认 fcitx4 配置可用）。"),
-            uos ? DiagnosticLevel::Ok : DiagnosticLevel::Warning);
+                : tr("fcitx4：%1").arg(environment_.fcitx4.installed ? environment_.fcitx4.binaryPath
+                                                                    : tr("未找到可执行文件")),
+            DiagnosticLevel::Ok);
     } else {
         add(QStringLiteral("fcitx-framework"), kGroupEnv, tr("输入法框架"),
             tr("fcitx5：%1").arg(environment_.fcitx5.installed ? environment_.fcitx5.binaryPath
@@ -625,7 +626,7 @@ DiagnosticReport Diagnostics::collect(bool detectRunning) const
             }
         } else {
             add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),
-                tr("fcitx4 的当前方案查询未实现（fcitx4 仅提供状态查询）"), DiagnosticLevel::Info);
+                tr("fcitx4 的当前方案查询暂未实现"), DiagnosticLevel::Info);
         }
     } else if (detectRunning && frameworkKnown) {
         add(QStringLiteral("current-schema"), kGroupSchema, tr("当前 Rime 方案"),

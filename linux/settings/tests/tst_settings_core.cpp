@@ -533,6 +533,27 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, before.items.size(), 21);
         T9_CHECK_EQ(ctx, after.items.size(), 21);
 
+        // fcitx4（UOS 20）为正常可用框架，不得作为警告项。
+        {
+            Environment env4 = envInfo;
+            env4.activeFramework = FcitxFramework::Fcitx4;
+            env4.fcitx4.installed = true;
+            env4.fcitx4.running = true;
+            env4.fcitx4.rimeAddonAvailable = true;
+            env4.fcitx4.binaryPath = f.bin + QStringLiteral("/fcitx");
+            env4.fcitx4.addonDetail = QStringLiteral("fixture: fcitx-rime");
+            const DiagnosticReport report4 = Diagnostics(paths, env4).collect(false);
+            bool frameworkOk = false;
+            for (const DiagnosticItem &item : report4.items) {
+                if (item.id == QLatin1String("fcitx-framework")) {
+                    T9_CHECK(ctx, item.level == DiagnosticLevel::Ok);
+                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("fcitx4"));
+                    frameworkOk = true;
+                }
+            }
+            T9_CHECK(ctx, frameworkOk);
+        }
+
         // 在线诊断（detectRunning=true）：识别到受支持框架时追加 input-method 与 current-schema 两项，
         // 无论服务是否运行都共 23 项；运行中执行只读查询，未运行只给出跳过说明且不调用查询命令。
         // 进程环境指向不存在的会话总线，避免单体测试触碰宿主 D-Bus。
