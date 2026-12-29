@@ -4,6 +4,11 @@
 # AgentTeams runtime state
 /.agent-teams/
 
+# Generated Rime Lua runtime binaries (build-rime-lua.sh writes to .tmp/rime-lua)
+/linux/vendor/rime-lua/*.so
+/linux/vendor/rime-lua/*.so.*
+/linux/vendor/rime-lua/manifest.json
+
 # Build products
 /build/
 /linux/build/

@@ -178,7 +178,8 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, QFileInfo(installedScheme + "/dicts/word.dict.yaml").isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.onboard").isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboard + "/xiaobai-t9.svg").isFile());
-        // 随包 Rime Lua 运行库随安装树安装（libdir 可能带 multiarch 三元组）。
+#ifdef T9_TEST_RIME_RUNTIME_EXPECTED
+        // Rime Lua 运行库随安装树安装（libdir 可能带 multiarch 三元组）。
         QString installedRuntime;
         const QStringList runtimeCandidates = {
             prefix + QStringLiteral("/lib/t9linux/rime-lua"),
@@ -201,6 +202,7 @@ int main(int argc, char **argv)
             T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(installedRuntime + "/manifest.json")),
                               QStringLiteral("\"name\": \"t9-rime-lua\""));
         }
+#endif
         const QString appId = QStringLiteral("cn.org.huansoft.xiaobai-t9-ime");
         for (const QString &suffix : {QStringLiteral(".installer"), QStringLiteral(".settings"),
                                       QStringLiteral(".keyboard")}) {
@@ -401,7 +403,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, isPngFile(png));
     }
 
-    // 7) 安装后的 t9-onboard 无需运行安装器：按安装树相对路径部署布局与 Rime Lua 运行库后启动 onboard。
+    // 7) 安装后的 t9-onboard 无需运行安装器：按安装树相对路径部署布局（以及可选的 Rime Lua 运行库）后启动 onboard。
     {
         const QString binDir = f.root + QStringLiteral("/onboard-bin");
         const QString marker = f.root + QStringLiteral("/onboard-marker.txt");
@@ -432,15 +434,19 @@ int main(int argc, char **argv)
         if (result.exitCode != 0) {
             reportFailure("installed t9-onboard", result);
         }
-        T9_CHECK(ctx, result.standardError.isEmpty());
         const QString text = QString::fromUtf8(readFile(marker));
         T9_CHECK_CONTAINS(ctx, text, QStringLiteral("onboard:--layout xiaobai-t9 --size 380x413"));
+        T9_CHECK(ctx, QFileInfo(f.dataHome + QStringLiteral("/onboard/layouts/xiaobai-t9.onboard")).isFile());
+#ifdef T9_TEST_RIME_RUNTIME_EXPECTED
+        T9_CHECK(ctx, result.standardError.isEmpty());
         T9_CHECK_CONTAINS(ctx, text, QStringLiteral("remote-e"));
         T9_CHECK_CONTAINS(ctx, text, QStringLiteral("fcitx:-d"));
         T9_CHECK(ctx, QFileInfo(f.configHome + QStringLiteral("/fcitx/lib/fcitx-rime.so")).isFile());
         T9_CHECK(ctx, QFileInfo(f.configHome + QStringLiteral("/fcitx/lib/librime.so.1.4.0")).isFile());
         T9_CHECK(ctx, QFileInfo(f.dataHome + QStringLiteral("/t9linux/rime-lua/installed.json")).isFile());
-        T9_CHECK(ctx, QFileInfo(f.dataHome + QStringLiteral("/onboard/layouts/xiaobai-t9.onboard")).isFile());
+#else
+        T9_CHECK_CONTAINS(ctx, result.standardError, QStringLiteral("未找到随包 Rime Lua 运行库"));
+#endif
     }
 
     return finish(ctx, "tst_install_tree");
