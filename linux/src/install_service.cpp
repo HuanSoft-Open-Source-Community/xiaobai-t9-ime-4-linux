@@ -748,7 +748,7 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         QString copyError;
         if (QFileInfo(rel).fileName() == schemaFileName) {
             // 按 EnvironmentProbe 探测到的 librime 版本适配用户 schema 模板：
-            // <1.5/未知时把 10 条 send_sequence 转为 send: N；>=1.5 逐字节复制上游模板。
+            // <1.5/未知时把 10 条 send_sequence 适配为 send: KP_N（1–9）/send: 0；>=1.5 逐字节复制上游模板。
             // 源 scheme/ 与系统 /usr/share/rime-data 均不被修改。
             QFile sourceFile(sourcePath);
             if (!sourceFile.open(QIODevice::ReadOnly)) {

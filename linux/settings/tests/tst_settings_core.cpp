@@ -772,6 +772,8 @@ int main(int argc, char **argv)
         T9_CHECK_EQ(ctx, modernLines.filter(QStringLiteral("send_sequence:")).size(), 10);
         for (int n = 1; n <= 9; ++n) {
             T9_CHECK(ctx, oldLines.contains(
+                    QStringLiteral("{accept: %1, send: KP_%1, when: always}").arg(n)));
+            T9_CHECK(ctx, !oldLines.contains(
                     QStringLiteral("{accept: %1, send: %1, when: always}").arg(n)));
         }
         T9_CHECK(ctx, oldLines.contains(QStringLiteral("{accept: 0, send: 0, when: always}")));
@@ -781,6 +783,15 @@ int main(int argc, char **argv)
         }
         T9_CHECK(ctx, modernLines.contains(
                 QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}")));
+        for (const QStringList &lines : {oldLines, modernLines}) {
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: KP_1, send: 1, when: always}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: Shift+KP_1, send: 1, when: always}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: KP_End, send: 1, when: always}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: Shift+KP_Home, send: 7, when: always}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: Shift+KP_Insert, send: space, when: has_menu}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: Shift+KP_Decimal, send: BackSpace, when: composing}")));
+            T9_CHECK(ctx, lines.contains(QStringLiteral("{accept: Shift+KP_Delete, send: BackSpace, when: has_menu}")));
+        }
     }
 
     return finish(ctx, "tst_settings_core");

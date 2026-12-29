@@ -278,19 +278,52 @@ key_binder:
   bindings:
     # - { when: always, accept: Control+Shift+4, toggle: zh_simp }
     # - { when: always, accept: Control+Shift+dollar, toggle: zh_simp }
+    # 小键盘数字（num_<num>）用于输入 T9 编码。UOS/Onboard 在 NumLock 关闭时
+    # 会附带 Shift 发送 Shift+KP_<num>；NumLock 开启时 Onboard 仍附带 Shift 发送
+    # KP_End/KP_Home 等导航键；物理小键盘 NumLock 关闭时发送无修饰的导航键。
+    # 这些变体统一映射为编码数字，避免编码键落到主键区数字上。
     - {accept: KP_0, send: space, when: has_menu}
+    - {accept: Shift+KP_0, send: space, when: has_menu}
+    - {accept: KP_Insert, send: space, when: has_menu}
+    - {accept: Shift+KP_Insert, send: space, when: has_menu}
     - {accept: KP_1, send: 1, when: always}
+    - {accept: Shift+KP_1, send: 1, when: always}
+    - {accept: KP_End, send: 1, when: always}
+    - {accept: Shift+KP_End, send: 1, when: always}
     - {accept: KP_2, send: 2, when: always}
+    - {accept: Shift+KP_2, send: 2, when: always}
+    - {accept: KP_Down, send: 2, when: always}
+    - {accept: Shift+KP_Down, send: 2, when: always}
     - {accept: KP_3, send: 3, when: always}
+    - {accept: Shift+KP_3, send: 3, when: always}
+    - {accept: KP_Next, send: 3, when: always}
+    - {accept: Shift+KP_Next, send: 3, when: always}
     - {accept: KP_4, send: 4, when: always}
+    - {accept: Shift+KP_4, send: 4, when: always}
+    - {accept: KP_Left, send: 4, when: always}
+    - {accept: Shift+KP_Left, send: 4, when: always}
     - {accept: KP_5, send: 5, when: always}
+    - {accept: Shift+KP_5, send: 5, when: always}
+    - {accept: KP_Begin, send: 5, when: always}
+    - {accept: Shift+KP_Begin, send: 5, when: always}
     - {accept: KP_6, send: 6, when: always}
+    - {accept: Shift+KP_6, send: 6, when: always}
+    - {accept: KP_Right, send: 6, when: always}
+    - {accept: Shift+KP_Right, send: 6, when: always}
     - {accept: KP_7, send: 7, when: always}
+    - {accept: Shift+KP_7, send: 7, when: always}
+    - {accept: KP_Home, send: 7, when: always}
+    - {accept: Shift+KP_Home, send: 7, when: always}
     - {accept: KP_8, send: 8, when: always}
+    - {accept: Shift+KP_8, send: 8, when: always}
+    - {accept: KP_Up, send: 8, when: always}
+    - {accept: Shift+KP_Up, send: 8, when: always}
     - {accept: KP_9, send: 9, when: always}
+    - {accept: Shift+KP_9, send: 9, when: always}
+    - {accept: KP_Prior, send: 9, when: always}
+    - {accept: Shift+KP_Prior, send: 9, when: always}
 
-
-    #把大键盘数字映射成小键盘数字
+    #把大键盘数字映射成小键盘数字（主键区数字只选择候选，不用于 T9 编码输入）
     - {accept: 1, send: KP_1, when: has_menu}
     - {accept: 2, send: KP_2, when: has_menu}
     - {accept: 3, send: KP_3, when: has_menu}
@@ -301,6 +334,7 @@ key_binder:
     - {accept: 8, send: KP_8, when: has_menu}
     - {accept: 9, send: KP_9, when: has_menu}
 
+    # librime >= 1.5：无候选时发送数字+Return 直接上屏原始数字
     - {accept: 1, send_sequence: "{1}{Return}", when: always}
     - {accept: 2, send_sequence: "{2}{Return}", when: always}
     - {accept: 3, send_sequence: "{3}{Return}", when: always}
@@ -312,7 +346,6 @@ key_binder:
     - {accept: 9, send_sequence: "{9}{Return}", when: always}
     - {accept: 0, send_sequence: "{0}{Return}", when: always}
 
-
     - {accept: KP_Divide, send: Page_Up, when: has_menu}
     - {accept: KP_Multiply, send: Page_Down, when: has_menu}
     - {accept: KP_Subtract, send: Up, when: has_menu}
@@ -320,6 +353,13 @@ key_binder:
     - {accept: Left, send: Left, when: has_menu}
     - {accept: Right, send: Right, when: has_menu}
     # 没有候选（比如输入码打不出字）时也要能退格：composing 覆盖"正在输入"的所有情况
+    # 同时兼容 Onboard/物理小键盘在 NumLock 开/关下的 KP_Decimal 与 KP_Delete 变体
     - {accept: KP_Decimal, send: BackSpace, when: composing}
     - {accept: KP_Decimal, send: BackSpace, when: has_menu}
+    - {accept: Shift+KP_Decimal, send: BackSpace, when: composing}
+    - {accept: Shift+KP_Decimal, send: BackSpace, when: has_menu}
+    - {accept: KP_Delete, send: BackSpace, when: composing}
+    - {accept: KP_Delete, send: BackSpace, when: has_menu}
+    - {accept: Shift+KP_Delete, send: BackSpace, when: composing}
+    - {accept: Shift+KP_Delete, send: BackSpace, when: has_menu}
     - {accept: KP_Enter, send: Return, when: has_menu}

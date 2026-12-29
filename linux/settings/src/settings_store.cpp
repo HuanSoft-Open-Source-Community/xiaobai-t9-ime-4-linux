@@ -430,13 +430,47 @@ QStringList SettingsStore::algebraLines(const T9Settings &settings)
 
 QStringList SettingsStore::bindingsLines(const T9Settings &settings, const QString &librimeVersion)
 {
+    static const QList<QPair<int, QString>> kKeypadNavKeys = {
+        {1, QStringLiteral("KP_End")},   {2, QStringLiteral("KP_Down")},
+        {3, QStringLiteral("KP_Next")},  {4, QStringLiteral("KP_Left")},
+        {5, QStringLiteral("KP_Begin")}, {6, QStringLiteral("KP_Right")},
+        {7, QStringLiteral("KP_Home")},  {8, QStringLiteral("KP_Up")},
+        {9, QStringLiteral("KP_Prior")},
+    };
     QStringList lines;
+    // 小键盘数字（num_<num>）用于输入 T9 编码。UOS/Onboard 在 NumLock 关闭时
+    // 会附带 Shift 发送 Shift+KP_<num>；NumLock 开启时 Onboard 仍附带 Shift 发送
+    // KP_End/KP_Home 等导航键；物理小键盘 NumLock 关闭时发送无修饰的导航键。
+    // 这些变体统一映射为编码数字，避免编码键落到主键区数字上。
     lines << QStringLiteral("{accept: KP_0, send: space, when: has_menu}");
-    for (int n = 1; n <= 9; ++n) {
+    lines << QStringLiteral("{accept: Shift+KP_0, send: space, when: has_menu}");
+    lines << QStringLiteral("{accept: KP_Insert, send: space, when: has_menu}");
+    lines << QStringLiteral("{accept: Shift+KP_Insert, send: space, when: has_menu}");
+    for (const auto &nav : kKeypadNavKeys) {
+        const int n = nav.first;
+        const QString &navKey = nav.second;
         lines << QStringLiteral("{accept: KP_%1, send: %1, when: always}").arg(n);
+        lines << QStringLiteral("{accept: Shift+KP_%1, send: %1, when: always}").arg(n);
+        lines << QStringLiteral("{accept: %1, send: %2, when: always}").arg(navKey).arg(n);
+        lines << QStringLiteral("{accept: Shift+%1, send: %2, when: always}").arg(navKey).arg(n);
     }
     for (int n = 1; n <= 9; ++n) {
         lines << QStringLiteral("{accept: %1, send: KP_%1, when: has_menu}").arg(n);
+    }
+    // 数字键直接上屏：按 captain 裁决（captain-ruling-fc03.md），librime <1.5 或版本未知
+    // 时禁用 send_sequence，且主键区 1–9 仅映射为 KP_N 选择候选（不得再以 send: N 进入
+    // speller 输入编码）；1.4.0 缺少 send_sequence 导致无候选时无法直接上屏原始数字的差距
+    // 已在 impl/core/report.md 如实登记。librime >=1.5 保持原 send_sequence 绑定不变。
+    if (rimeSupportsSendSequence(librimeVersion)) {
+        for (int n = 1; n <= 9; ++n) {
+            lines << QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n);
+        }
+        lines << QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}");
+    } else {
+        for (int n = 1; n <= 9; ++n) {
+            lines << QStringLiteral("{accept: %1, send: KP_%1, when: always}").arg(n);
+        }
+        lines << QStringLiteral("{accept: 0, send: 0, when: always}");
     }
     lines << QStringLiteral("{accept: KP_Divide, send: Page_Up, when: has_menu}");
     lines << QStringLiteral("{accept: KP_Multiply, send: Page_Down, when: has_menu}");
@@ -449,24 +483,12 @@ QStringList SettingsStore::bindingsLines(const T9Settings &settings, const QStri
         lines << QStringLiteral("{accept: Left, send: Left, when: has_menu}");
         lines << QStringLiteral("{accept: Right, send: Right, when: has_menu}");
     }
-    lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: composing}");
-    lines << QStringLiteral("{accept: KP_Decimal, send: BackSpace, when: has_menu}");
-    lines << QStringLiteral("{accept: KP_Enter, send: Return, when: has_menu}");
-    // 数字键直接上屏：按 captain 裁决（captain-ruling-fc03.md），librime <1.5 或版本未知
-    // 时使用 10 条 `{accept: N, send: N, when: always}`（N=1..9 后 0），不得出现
-    // send_sequence，也不得用 Return→space 替代数字上屏；1.4.0 实测无自动 Return 的差距
-    // 已在 impl/core/report.md 如实登记。librime >=1.5 保持原 send_sequence 绑定不变。
-    if (rimeSupportsSendSequence(librimeVersion)) {
-        for (int n = 1; n <= 9; ++n) {
-            lines << QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n);
-        }
-        lines << QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}");
-    } else {
-        for (int n = 1; n <= 9; ++n) {
-            lines << QStringLiteral("{accept: %1, send: %1, when: always}").arg(n);
-        }
-        lines << QStringLiteral("{accept: 0, send: 0, when: always}");
+    for (const QString &decimalKey : {QStringLiteral("KP_Decimal"), QStringLiteral("Shift+KP_Decimal"),
+                                     QStringLiteral("KP_Delete"), QStringLiteral("Shift+KP_Delete")}) {
+        lines << QStringLiteral("{accept: %1, send: BackSpace, when: composing}").arg(decimalKey);
+        lines << QStringLiteral("{accept: %1, send: BackSpace, when: has_menu}").arg(decimalKey);
     }
+    lines << QStringLiteral("{accept: KP_Enter, send: Return, when: has_menu}");
     return lines;
 }
 
