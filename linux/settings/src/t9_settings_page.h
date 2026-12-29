@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: MIT
-// T9 设置页：编辑 docs/rime-audit.md §5.7 定义的完整 T9 受管设置。
-// 所有写入委托 SettingsService（公共核心库事务），仅写入用户 XDG 目录。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// T9 设置页：编辑 T9 受管设置，写入委托 SettingsService，仅写入用户 XDG 目录。
+// 界面使用 DTK 原生控件与 DPalette / DFontSizeManager 语义角色。
 #pragma once
 
 #include <QString>
@@ -8,20 +8,24 @@
 
 #include <array>
 
+#include <DPushButton>
+#include <DRadioButton>
+#include <DSwitchButton>
+
 #include "settings_page.h"
 #include "settings_store.h"
 #include "t9linux/environment.h"
 #include "t9linux/xdg_paths.h"
 
-class QGroupBox;
-class QLabel;
-class QPushButton;
-class QRadioButton;
-class QSpinBox;
+namespace Dtk {
+namespace Widget {
+class DFrame;
+class DLabel;
+class DSpinBox;
+} // namespace Widget
+} // namespace Dtk
 
 namespace t9 {
-
-class T9CheckBox;
 
 /// T9 设置页。构造后需由外壳调用 setEnvironment() 注入探测结果（页面据此定位用户 Rime 目录）；
 /// 外壳在主窗口注册为 "t9" 页面，切换页面时调用 refresh()。
@@ -55,47 +59,47 @@ private:
     XdgPaths paths_;
     Environment environment_;
     bool offline_ = false;
+    /// 最近一次 loadFromDisk() 的真实结果（供 reload() 按实际结果提示）。
+    bool lastLoadOk_ = true;
+    QString lastLoadError_;
 
     // 输入与候选
-    T9CheckBox *learningBox_ = nullptr;
-    T9CheckBox *combineBox_ = nullptr;
-    T9CheckBox *spellingHintsBox_ = nullptr;
-    T9CheckBox *completionBox_ = nullptr;
-    QSpinBox *pageSizeSpin_ = nullptr;
-    T9CheckBox *digitCodeBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *learningBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *combineBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *spellingHintsBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *completionBox_ = nullptr;
+    Dtk::Widget::DSpinBox *pageSizeSpin_ = nullptr;
+    Dtk::Widget::DSwitchButton *digitCodeBox_ = nullptr;
 
     // 表情与联想
-    T9CheckBox *emojiBox_ = nullptr;
-    T9CheckBox *kaomojiBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *emojiBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *kaomojiBox_ = nullptr;
 
     // 7 键与方向键
-    QRadioButton *delimiterSeparatorRadio_ = nullptr;
-    QRadioButton *delimiterFilterRadio_ = nullptr;
-    QRadioButton *arrowCursorRadio_ = nullptr;
-    QRadioButton *arrowPagingRadio_ = nullptr;
+    Dtk::Widget::DRadioButton *delimiterSeparatorRadio_ = nullptr;
+    Dtk::Widget::DRadioButton *delimiterFilterRadio_ = nullptr;
+    Dtk::Widget::DRadioButton *arrowCursorRadio_ = nullptr;
+    Dtk::Widget::DRadioButton *arrowPagingRadio_ = nullptr;
 
     // 模糊音与多一码
-    T9CheckBox *duoyimaBox_ = nullptr;
-    std::array<T9CheckBox *, kT9FuzzyRuleCount> fuzzyBoxes_{};
+    Dtk::Widget::DSwitchButton *duoyimaBox_ = nullptr;
+    std::array<Dtk::Widget::DSwitchButton *, kT9FuzzyRuleCount> fuzzyBoxes_{};
 
     // 应用行为
-    T9CheckBox *deployBox_ = nullptr;
-    T9CheckBox *reloadBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *deployBox_ = nullptr;
+    Dtk::Widget::DSwitchButton *reloadBox_ = nullptr;
 
-    QGroupBox *inputGroup_ = nullptr;
-    QGroupBox *expressionGroup_ = nullptr;
-    QGroupBox *keysGroup_ = nullptr;
-    QGroupBox *fuzzyGroup_ = nullptr;
-    QGroupBox *behaviorGroup_ = nullptr;
-    QPushButton *applyBtn_ = nullptr;
-    QPushButton *resetBtn_ = nullptr;
-    QPushButton *reloadBtn_ = nullptr;
-    QLabel *pathLabel_ = nullptr;
-    QLabel *managedKeysLabel_ = nullptr;
-    QLabel *offlineNote_ = nullptr;
-    QLabel *fileStatusLabel_ = nullptr;
-    QLabel *hintLabel_ = nullptr;
-    QLabel *resultLabel_ = nullptr;
+    Dtk::Widget::DFrame *inputGroup_ = nullptr;
+    Dtk::Widget::DFrame *expressionGroup_ = nullptr;
+    Dtk::Widget::DFrame *keysGroup_ = nullptr;
+    Dtk::Widget::DFrame *fuzzyGroup_ = nullptr;
+    Dtk::Widget::DFrame *behaviorGroup_ = nullptr;
+    Dtk::Widget::DPushButton *applyBtn_ = nullptr;
+    Dtk::Widget::DPushButton *resetBtn_ = nullptr;
+    Dtk::Widget::DPushButton *reloadBtn_ = nullptr;
+    Dtk::Widget::DLabel *fileStatusLabel_ = nullptr;
+    Dtk::Widget::DLabel *hintLabel_ = nullptr;
+    Dtk::Widget::DLabel *resultLabel_ = nullptr;
 };
 
 } // namespace t9

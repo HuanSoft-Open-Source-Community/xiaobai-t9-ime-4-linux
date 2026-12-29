@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心离屏 UI 测试：DTK 原生外壳（页面注册/切换/状态栏）、状态页、诊断页、关于页、
 // 离线模式禁用与源码静态约束。T9 设置页由 tst_t9_settings_page 单独覆盖，此处用测试桩
 // 页面验证“集成器挂载自定义页面”的注册机制。
@@ -17,6 +17,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QIcon>
 #include <QLabel>
 #include <QModelIndex>
 #include <QPixmap>
@@ -25,6 +26,7 @@
 #include <QScrollArea>
 #include <QScopedPointer>
 #include <QStackedWidget>
+#include <QSysInfo>
 #include <QThread>
 
 #include <DApplication>
@@ -511,21 +513,22 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, window.environment().onboard.installed);
 
     T9_CHECK(ctx, labelText(&window, "statusSystem").startsWith(QStringLiteral("Test Linux 25")));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusSystem"), QStringLiteral("内核 6.18.63"));
+    auto *systemLabel = window.findChild<QLabel *>(QStringLiteral("statusSystem"));
+    T9_CHECK_CONTAINS(ctx, systemLabel ? systemLabel->toolTip() : QString(),
+                      QStringLiteral("内核 ") + QSysInfo::kernelVersion());
     T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"), QStringLiteral("Fcitx 5"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"),
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"), QStringLiteral("运行中"));
+    auto *frameworkLabel = window.findChild<QLabel *>(QStringLiteral("statusFramework"));
+    T9_CHECK_CONTAINS(ctx, frameworkLabel ? frameworkLabel->toolTip() : QString(),
                       f.bin + QStringLiteral("/fcitx5"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusRunning"), QStringLiteral("运行中"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusUserDir"), f.rimeDir);
     T9_CHECK_CONTAINS(ctx, labelText(&window, "statusRime"), QStringLiteral("librime"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusRime"), QStringLiteral("Lua 插件可用"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusOnboard"), QStringLiteral("已安装"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusLayout"), QStringLiteral("已安装（xiaobai-t9）"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusScheme"),
-                QStringLiteral("未启用（用户目录尚无 default.custom.yaml）"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("小白 T9 0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusRime"), QStringLiteral("Lua 可用"));
+    auto *rimeLabel = window.findChild<QLabel *>(QStringLiteral("statusRime"));
+    T9_CHECK_CONTAINS(ctx, rimeLabel ? rimeLabel->toolTip() : QString(), f.rimeDir);
+    T9_CHECK_EQ(ctx, labelText(&window, "statusOnboard"), QStringLiteral("已安装 · T9 布局就绪"));
+    T9_CHECK_EQ(ctx, labelText(&window, "statusScheme"), QStringLiteral("未启用"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("0.1.0.0~alpha1"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "statusVersion"), QStringLiteral("Qt"));
-    T9_CHECK(ctx, !widgetVisible(&window, "statusOfflineNote"));
     T9_CHECK(ctx, !widgetVisible(&window, "statusResult"));
 
     const char *enabledButtons[] = {
@@ -547,9 +550,9 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     findButton(&window, "deployRimeButton")->click();
     pump();
     T9_CHECK(ctx, result && result->isVisible());
-    T9_CHECK_CONTAINS(ctx, result ? result->text() : QString(), QStringLiteral("[成功]"));
+    T9_CHECK_CONTAINS(ctx, result ? result->text() : QString(), QStringLiteral("成功："));
     T9_CHECK_CONTAINS(ctx, result ? result->text() : QString(), QStringLiteral("重新部署 Rime"));
-    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("[成功]"));
+    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("成功："));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK(ctx, waitForLog(f.root + QStringLiteral("/deployer.log"), QStringLiteral("--build")));
     T9_CHECK(ctx, window.selectPage(QStringLiteral("status")));
@@ -559,7 +562,7 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     findButton(&window, "reloadFcitxButton")->click();
     pump();
     T9_CHECK_CONTAINS(ctx, result ? result->text() : QString(), QStringLiteral("重载 fcitx"));
-    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("[成功]"));
+    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("成功："));
     T9_CHECK(ctx, waitForLog(remoteLog, QStringLiteral("-r")));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
 
@@ -599,9 +602,9 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     // 刷新状态：状态栏收到刷新消息，运行态保持。
     findButton(&window, "refreshStatusButton")->click();
     pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("环境状态已刷新"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("已刷新"));
     T9_CHECK(ctx, window.lastStatusOk());
-    T9_CHECK_EQ(ctx, labelText(&window, "statusRunning"), QStringLiteral("运行中"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"), QStringLiteral("运行中"));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
 
     // 安装级入口：只跳转部署安装器，不在控制中心承担安装生命周期。
@@ -615,7 +618,7 @@ void testStatusOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     // 环境刷新后仍保持运行中、按钮可用。
     window.refreshEnvironment();
     pump();
-    T9_CHECK(ctx, labelText(&window, "statusRunning") == QStringLiteral("运行中"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"), QStringLiteral("运行中"));
     T9_CHECK(ctx, findButton(&window, "reloadFcitxButton")->isEnabled());
     T9_CHECK(ctx, window.lastStatusOk());
 }
@@ -634,17 +637,14 @@ void testAboutOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, page != nullptr);
     T9_CHECK(ctx, page && !page->isOffline());
 
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("Qt"));
     T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutAppId"),
-                QStringLiteral("cn.org.huansoft.xiaobai-t9-ime"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("MIT"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GPL-3.0-or-later"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutLicense"), QStringLiteral("GNU GPL v3"));
-    T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("部署安装器")));
-    T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("不迁移")));
-    T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("仅发生在用户 XDG")));
+    T9_CHECK(ctx, windowHasLabelContaining(&window, QStringLiteral("写入仅限当前用户目录")));
+    T9_CHECK(ctx, !windowHasLabelContaining(&window, QStringLiteral("不迁移")));
 
     auto *home = findButton(&window, "aboutHomepageButton");
     auto *upstream = findButton(&window, "aboutUpstreamButton");
@@ -654,8 +654,10 @@ void testAboutOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     const QString upstreamUrl = AboutPage::upstreamUrl();
     T9_CHECK(ctx, homeUrl.startsWith(QStringLiteral("https://")));
     T9_CHECK(ctx, upstreamUrl.startsWith(QStringLiteral("https://")));
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), homeUrl);
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), upstreamUrl);
+    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
+    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
+    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), homeUrl);
+    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(), upstreamUrl);
     T9_CHECK_EQ(ctx, home ? home->accessibleName() : QString(), QStringLiteral("打开项目官网"));
     T9_CHECK_EQ(ctx, upstream ? upstream->accessibleName() : QString(),
                 QStringLiteral("打开上游仓库"));
@@ -696,15 +698,17 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK_EQ(ctx, list->count(), page->report().items.size());
     T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseSummary"),
                       QStringLiteral("共 %1 项检查").arg(page->report().items.size()));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseSummary"), QStringLiteral("错误"));
 
-    // 原生列表项：级别 + 分组 + 标题。
+    // 原生列表项：图标表示级别，文本为“分组 · 标题”。
     const QModelIndex first = list->model()->index(0, 0);
     const QString firstText = first.data().toString();
-    T9_CHECK_CONTAINS(ctx, firstText, QStringLiteral("["));
+    T9_CHECK_NOT_CONTAINS(ctx, firstText, QStringLiteral("["));
     T9_CHECK_CONTAINS(ctx, firstText, QStringLiteral("·"));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailGroup"), QStringLiteral("分组："));
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailLevel"), QStringLiteral("级别："));
+    T9_CHECK(ctx, !first.data(Qt::DecorationRole).value<QIcon>().isNull());
+    const DiagnosticItem &firstItem = page->report().items.first();
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailMeta"), firstItem.group);
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailMeta"),
+                      Diagnostics::levelName(firstItem.level));
 
     auto *repairBtn = findButton(&window, "diagnoseRepairButton");
     auto *recheckBtn = findButton(&window, "diagnoseRecheckButton");
@@ -713,7 +717,6 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, recheckBtn != nullptr);
     T9_CHECK(ctx, result != nullptr);
     T9_CHECK(ctx, recheckBtn && recheckBtn->isEnabled());
-    T9_CHECK(ctx, !widgetVisible(&window, "diagnoseOfflineNote"));
     T9_CHECK(ctx, !widgetVisible(&window, "diagnoseResult"));
 
     // 找到第一条带修复动作的行（schema 未启用 → open-installer）。
@@ -755,8 +758,8 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     selectRow(noActionRow);
     T9_CHECK(ctx, page->selectedRepairAction().isEmpty());
     T9_CHECK(ctx, !repairBtn->isEnabled());
-    T9_CHECK_CONTAINS(ctx, repairBtn->toolTip(), QStringLiteral("没有可直接执行的修复"));
-    T9_CHECK_EQ(ctx, labelText(&window, "diagnoseAction"), QStringLiteral("可用修复：无"));
+    T9_CHECK_CONTAINS(ctx, repairBtn->toolTip(), QStringLiteral("没有可执行"));
+    T9_CHECK_EQ(ctx, labelText(&window, "diagnoseAction"), QString());
     repairBtn->click();
     pump();
     T9_CHECK_EQ(ctx, confirmCalls, 0);
@@ -766,14 +769,12 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     selectRow(actionRow);
     T9_CHECK_EQ(ctx, page->selectedRepairAction(), QStringLiteral("open-installer"));
     T9_CHECK(ctx, repairBtn->isEnabled());
-    T9_CHECK_CONTAINS(ctx, repairBtn->toolTip(), QStringLiteral("确认"));
+    T9_CHECK_CONTAINS(ctx, repairBtn->toolTip(), QStringLiteral("修复"));
     T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseAction"),
                       QStringLiteral("打开部署安装器"));
-    T9_CHECK_EQ(ctx, labelText(&window, "diagnoseDetailGroup"),
-                QStringLiteral("分组：%1").arg(items.at(actionRow).group));
-    T9_CHECK_EQ(ctx, labelText(&window, "diagnoseDetailLevel"),
-                QStringLiteral("级别：%1")
-                    .arg(Diagnostics::levelName(items.at(actionRow).level)));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailMeta"), items.at(actionRow).group);
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "diagnoseDetailMeta"),
+                      Diagnostics::levelName(items.at(actionRow).level));
     T9_CHECK_EQ(ctx, labelText(&window, "diagnoseDetailTitle"), items.at(actionRow).title);
     T9_CHECK_EQ(ctx, labelText(&window, "diagnoseDetailText"), items.at(actionRow).detail);
 
@@ -785,10 +786,9 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     repairBtn->click();
     pump();
     T9_CHECK_EQ(ctx, confirmCalls, 1);
-    T9_CHECK_EQ(ctx, lastTitle, QStringLiteral("确认执行修复"));
+    T9_CHECK_EQ(ctx, lastTitle, QStringLiteral("确认修复"));
     T9_CHECK_CONTAINS(ctx, lastMessage, items.at(actionRow).title);
-    T9_CHECK_CONTAINS(ctx, lastMessage, QStringLiteral("只写入用户 XDG"));
-    T9_CHECK_CONTAINS(ctx, lastMessage, QStringLiteral("不修改系统共享文件"));
+    T9_CHECK_CONTAINS(ctx, lastMessage, QStringLiteral("当前用户配置"));
     T9_CHECK_EQ(ctx, lastConfirmText, QStringLiteral("执行修复"));
     T9_CHECK_EQ(ctx, logLines(f.installerLog), installerBefore);
     T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("已取消修复"));
@@ -800,7 +800,7 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, QFile::remove(f.runningFlag));
     recheckBtn->click();
     pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("诊断检查已完成"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("检查完成"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK(ctx, !window.environment().fcitx5.running);
     T9_CHECK(ctx, page->report().hasAction(QStringLiteral("start-fcitx")));
@@ -829,14 +829,14 @@ void testDiagnoseOnline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     repairBtn->click();
     pump();
     T9_CHECK_EQ(ctx, confirmCalls, callsBefore + 1);
-    T9_CHECK_EQ(ctx, lastTitle, QStringLiteral("确认执行修复"));
+    T9_CHECK_EQ(ctx, lastTitle, QStringLiteral("确认修复"));
     T9_CHECK_CONTAINS(ctx, lastMessage, afterItems.at(startRow).title);
     T9_CHECK(ctx, waitForLog(f.root + QStringLiteral("/fcitx5.log"), QStringLiteral("-d")));
     T9_CHECK(ctx, logLines(f.root + QStringLiteral("/fcitx5.log")) > fcitxBefore);
     T9_CHECK(ctx, result->isVisible());
-    T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("[成功]"));
+    T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("成功："));
     T9_CHECK_CONTAINS(ctx, result->text(), QStringLiteral("启动 fcitx"));
-    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("[成功]"));
+    T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("成功："));
     T9_CHECK_CONTAINS(ctx, window.statusMessage(), QStringLiteral("启动 fcitx"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("diagnose"));
@@ -861,13 +861,12 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
 
     T9_CHECK(ctx, window.isOffline());
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
-    T9_CHECK_EQ(ctx, window.statusMessage(),
-                QStringLiteral("离线模式：仅只读检查，写入与外部命令已禁用"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("就绪"));
     T9_CHECK(ctx, window.lastStatusOk());
     auto *badge = window.findChild<QLabel *>(QStringLiteral("offlineBadge"));
     T9_CHECK(ctx, badge && badge->isVisible());
     T9_CHECK_EQ(ctx, badge ? badge->text() : QString(), QStringLiteral("离线模式"));
-    T9_CHECK(ctx, badge && badge->toolTip().contains(QStringLiteral("离线模式")));
+    T9_CHECK(ctx, badge && badge->toolTip().contains(QStringLiteral("只读检查")));
     T9_CHECK_EQ(ctx, labelText(&window, "statusLabel"), window.statusMessage());
     auto *statusLabel = window.findChild<QLabel *>(QStringLiteral("statusLabel"));
     T9_CHECK_EQ(ctx, statusLabel ? statusLabel->accessibleDescription() : QString(),
@@ -880,7 +879,6 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     pump();
     auto *statusPage = static_cast<StatusPage *>(window.findChild<QWidget *>(QStringLiteral("statusPage")));
     T9_CHECK(ctx, statusPage && statusPage->isOffline());
-    T9_CHECK(ctx, widgetVisible(&window, "statusOfflineNote"));
     const char *disabledStatusButtons[] = {
         "openInstallerButton", "deployRimeButton",  "reloadFcitxButton",
         "startFcitxButton",    "activateRimeButton", "startOnboardButton",
@@ -893,12 +891,11 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
         T9_CHECK_CONTAINS(ctx, button ? button->toolTip() : QString(), QStringLiteral("离线模式"));
     }
     T9_CHECK(ctx, findButton(&window, "refreshStatusButton")->isEnabled());
-    T9_CHECK_EQ(ctx, labelText(&window, "statusRunning"), QStringLiteral("未探测（离线模式）"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusScheme"),
-                QStringLiteral("未启用（用户目录尚无 default.custom.yaml）"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusUserDir"), f.rimeDir);
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusOnboard"), QStringLiteral("已安装"));
-    T9_CHECK_EQ(ctx, labelText(&window, "statusLayout"), QStringLiteral("已安装（xiaobai-t9）"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "statusFramework"), QStringLiteral("未探测"));
+    T9_CHECK_EQ(ctx, labelText(&window, "statusScheme"), QStringLiteral("未启用"));
+    auto *offlineRime = window.findChild<QLabel *>(QStringLiteral("statusRime"));
+    T9_CHECK_CONTAINS(ctx, offlineRime ? offlineRime->toolTip() : QString(), f.rimeDir);
+    T9_CHECK_EQ(ctx, labelText(&window, "statusOnboard"), QStringLiteral("已安装 · T9 布局就绪"));
     T9_CHECK(ctx, !widgetVisible(&window, "statusResult"));
     // 禁用按钮点击不产生写入或命令。
     for (const char *name : disabledStatusButtons) {
@@ -908,13 +905,12 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     }
     pump();
     T9_CHECK(ctx, !widgetVisible(&window, "statusResult"));
-    T9_CHECK_EQ(ctx, window.statusMessage(),
-                QStringLiteral("离线模式：仅只读检查，写入与外部命令已禁用"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("就绪"));
 
     // 离线刷新只读。
     findButton(&window, "refreshStatusButton")->click();
     pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("已按离线模式刷新环境状态"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("已刷新"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("status"));
     T9_CHECK(ctx, !widgetVisible(&window, "statusResult"));
@@ -927,7 +923,6 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     auto *diagPage = static_cast<DiagnosePage *>(window.findChild<QWidget *>(QStringLiteral("diagnosePage")));
     T9_CHECK(ctx, diagPage != nullptr);
     T9_CHECK(ctx, diagPage && diagPage->isOffline());
-    T9_CHECK(ctx, widgetVisible(&window, "diagnoseOfflineNote"));
     T9_CHECK(ctx, diagPage && !diagPage->report().items.isEmpty());
     auto *list = window.findChild<DListView *>(QStringLiteral("diagnoseList"));
     T9_CHECK(ctx, list && list->count() == (diagPage ? diagPage->report().items.size() : -1));
@@ -972,7 +967,7 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     if (recheckBtn)
         recheckBtn->click();
     pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("已按离线模式重新检查"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("检查完成"));
     T9_CHECK(ctx, window.lastStatusOk());
     T9_CHECK_EQ(ctx, confirmCalls, 0);
     T9_CHECK(ctx, !widgetVisible(&window, "diagnoseResult"));
@@ -985,17 +980,18 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     pump();
     auto *aboutPage = static_cast<AboutPage *>(window.findChild<QWidget *>(QStringLiteral("aboutPage")));
     T9_CHECK(ctx, aboutPage && aboutPage->isOffline());
-    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha2"));
+    T9_CHECK_CONTAINS(ctx, labelText(&window, "aboutVersion"), QStringLiteral("0.1.0.0~alpha1"));
     T9_CHECK_EQ(ctx, labelText(&window, "aboutRimeDir"), f.rimeDir);
     T9_CHECK_EQ(ctx, labelText(&window, "aboutOnboardDir"), f.onboardLayouts);
-    T9_CHECK_EQ(ctx, labelText(&window, "aboutAppId"),
-                QStringLiteral("cn.org.huansoft.xiaobai-t9-ime"));
     auto *home = findButton(&window, "aboutHomepageButton");
     auto *upstream = findButton(&window, "aboutUpstreamButton");
     T9_CHECK(ctx, home && !home->isEnabled());
     T9_CHECK(ctx, upstream && !upstream->isEnabled());
-    T9_CHECK_EQ(ctx, home ? home->text() : QString(), AboutPage::homepageUrl());
-    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), AboutPage::upstreamUrl());
+    T9_CHECK_EQ(ctx, home ? home->text() : QString(), QStringLiteral("项目官网"));
+    T9_CHECK_EQ(ctx, upstream ? upstream->text() : QString(), QStringLiteral("上游仓库"));
+    T9_CHECK_EQ(ctx, home ? home->accessibleDescription() : QString(), AboutPage::homepageUrl());
+    T9_CHECK_EQ(ctx, upstream ? upstream->accessibleDescription() : QString(),
+                AboutPage::upstreamUrl());
     T9_CHECK_EQ(ctx, home ? home->toolTip() : QString(), QStringLiteral("离线模式下禁用外部链接"));
     T9_CHECK_EQ(ctx, upstream ? upstream->toolTip() : QString(),
                 QStringLiteral("离线模式下禁用外部链接"));
@@ -1004,7 +1000,7 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
     if (upstream)
         upstream->click();
     pump();
-    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("已按离线模式重新检查"));
+    T9_CHECK_EQ(ctx, window.statusMessage(), QStringLiteral("检查完成"));
     T9_CHECK_EQ(ctx, window.currentPageName(), QStringLiteral("about"));
     T9_CHECK(ctx, !anyLabelContains(&window, QStringLiteral("原型")));
 
@@ -1014,6 +1010,77 @@ void testOffline(Context &ctx, UiFixture &f, const XdgPaths &paths)
                                                                    QDir::Name);
     T9_CHECK_EQ(ctx, rimeEntriesAfter, rimeEntriesBefore);
     T9_CHECK(ctx, !QFileInfo::exists(f.rimeDir + QStringLiteral("/default.custom.yaml")));
+}
+
+// ---- F-C04：single-flight 防重入、交互禁用与忙游标 RAII 恢复 ----
+void testBusyGuardReentrancy(Context &ctx, UiFixture &f, const XdgPaths &paths)
+{
+    // 用一张继承自 StatusPage 的可控页面在同步操作内尝试重复触发与跨操作触发；
+    // 既能断言 PageBusyGuard 状态机，也覆盖真实按钮的登记与禁用/恢复行为。
+    class BusyProbePage : public StatusPage {
+    public:
+        BusyProbePage(const XdgPaths &p, bool off)
+            : StatusPage(p, off)
+        {
+        }
+        void setEnvironment(const Environment &e) override { StatusPage::setEnvironment(e); }
+    };
+
+    Environment env;
+    env.osPrettyName = QStringLiteral("Test Linux 25");
+    env.activeFramework = FcitxFramework::Fcitx5;
+    env.fcitx5.installed = true;
+    env.fcitx5.running = true;
+    env.fcitx5.rimeAddonAvailable = true;
+    env.rime.librimeFound = true;
+    env.rime.rimeDeployerFound = true;
+    env.rime.rimeDeployerPath = f.bin + QStringLiteral("/rime_deployer");
+    BusyProbePage page(paths, false);
+    page.resize(1000, 1400);
+    page.show();
+    QStringList messages;
+    page.onMessage = [&](const QString &text, bool ok) {
+        messages << (ok ? QStringLiteral("ok:") : QStringLiteral("fail:")) + text;
+    };
+    page.setEnvironment(env);
+    pump();
+
+    QPushButton *refreshBtn = page.findChild<QPushButton *>(QStringLiteral("refreshStatusButton"));
+    QAbstractButton *settleBtn = findButton(&page, "deployRimeButton");
+    T9_CHECK(ctx, refreshBtn != nullptr);
+    T9_CHECK(ctx, settleBtn != nullptr);
+    if (!refreshBtn || !settleBtn)
+        return;
+
+    // 在刷新回调（持锁期间）重复点击已登记按钮、并直接二次进入忙状态。
+    bool innerBusy = false;
+    bool innerClickAccepted = false;
+    Qt::CursorShape innerCursorShape = Qt::ArrowCursor;
+    page.onEnvironmentChanged = [&]() {
+        innerBusy = page.isBusy();
+        innerClickAccepted = refreshBtn->isEnabled();
+        innerCursorShape = QApplication::overrideCursor()
+                               ? QApplication::overrideCursor()->shape()
+                               : Qt::ArrowCursor;
+        refreshBtn->click();
+        settleBtn->click();
+    };
+
+    const int before = messages.size();
+    refreshBtn->click();
+
+    // 同步操作内：忙标志置位、按钮禁用、等待游标、重复点击不产生第二次提示。
+    T9_CHECK(ctx, innerBusy);
+    T9_CHECK(ctx, !innerClickAccepted);
+    T9_CHECK(ctx, innerCursorShape == Qt::WaitCursor);
+    T9_CHECK(ctx, QApplication::overrideCursor() == nullptr);
+    T9_CHECK(ctx, refreshBtn->isEnabled());
+    T9_CHECK(ctx, settleBtn->isEnabled());
+    T9_CHECK_EQ(ctx, messages.size(), before + 2);
+    // 禁用按钮期间的 click() 不会派发 clicked 信号；唯一一次操作开始提示 + 完成提示。
+    T9_CHECK_CONTAINS(ctx, messages.value(before), QStringLiteral("正在刷新"));
+    T9_CHECK_CONTAINS(ctx, messages.value(before + 1), QStringLiteral("已刷新"));
+    page.close();
 }
 
 // ---- 源码静态约束：DTK 原生控件、无硬编码路径、无“原型” ----
@@ -1081,6 +1148,7 @@ int main(int argc, char **argv)
     testAboutOnline(ctx, f, paths);
     testDiagnoseOnline(ctx, f, paths);
     testOffline(ctx, f, paths);
+    testBusyGuardReentrancy(ctx, f, paths);
     testSourceConstraints(ctx);
 
     return finish(ctx, "tst_settings_ui");

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 — 程序入口。
 //
 // 主入口是原生 DTK/Qt Widgets GUI；同时提供非交互/离屏入口，便于自动化验证：
@@ -11,18 +11,21 @@
 #include <cstdio>
 
 #include <QCoreApplication>
+#include <QColor>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QIcon>
+#include <QImage>
 #include <QPixmap>
 #include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 
 #include <DApplication>
 #include <DMainWindow>
-#include <DTitlebar>
+#include <DSwitchButton>
 
 #include "installer_core.h"
 #include "installer_options.h"
@@ -30,6 +33,7 @@
 #include "t9linux/app_identity.h"
 #include "t9linux/i18n.h"
 #include "t9linux/version.h"
+#include "t9linux/window_chrome.h"
 
 using namespace t9::installer;
 
@@ -38,6 +42,66 @@ namespace {
 struct MainStrings {
     Q_DECLARE_TR_FUNCTIONS(InstallerMain)
 };
+
+/// 标题栏是否绘制了可见内容：取窗口顶部 50px 条带（跳过 y=0 的分隔线），统计与
+/// 背景色差异明显的像素。DTitlebar 嵌入模式下只画分隔线而不画标题，该检查用于
+/// 防止标题栏退化为空白条。
+bool titlebarRendersContent(QWidget &window)
+{
+    const QImage image = window.grab().toImage();
+    if (image.isNull() || image.height() < 50) {
+        return false;
+    }
+    const QColor background = image.pixelColor(4, 46);
+    int ink = 0;
+    for (int y = 2; y < 48 && ink <= 100; ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor color = image.pixelColor(x, y);
+            if (qAbs(color.red() - background.red()) + qAbs(color.green() - background.green())
+                    + qAbs(color.blue() - background.blue()) > 60) {
+                ++ink;
+            }
+        }
+    }
+    return ink > 100;
+}
+
+/// 高级选项开关：验证 6 个 DSwitchButton 的对象名、可访问名称与默认状态，并确认
+/// 勾选/未勾选两种状态渲染结果不同（DCheckBox 在 Chameleon 主题下勾选态不可见）。
+bool installSwitchesRenderCorrectly(QWidget &window)
+{
+    struct Expected {
+        const char *name;
+        bool checked;
+        bool checkedFollowsEnabled;
+    };
+    static const Expected expected[] = {
+        {"enableSchemaCheck", true, false},
+        {"configureFcitxCheck", true, false},
+        {"deployCheck", true, false},
+        {"reloadCheck", true, false},
+        {"onboardCheck", true, true},
+        {"forceCheck", false, false},
+    };
+    for (const Expected &item : expected) {
+        auto *toggle = window.findChild<Dtk::Widget::DSwitchButton *>(QString::fromLatin1(item.name));
+        if (toggle == nullptr || toggle->accessibleName().isEmpty()) {
+            return false;
+        }
+        const bool expectedChecked = item.checkedFollowsEnabled ? toggle->isEnabled() : item.checked;
+        if (toggle->isChecked() != expectedChecked) {
+            return false;
+        }
+        const QImage checked = toggle->grab().toImage();
+        toggle->setChecked(!toggle->isChecked());
+        const QImage unchecked = toggle->grab().toImage();
+        toggle->setChecked(expectedChecked);
+        if (checked.isNull() || unchecked.isNull() || checked == unchecked) {
+            return false;
+        }
+    }
+    return true;
+}
 
 void writeStdout(const QString &text)
 {
@@ -91,21 +155,6 @@ QString preScanLanguage(const QStringList &arguments)
     return QString();
 }
 
-/// 让安装前缀里的图标主题目录（<appDir>/../share/icons）参与图标主题查找，使未纳入系统
-/// XDG_DATA_DIRS 的独立安装前缀也能按主题名找到应用图标。目录不存在时不做任何改动。
-void ensurePrefixIconThemePath()
-{
-    const QString iconRoot = QDir(applicationDirectory() + QStringLiteral("/../share/icons")).canonicalPath();
-    if (iconRoot.isEmpty()) {
-        return;
-    }
-    QStringList paths = QIcon::themeSearchPaths();
-    if (!paths.contains(iconRoot)) {
-        paths.prepend(iconRoot);
-        QIcon::setThemeSearchPaths(paths);
-    }
-}
-
 InstallerWindowOptions makeWindowOptions(const CliOptions &options)
 {
     InstallerWindowOptions windowOptions;
@@ -143,11 +192,18 @@ int runSelfTest(const CliOptions &options)
     check(window.diagnosticItemCount() > 0, MainStrings::tr("诊断项非空（%1 项）").arg(window.diagnosticItemCount()));
     check(window.installEnabled() == !window.hasBlocking(), MainStrings::tr("安装按钮状态与阻塞状态一致"));
     check(window.currentDiagnosticsText().contains(MainStrings::tr("环境检查")), MainStrings::tr("诊断文本包含环境检查内容"));
-    check(window.lastMessage().contains(MainStrings::tr("环境检查完成")), MainStrings::tr("状态栏显示检查结果"));
+    check(window.lastMessage().contains(MainStrings::tr("环境检查完成：")), MainStrings::tr("状态栏显示检查结果"));
     lines << MainStrings::tr("选定框架：%1").arg(window.selectedFrameworkId());
     lines << MainStrings::tr("阻塞项：%1").arg(window.hasBlocking() ? MainStrings::tr("存在") : MainStrings::tr("无"));
     lines << MainStrings::tr("事务数量：%1").arg(window.transactionCount());
     lines << MainStrings::tr("状态栏：%1").arg(window.lastMessage());
+    check(titlebarRendersContent(window), MainStrings::tr("标题栏显示标题内容"));
+    // 高级选项位于“安装”页，先切到该页完成布局，再检查开关的可见渲染。
+    window.setPage(1);
+    processUiEvents(4);
+    check(installSwitchesRenderCorrectly(window), MainStrings::tr("高级选项开关渲染正常（6 项）"));
+    window.setPage(0);
+    processUiEvents(4);
 
     for (int page = 0; page < 4; ++page) {
         check(window.setPage(page) && window.currentPage() == page, MainStrings::tr("切换到页签 %1").arg(page));
@@ -254,6 +310,9 @@ int main(int argc, char **argv)
     }
 
     // GUI 模式（普通窗口 / 离屏截图 / 离屏自检）使用 DTK DApplication。
+    // DTK5（UOS 20）：在构造 DApplication 前按需启用 DXCB，使 DTK 标题栏替换系统标题栏；
+    // 显式 offscreen/minimal/wayland 平台保持原样。DTK6/Deepin 25 无需处理。
+    t9::window_chrome::loadDxcbIfEligible(QProcessEnvironment::systemEnvironment());
     Dtk::Widget::DApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("t9"));
     applyLanguage(app, options);
@@ -261,8 +320,8 @@ int main(int argc, char **argv)
     app.setApplicationVersion(QStringLiteral(T9_LINUX_VERSION));
     app.setApplicationDisplayName(t9::app_identity::installerDisplayName());
     app.setDesktopFileName(t9::app_identity::installerDesktopFileId());
-    ensurePrefixIconThemePath();
-    app.setWindowIcon(QIcon::fromTheme(t9::app_identity::installerIconName()));
+    app.setWindowIcon(t9::app_identity::applicationIcon(
+        t9::app_identity::installerIconName(), t9::i18n::runtimeApplicationDirectory()));
 
     if (options.mode == RunMode::Screenshot) {
         InstallerWindow window(makeWindowOptions(options));

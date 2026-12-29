@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// 控制中心“关于”页：展示版本、范围、许可证、项目链接与用户数据路径。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 控制中心“关于”页：版本、项目链接、许可证与用户数据路径。
 #pragma once
 
 #include <QCoreApplication>
@@ -39,7 +39,6 @@ private:
     Dtk::Widget::DLabel *versionLabel_ = nullptr;
     Dtk::Widget::DLabel *rimeDirValue_ = nullptr;
     Dtk::Widget::DLabel *onboardDirValue_ = nullptr;
-    Dtk::Widget::DLabel *appIdValue_ = nullptr;
     Dtk::Widget::DCommandLinkButton *homepageButton_ = nullptr;
     Dtk::Widget::DCommandLinkButton *upstreamButton_ = nullptr;
 };

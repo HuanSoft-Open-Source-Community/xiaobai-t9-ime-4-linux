@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心业务层：读取/写入 T9 设置、Rime 部署、fcitx 重载、Onboard 启动与运行期修复。
 //
-// 边界（见 docs/tool-mapping.md §5.3）：控制中心只负责日常使用与个性化；
+// 边界（见 docs/control-center.md）：控制中心只负责日常使用与个性化；
 // 依赖安装、方案/Onboard 文件安装升级、方案启用、事务回滚/卸载属于部署安装器
 // （t9-installer）职责，这里只提供“打开部署安装器”跳转入口。
 #pragma once
@@ -72,11 +72,14 @@ public:
 
     /// 执行 Diagnostics 报告中的修复动作。
     OperationResult repair(const QString &action);
+    OperationResult installRimeRuntime();
 
 private:
     OperationResult runDeploy();
     OperationResult runReload();
     bool fcitxRunningNow(QString *error);
+    /// fcitx4 部署策略：先停守护进程、再部署 Rime、最后启动；失败时尽力恢复。
+    OperationResult runDeployFcitx4Safely();
     void finishAfterWrite(ApplySettingsResult *result, bool rimeChanged, bool deployRequested,
                           bool reloadRequested, QStringList *parts);
 

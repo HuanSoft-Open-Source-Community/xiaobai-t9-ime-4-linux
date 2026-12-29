@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // classicui 主题模型：完整规范化 theme.conf 的全部已知键、图片组、生成配方与内置预设。
 //
-// 规范依据 docs/skin-audit.md §4（theme.conf 可配置能力）与 §7（目标皮肤设置模型）。
+// 规范依据 docs/control-center.md。
 // 真实来源（真值层）始终是 $XDG_DATA_HOME/fcitx5/themes/<id>/theme.conf 与同目录 PNG；
 // 本模型只负责解析、校验、规范化序列化与预设定义，不触碰磁盘。
 #pragma once
@@ -18,7 +18,7 @@
 
 namespace t9 {
 
-/// 8 个图片组（docs/skin-audit.md §7.3）。每个角色对应 theme.conf 中的一个图片配置节。
+/// 8 个图片组（docs/control-center.md）。每个角色对应 theme.conf 中的一个图片配置节。
 enum class SkinImageRole {
     Panel,          ///< 输入背景 [InputPanel/Background]
     Highlight,      ///< 输入高亮 [InputPanel/Highlight]
@@ -70,7 +70,7 @@ struct SkinBox {
     bool operator!=(const SkinBox &other) const { return !(*this == other); }
 };
 
-/// 生成配方（docs/skin-audit.md §7.4）：圆角 + 描边 + 可选投影；符号类角色只用 fill（线条/墨色）。
+/// 生成配方（docs/control-center.md）：圆角 + 描边 + 可选投影；符号类角色只用 fill（线条/墨色）。
 struct SkinRoleRecipe {
     bool shadow = false;    ///< 是否绘制投影（高亮/符号角色不使用）
     int shadowDx = 0;       ///< 投影偏移 X（-16..16）

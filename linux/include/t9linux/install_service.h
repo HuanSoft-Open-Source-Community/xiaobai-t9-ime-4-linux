@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 一键部署安装服务：把 scheme/ 方案文件事务式安装到 fcitx 用户目录并启用方案。
 #pragma once
 
@@ -11,6 +11,7 @@
 #include "t9linux/process.h"
 #include "t9linux/rime_deployer.h"
 #include "t9linux/rime_patch.h"
+#include "t9linux/rime_runtime.h"
 #include "t9linux/transaction.h"
 #include "t9linux/xdg_paths.h"
 
@@ -26,6 +27,8 @@ struct InstallRequest {
     bool force = false;                     // 已安装时允许覆盖更新
     bool installOnboard = false;            // 安装 onboard T9 用户布局（xiaobai-t9.onboard + xiaobai-t9.svg）
     QString onboardResourceDir;             // onboard 布局资源源目录（installOnboard 时必填）
+    bool installRimeRuntime = true;         // fcitx4：部署随包 Rime Lua 运行库到用户库目录
+    QString rimeRuntimeDir;                 // 随包 Rime Lua 运行库目录（留空则从环境探测结果/应用目录解析）
     QList<RimePatchEntry> extraPatches;     // 额外写入 patch 的项（可选）
     QString deployerPath;                   // 可选：显式 rime_deployer
     int deployTimeoutMs = 180000;
@@ -49,6 +52,9 @@ struct InstallResult {
     ProcessResult reloadProcess;
     QStringList writtenPaths;
     QStringList onboardTargets;             // 已安装的 onboard 用户布局目标文件
+    bool rimeRuntimeDeployed = false;       // 随包 Rime Lua 运行库部署成功（或已是最新）
+    bool rimeRuntimeChanged = false;        // 本次是否实际写入/替换了运行库文件
+    QStringList rimeRuntimeTargets;         // 运行库目标文件
 };
 
 struct UninstallResult {

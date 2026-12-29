@@ -1,19 +1,24 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/install_service.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <sys/stat.h>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QThread>
 
 #include "t9linux/profile_merge.h"
 #include "t9linux/rime_deployer.h"
+#include "t9linux/rime_patch.h"
 
 namespace t9 {
+
 
 namespace {
 
@@ -333,6 +338,9 @@ InstallRequest resolveFrameworkRequest(const InstallRequest &request,
     ProbeOptions options;
     options.environment = paths.environment();
     options.detectRunning = false;
+    if (QCoreApplication::instance()) {
+        options.appDir = QCoreApplication::applicationDirPath();
+    }
     const Environment environment = EnvironmentProbe::detect(options);
     if (environmentOut) {
         *environmentOut = environment;
@@ -344,6 +352,7 @@ bool applyCustomPatches(const QByteArray &existing,
                         const QList<RimePatchEntry> &extraPatches,
                         bool enableSchema,
                         const QString &schema,
+                        const QStringList &sharedDirs,
                         QByteArray *out,
                         bool *changed,
                         QString *error)
@@ -370,15 +379,36 @@ bool applyCustomPatches(const QByteArray &existing,
         working = merged;
     }
     if (enableSchema) {
+        // 基于共享 default.yaml 与实际存在的方案文件合并有效 schema_list：
+        // 保留共享可用项与用户 schema_list/schema_list/+ 中的可用项，确保启用方案，
+        // 移除 schema_list/+；共享 default.yaml 无法分析时回退旧追加行为。
+        // 共享数据目录全程只读，绝不修改。
+        const RimeSchemaListAnalysis analysis = RimeCustomPatch::analyzeSharedSchemaList(sharedDirs);
         QByteArray merged;
         bool schemaChanged = false;
-        if (!RimeCustomPatch::enableSchema(working, schema, &merged, &schemaChanged, error)) {
-            return false;
+        if (analysis.parsed) {
+            const QStringList userSchemas = RimeCustomPatch::listedSchemaIds(working);
+            const QStringList effective = RimeCustomPatch::effectiveSchemaList(
+                    analysis.availableSchemas, userSchemas, sharedDirs, schema);
+            QString listError;
+            if (!RimeCustomPatch::mergeEffectiveSchemaList(working, effective, &merged,
+                                                           &schemaChanged, &listError)) {
+                setError(error, listError);
+                return false;
+            }
+            if (schemaChanged) {
+                anyChanged = true;
+            }
+            working = merged;
+        } else {
+            if (!RimeCustomPatch::enableSchema(working, schema, &merged, &schemaChanged, error)) {
+                return false;
+            }
+            if (schemaChanged) {
+                anyChanged = true;
+            }
+            working = merged;
         }
-        if (schemaChanged) {
-            anyChanged = true;
-        }
-        working = merged;
     }
     *out = working;
     if (changed) {
@@ -408,6 +438,9 @@ InstallRequest InstallService::populateRequest(InstallRequest request, const Env
     }
     if (request.deployerPath.trimmed().isEmpty() && !environment.rime.rimeDeployerPath.isEmpty()) {
         request.deployerPath = environment.rime.rimeDeployerPath;
+    }
+    if (request.rimeRuntimeDir.trimmed().isEmpty() && environment.rime.runtimeBundled) {
+        request.rimeRuntimeDir = environment.rime.runtimeDirectory;
     }
     return request;
 }
@@ -447,6 +480,20 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
         }
     }
     steps.append(QStringLiteral("Rime 用户目录：%1").arg(rimeUserDir));
+
+    if (resolved.installRimeRuntime && RimeRuntime::supportsFramework(resolved.framework)) {
+        const RimeRuntimeBundle runtimeBundle =
+                RimeRuntime::resolveBundle(QString(), resolved.rimeRuntimeDir, paths_.systemRoot());
+        if (runtimeBundle.present && !runtimeBundle.valid) {
+            setError(error, QStringLiteral("随包 Rime Lua 运行库校验失败：%1").arg(runtimeBundle.detail));
+            return false;
+        }
+        if (runtimeBundle.valid) {
+            steps.append(QStringLiteral("部署 Rime Lua 运行库 %1：%2 → %3")
+                                 .arg(runtimeBundle.version, runtimeBundle.directory,
+                                      RimeRuntime::userLibDir(paths_)));
+        }
+    }
 
     RimePayload payload;
     QString payloadError;
@@ -522,13 +569,14 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
         bool changed = false;
         QString patchError;
         if (!applyCustomPatches(existing, resolved.extraPatches, resolved.enableSchema, payload.schema,
-                                &merged, &changed, &patchError)) {
+                                sharedDirs, &merged, &changed, &patchError)) {
             setError(error, QStringLiteral("合并 %1 失败：%2").arg(patchPath, patchError));
             return false;
         }
         if (changed || !exists) {
             if (resolved.enableSchema) {
-                steps.append(QStringLiteral("合并用户补丁：%1（启用方案 %2）").arg(patchPath, payload.schema));
+                steps.append(QStringLiteral("合并用户补丁：%1（启用方案 %2，仅保留实际可用的方案清单）")
+                                 .arg(patchPath, payload.schema));
             } else {
                 steps.append(QStringLiteral("合并用户补丁：%1（应用 %2 项配置补丁）")
                                  .arg(patchPath).arg(resolved.extraPatches.size()));
@@ -583,7 +631,7 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
     }
 
     if (resolved.reloadFcitx) {
-        steps.append(QStringLiteral("若 fcitx 正在运行则重载配置"));
+        steps.append(QStringLiteral("若 fcitx 正在运行则重载配置（更新 profile 时重启以加载输入法列表）"));
     }
     steps.append(QStringLiteral("事务标签：%1").arg(transactionLabel()));
     if (plan) {
@@ -640,6 +688,39 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
     if (!controller.isRimeAddonAvailable(&addonDetail)) {
         result.warnings.append(QStringLiteral("%1（Rime 可能不会被 fcitx 加载）").arg(addonDetail));
     }
+    bool profileWritten = false;
+
+    if (resolved.installRimeRuntime && RimeRuntime::supportsFramework(resolved.framework)) {
+        const RimeRuntimeBundle runtimeBundle =
+                RimeRuntime::resolveBundle(QString(), resolved.rimeRuntimeDir, paths_.systemRoot());
+        if (runtimeBundle.present && !runtimeBundle.valid) {
+            result.error = QStringLiteral("随包 Rime Lua 运行库校验失败：%1").arg(runtimeBundle.detail);
+            return result;
+        }
+        if (runtimeBundle.valid) {
+            RimeRuntimeResult runtimeResult = RimeRuntime::deployBundled(paths_, runtimeBundle, resolved.force);
+            result.warnings.append(runtimeResult.warnings);
+            if (!runtimeResult.ok) {
+                result.error = runtimeResult.error;
+                return result;
+            }
+            result.rimeRuntimeDeployed = true;
+            result.rimeRuntimeChanged = runtimeResult.changed;
+            result.rimeRuntimeTargets = RimeRuntime::targetPaths(paths_, runtimeBundle);
+        } else {
+            result.warnings.append(runtimeBundle.detail);
+        }
+    }
+
+    // 契约 §2.2/§3.1：安装器整条链路（写入+部署+重载/重启）与设置服务/启动脚本
+    // 共用同一把 DeployMutex，避免并发触发 fcitx-rime 争抢 userdb/LOCK。
+    DeployMutex deployMutex(paths_.deployLockFilePath());
+    QString deployMutexError;
+    if (!deployMutex.tryLock(resolved.deployTimeoutMs > 0 ? qMin(resolved.deployTimeoutMs, 30000) : 30000,
+                             &deployMutexError)) {
+        result.error = QStringLiteral("部署互斥锁获取失败，已取消安装：%1").arg(deployMutexError);
+        return result;
+    }
 
     FileTransaction tx(paths_, transactionLabel());
     QString txError;
@@ -660,11 +741,51 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
     };
 
     const QString userDir = result.rimeUserDir;
+    const QString schemaFileName = QStringLiteral("%1.schema.yaml").arg(payload.schema);
     for (const QString &rel : payload.files) {
         const QString sourcePath = payload.sourceDir + QLatin1Char('/') + rel;
         const QString targetPath = userDir + QLatin1Char('/') + rel;
         QString copyError;
-        if (!tx.copyFile(sourcePath, targetPath, &copyError)) {
+        if (QFileInfo(rel).fileName() == schemaFileName) {
+            // 按 EnvironmentProbe 探测到的 librime 版本适配用户 schema 模板：
+            // <1.5/未知时把 10 条 send_sequence 转为 send: N；>=1.5 逐字节复制上游模板。
+            // 源 scheme/ 与系统 /usr/share/rime-data 均不被修改。
+            QFile sourceFile(sourcePath);
+            if (!sourceFile.open(QIODevice::ReadOnly)) {
+                return abortWithRollback(QStringLiteral("读取方案文件失败（%1）：%2")
+                                                 .arg(rel, sourceFile.errorString()));
+            }
+            QByteArray adapted = sourceFile.readAll();
+            sourceFile.close();
+            QString adaptError;
+            if (!adaptSchemaBindingsForLibrime(adapted, environment.rime.librimeVersion,
+                                               &adapted, &adaptError)) {
+                return abortWithRollback(QStringLiteral("适配方案文件失败（%1）：%2").arg(rel, adaptError));
+            }
+            // 用 ::stat().st_mode & 0777 读取 POSIX 权限位：
+            // QFileInfo::permissions() 返回 QFlags 标志位，直接 & 0777 在
+            // Qt5.11（0644→0o3104→0o104）与 Qt6（0644→0o3146→0o146）均会得到错误 mode。
+            struct stat sourceStat;
+            const int sourceMode = (::stat(qPrintable(sourcePath), &sourceStat) == 0)
+                                   ? (sourceStat.st_mode & 0777) : 0644;
+            // 覆盖时沿用目标原有权限（mode<0 由 FileTransaction 记录并恢复原 mode）；
+            // 新目标沿用源模板权限。必须先由 recordOriginal 备份原文件与原始 mode，
+            // 再临时恢复写权限，避免事务记录到被篡改后的 mode。
+            const QFileInfo preInfo(targetPath);
+            struct stat preStat;
+            const int originalMode = (preInfo.isFile() && ::stat(qPrintable(targetPath), &preStat) == 0)
+                                     ? (preStat.st_mode & 0777) : -1;
+            const int effectiveMode = preInfo.isFile() ? originalMode : sourceMode;
+            FileTransaction::AdjustPermissions adjust;
+            if (preInfo.isFile() && !(originalMode & 0200)) {
+                // 临时写权限的恢复由 FileTransaction::writeFile 在 recordOriginal 之后完成，
+                // 保证事务记录的是原始 mode（如 0444），成功/回滚均按原 mode 还原。
+                adjust = FileTransaction::AdjustPermissions::OnWriteFailure;
+            }
+            if (!tx.writeFile(targetPath, adapted, effectiveMode, &copyError, adjust)) {
+                return abortWithRollback(QStringLiteral("写入方案文件失败（%1）：%2").arg(rel, copyError));
+            }
+        } else if (!tx.copyFile(sourcePath, targetPath, &copyError)) {
             return abortWithRollback(QStringLiteral("复制方案文件失败（%1）：%2").arg(rel, copyError));
         }
     }
@@ -699,8 +820,9 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         QByteArray merged;
         bool changed = false;
         QString patchError;
+        const QStringList sharedDirs = RimeDeployer::sharedDataDirs(paths_);
         if (!applyCustomPatches(existing, resolved.extraPatches, resolved.enableSchema, payload.schema,
-                                &merged, &changed, &patchError)) {
+                                sharedDirs, &merged, &changed, &patchError)) {
             return abortWithRollback(QStringLiteral("合并 %1 失败：%2").arg(patchPath, patchError));
         }
         if (changed || !exists) {
@@ -732,6 +854,7 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
             if (!tx.writeFile(profilePath, merged, -1, &writeError)) {
                 return abortWithRollback(QStringLiteral("写入 %1 失败：%2").arg(profilePath, writeError));
             }
+            profileWritten = true;
         }
     }
 
@@ -740,6 +863,10 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         deployRequest.userDataDir = userDir;
         deployRequest.deployerPath = resolved.deployerPath;
         deployRequest.timeoutMs = resolved.deployTimeoutMs;
+        // 外层 installWithRunner 已持有同一把 DeployMutex（覆盖整个「写入+部署+重载」窗口）；
+        // 这里传入专用哨兵路径，使内层 deployWithRunner 的锁为同实例重入（仅增递归计数），
+        // 不再另开一把独立实例竞争外层已持有的锁。
+        deployRequest.lockFilePath = QStringLiteral("__held_by_install_outer_mutex__");
         result.deploy = RimeDeployer::deployWithRunner(deployRequest, runner, paths_.environment());
         result.deployed = result.deploy.success;
         result.warnings.append(result.deploy.warnings);
@@ -763,11 +890,54 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
         QString runningError;
         bool running = controller.isRunning(&runningError);
         if (running) {
-            // 重载前二次确认：首次探测与真正执行 fcitx5-remote -r 之间 fcitx 可能已退出。
+            // 重载前二次确认：首次探测与真正执行命令之间 fcitx 可能已退出。
             runningError.clear();
             running = controller.isRunning(&runningError);
         }
-        if (running) {
+        if (running && (profileWritten || result.rimeRuntimeChanged)) {
+            // fcitx5 的 profile 只在启动时读取，`-r` 不会重新加载输入法列表；
+            // fcitx4 的输入法列表/运行库同样需要重启进程才能完整生效。
+            // 因此统一按「停止→等待退出→启动」顺序重启，避免 profile 仍停留在旧列表。
+            const Command exitCommand = controller.exitCommand();
+            if (!exitCommand.isValid()) {
+                result.warnings.append(QStringLiteral("未找到 %1 的退出命令，无法重启以加载新配置")
+                                               .arg(result.frameworkId));
+            } else {
+                const ProcessResult exitResult = runner(exitCommand, resolved.reloadTimeoutMs);
+                if (!exitResult.success()) {
+                    result.warnings.append(QStringLiteral("停止 fcitx 以加载新配置失败：%1")
+                                                   .arg(exitResult.summary()));
+                } else {
+                    bool exited = false;
+                    for (int i = 0; i < 30; ++i) {
+                        if (!controller.isRunning(nullptr, 1000)) {
+                            exited = true;
+                            break;
+                        }
+                        QThread::msleep(100);
+                    }
+                    if (!exited) {
+                        result.warnings.append(QStringLiteral("等待旧 %1 进程退出超时，已取消启动以避免 userdb 锁冲突")
+                                                       .arg(result.frameworkId));
+                        result.ok = true;
+                        return result;
+                    }
+                    const Command startCommand = controller.startCommand();
+                    if (!startCommand.isValid()) {
+                        result.warnings.append(QStringLiteral("未找到 %1 的启动命令，新配置将在下次启动时生效")
+                                                       .arg(result.frameworkId));
+                    } else {
+                        result.reloadProcess = runner(startCommand, resolved.reloadTimeoutMs);
+                        if (result.reloadProcess.success()) {
+                            result.reloaded = true;
+                        } else {
+                            result.warnings.append(QStringLiteral("重启 fcitx 以加载新配置失败：%1")
+                                                           .arg(result.reloadProcess.summary()));
+                        }
+                    }
+                }
+            }
+        } else if (running) {
             const Command reloadCommand = controller.reloadCommand();
             if (!reloadCommand.isValid()) {
                 result.warnings.append(QStringLiteral("未找到 %1 的重载命令，跳过重载").arg(result.frameworkId));
@@ -858,6 +1028,12 @@ UninstallResult InstallService::uninstall(const QString &transactionId,
         return result;
     }
 
+    DeployMutex deployMutex(paths_.deployLockFilePath());
+    QString deployMutexError;
+    if (!deployMutex.tryLock(30000, &deployMutexError)) {
+        result.error = QStringLiteral("部署互斥锁获取失败，已取消卸载后重载/重新部署：%1").arg(deployMutexError);
+        return result;
+    }
     FcitxController controller(framework, paths_);
     const QString userDir = paths_.rimeUserDir(framework);
 
@@ -865,6 +1041,8 @@ UninstallResult InstallService::uninstall(const QString &transactionId,
         RimeDeployRequest deployRequest;
         deployRequest.userDataDir = userDir;
         deployRequest.deployerPath = environment.rime.rimeDeployerPath;
+        // 卸载流程外层已持有 DeployMutex（覆盖重载/重新部署全窗口），内层复用同一把锁。
+        deployRequest.lockFilePath = QStringLiteral("__held_by_install_outer_mutex__");
         const RimeDeployResult deployResult = RimeDeployer::deploy(deployRequest, paths_.environment());
         result.warnings.append(deployResult.warnings);
         if (deployResult.success) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // FcitxProfile 单元测试：fcitx5 分组 profile 与 fcitx4 [Profile] 的启用/默认/幂等/保留行为。
 #include "test_support.h"
 
@@ -249,7 +249,7 @@ int main()
                     QString());
     }
 
-    // ---------- fcitx4：空 profile ----------
+    // ---------- fcitx4：空 profile（真实 EnabledIMList + IMName 格式） ----------
     {
         QByteArray merged;
         bool changed = false;
@@ -259,15 +259,29 @@ int main()
                                                         &changed, &error);
         T9_CHECK(ctx, ok);
         T9_CHECK(ctx, changed);
-        T9_CHECK_EQ(ctx, merged, QByteArray("[Profile]\nrime=True\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("[Profile]\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("EnabledIMList=rime:True\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("IMName=rime\n"));
         T9_CHECK(ctx, FcitxProfile::containsInputMethod(merged, FcitxFramework::Fcitx4, QStringLiteral("rime")));
         T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(merged, FcitxFramework::Fcitx4, QStringLiteral("rime")));
         T9_CHECK_EQ(ctx, FcitxProfile::defaultInputMethod(merged, FcitxFramework::Fcitx4), QString());
+
+        QByteArray again;
+        bool changedAgain = true;
+        error.clear();
+        T9_CHECK(ctx, FcitxProfile::enableInputMethod(merged, FcitxFramework::Fcitx4,
+                                                      QStringLiteral("rime"), true, &again,
+                                                      &changedAgain, &error));
+        T9_CHECK(ctx, !changedAgain);
+        T9_CHECK_EQ(ctx, again, merged);
     }
 
-    // ---------- fcitx4：更新禁用项、保留已有项 ----------
+    // ---------- fcitx4：更新禁用项、追加新项、保留其他输入法与注释 ----------
     {
-        const QByteArray existing("[Profile]\nIM=fcitx\nrime=False\n");
+        const QByteArray existing("# user comment\n"
+                                  "[Profile]\n"
+                                  "IMName=fcitx-keyboard-cn\n"
+                                  "EnabledIMList=fcitx-keyboard-cn:True,pinyin:True,rime:False,sogou:False\n");
         QByteArray merged;
         bool changed = false;
         QString error;
@@ -276,8 +290,25 @@ int main()
                                                         &changed, &error);
         T9_CHECK(ctx, ok);
         T9_CHECK(ctx, changed);
-        T9_CHECK_EQ(ctx, merged, QByteArray("[Profile]\nIM=fcitx\nrime=True\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("# user comment\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("IMName=rime\n"));
+        T9_CHECK_CONTAINS(ctx, merged,
+                          QByteArray("EnabledIMList=fcitx-keyboard-cn:True,pinyin:True,rime:True,sogou:False\n"));
+        T9_CHECK(ctx, FcitxProfile::containsInputMethod(merged, FcitxFramework::Fcitx4, QStringLiteral("rime")));
         T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(merged, FcitxFramework::Fcitx4, QStringLiteral("rime")));
+
+        // 新输入法应追加到 EnabledIMList 末尾。
+        const QByteArray more("[Profile]\nEnabledIMList=fcitx-keyboard-cn:True,pinyin:True\n");
+        QByteArray appended;
+        bool appendedChanged = false;
+        error.clear();
+        T9_CHECK(ctx, FcitxProfile::enableInputMethod(more, FcitxFramework::Fcitx4,
+                                                      QStringLiteral("rime"), false, &appended,
+                                                      &appendedChanged, &error));
+        T9_CHECK(ctx, appendedChanged);
+        T9_CHECK_CONTAINS(ctx, appended,
+                          QByteArray("EnabledIMList=fcitx-keyboard-cn:True,pinyin:True,rime:True\n"));
+        T9_CHECK_NOT_CONTAINS(ctx, appended, QByteArray("IMName="));
 
         QByteArray again;
         bool changedAgain = true;
@@ -300,26 +331,33 @@ int main()
                                                       &changed, &error));
         T9_CHECK(ctx, changed);
         T9_CHECK_CONTAINS(ctx, merged, QByteArray("[General]\nfoo=bar\n"));
-        T9_CHECK_CONTAINS(ctx, merged, QByteArray("[Profile]\nrime=True\n"));
+        T9_CHECK_CONTAINS(ctx, merged, QByteArray("[Profile]\nEnabledIMList=rime:True\n"));
     }
 
-    // ---------- fcitx4：禁用值判定与存在性 ----------
+    // ---------- fcitx4：EnabledIMList 禁用值判定与存在性 ----------
     {
-        T9_CHECK(ctx, FcitxProfile::containsInputMethod(QByteArray("[Profile]\nrime=False\n"),
-                                                        FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=False\n"),
-                                                          FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=0\n"),
-                                                          FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=OFF\n"),
-                                                          FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=no\n"),
-                                                          FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=True\n"),
-                                                         FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(QByteArray("[Profile]\nrime=yes\n"),
-                                                         FcitxFramework::Fcitx4, QStringLiteral("rime")));
-        T9_CHECK(ctx, !FcitxProfile::containsInputMethod(QByteArray("[Other]\nrime=True\n"),
+        T9_CHECK(ctx, FcitxProfile::containsInputMethod(
+                QByteArray("[Profile]\nEnabledIMList=fcitx-keyboard-cn:True,rime:False\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=fcitx-keyboard-cn:True,rime:False\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=rime:0\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=rime:OFF\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, !FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=rime:no\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=rime:True\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, FcitxProfile::isInputMethodEnabled(
+                QByteArray("[Profile]\nEnabledIMList=rime:yes\n"),
+                FcitxFramework::Fcitx4, QStringLiteral("rime")));
+        T9_CHECK(ctx, !FcitxProfile::containsInputMethod(QByteArray("[Other]\nEnabledIMList=rime:True\n"),
                                                          FcitxFramework::Fcitx4, QStringLiteral("rime")));
         T9_CHECK(ctx, !FcitxProfile::containsInputMethod(QByteArray(), FcitxFramework::Fcitx4,
                                                          QStringLiteral("rime")));

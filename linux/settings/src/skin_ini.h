@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 键级 INI 修补：类 fcitx 配置格式（Section + Key=Value + 行首 #/; 注释）。
 //
 // 目标：修改少数键时保留注释、空行、键顺序、未知键、重复键、换行风格与 BOM，

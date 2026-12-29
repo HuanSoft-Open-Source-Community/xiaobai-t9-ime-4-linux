@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 - 安装器业务核心
 //
 // 本模块只依赖 libt9linux 公共 API 与 Qt Core，不依赖任何 GUI 控件，便于单元测试与

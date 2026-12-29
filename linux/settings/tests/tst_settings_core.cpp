@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心业务层测试：SettingsStore / SettingsService / Diagnostics。
 // 全部写入与命令执行都隔离在 T9_TEST_TMP 下的夹具目录中。
 #include "../../tests/test_support.h"
@@ -523,12 +523,36 @@ int main(int argc, char **argv)
                     QStringLiteral("enable-schema"));
         T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("start-onboard")),
                     QStringLiteral("启动屏幕键盘"));
+        T9_CHECK_EQ(ctx, Diagnostics::repairActionLabel(QStringLiteral("install-rime-runtime")),
+                    QStringLiteral("部署 Rime Lua 运行库"));
         const QStringList knownActions = Diagnostics::repairActions();
-        T9_CHECK_EQ(ctx, knownActions.size(), 6);
+        T9_CHECK_EQ(ctx, knownActions.size(), 7);
         T9_CHECK(ctx, knownActions.contains(QStringLiteral("open-installer")));
+        T9_CHECK(ctx, knownActions.contains(QStringLiteral("install-rime-runtime")));
         T9_CHECK(ctx, !knownActions.contains(QStringLiteral("enable-schema")));
         T9_CHECK_EQ(ctx, before.items.size(), 21);
         T9_CHECK_EQ(ctx, after.items.size(), 21);
+
+        // fcitx4（UOS 20）为正常可用框架，不得作为警告项。
+        {
+            Environment env4 = envInfo;
+            env4.activeFramework = FcitxFramework::Fcitx4;
+            env4.fcitx4.installed = true;
+            env4.fcitx4.running = true;
+            env4.fcitx4.rimeAddonAvailable = true;
+            env4.fcitx4.binaryPath = f.bin + QStringLiteral("/fcitx");
+            env4.fcitx4.addonDetail = QStringLiteral("fixture: fcitx-rime");
+            const DiagnosticReport report4 = Diagnostics(paths, env4).collect(false);
+            bool frameworkOk = false;
+            for (const DiagnosticItem &item : report4.items) {
+                if (item.id == QLatin1String("fcitx-framework")) {
+                    T9_CHECK(ctx, item.level == DiagnosticLevel::Ok);
+                    T9_CHECK_CONTAINS(ctx, item.detail, QStringLiteral("fcitx4"));
+                    frameworkOk = true;
+                }
+            }
+            T9_CHECK(ctx, frameworkOk);
+        }
 
         // 在线诊断（detectRunning=true）：识别到受支持框架时追加 input-method 与 current-schema 两项，
         // 无论服务是否运行都共 23 项；运行中执行只读查询，未运行只给出跳过说明且不调用查询命令。
@@ -730,6 +754,33 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, ap.detail, QStringLiteral("fcitx 未运行，跳过重载"));
         T9_CHECK_NOT_CONTAINS(ctx, QString::fromUtf8(readFile(g.root + QStringLiteral("/remote.log"))),
                               QStringLiteral("-r"));
+    }
+
+    // ---------- F-C03 共享版本判据与 SettingsStore 绑定一致性 ----------
+    {
+        T9Settings s = T9Settings::defaults();
+        const QStringList oldLines = SettingsStore::bindingsLines(s, QStringLiteral("1.4.0"));
+        const QStringList emptyLines = SettingsStore::bindingsLines(s, QString());
+        const QStringList modernLines = SettingsStore::bindingsLines(s, QStringLiteral("1.17.0"));
+
+        T9_CHECK_EQ(ctx, oldLines, emptyLines);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.4.0")), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QString()), false);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.5.0")), true);
+        T9_CHECK_EQ(ctx, rimeSupportsSendSequence(QStringLiteral("1.17.0")), true);
+        T9_CHECK_EQ(ctx, oldLines.filter(QStringLiteral("send_sequence:")).size(), 0);
+        T9_CHECK_EQ(ctx, modernLines.filter(QStringLiteral("send_sequence:")).size(), 10);
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, oldLines.contains(
+                    QStringLiteral("{accept: %1, send: %1, when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, oldLines.contains(QStringLiteral("{accept: 0, send: 0, when: always}")));
+        for (int n = 1; n <= 9; ++n) {
+            T9_CHECK(ctx, modernLines.contains(
+                    QStringLiteral("{accept: %1, send_sequence: \"{%1}{Return}\", when: always}").arg(n)));
+        }
+        T9_CHECK(ctx, modernLines.contains(
+                QStringLiteral("{accept: 0, send_sequence: \"{0}{Return}\", when: always}")));
     }
 
     return finish(ctx, "tst_settings_core");

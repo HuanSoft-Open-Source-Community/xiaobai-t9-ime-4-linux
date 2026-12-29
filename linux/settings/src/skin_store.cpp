@@ -1,11 +1,10 @@
-// SPDX-License-Identifier: MIT
-// 皮肤核心库实现。详见 skin_store.h 与 docs/skin-audit.md §7。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 皮肤核心库实现。详见 skin_store.h 与 docs/control-center.md。
 #include "skin_store.h"
 
 #include "skin_image.h"
 #include "skin_ini.h"
 
-#include <QByteArrayView>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -18,6 +17,7 @@
 #include <QJsonParseError>
 #include <QMap>
 #include <QProcessEnvironment>
+#include <QThread>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
@@ -81,7 +81,8 @@ bool pathHasSymlinkUnder(const QString &base, const QString &relative)
         return false;
     }
     QString current = base;
-    const QStringList parts = relative.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QStringList parts = relative.split(QLatin1Char('/'));
+    parts.removeAll(QString());
     for (const QString &part : parts) {
         current += QLatin1Char('/') + part;
         const QFileInfo fi(current);
@@ -373,11 +374,11 @@ bool computeDirDigest(const QString &dirPath, QString *digest, QString *error)
             return false;
         }
         hash.addData(name.toUtf8());
-        hash.addData(QByteArrayView("\0", 1));
+        hash.addData(QByteArray(1, '\0'));
         hash.addData(QByteArray::number(bytes.size()));
-        hash.addData(QByteArrayView("\0", 1));
+        hash.addData(QByteArray(1, '\0'));
         hash.addData(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-        hash.addData(QByteArrayView("\n", 1));
+        hash.addData(QByteArray(1, '\n'));
     }
     *digest = QStringLiteral("sha256:") + QString::fromLatin1(hash.result().toHex());
     return true;
@@ -611,12 +612,14 @@ struct StoreEnv {
     QString statePath;
     QStringList systemThemeDirs;
     QStringList blockers;
+    QString dbusSessionAddress;
 };
 
 StoreEnv buildEnv(const XdgPaths &paths, FcitxFramework framework)
 {
     StoreEnv e;
     const QProcessEnvironment &env = paths.environment();
+    e.dbusSessionAddress = env.value(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"));
     e.home = paths.home();
     e.configHome = paths.configHome();
     e.dataHome = paths.dataHome();
@@ -2004,11 +2007,20 @@ IniPrepareStatus prepareIniPlan(const ClassicUi &cui, const QList<IniRequest> &r
 // 重载
 // ---------------------------------------------------------------------------
 
-SkinReloadResult defaultReloadClassicUi()
+SkinReloadResult defaultReloadClassicUi(const StoreEnv &env)
 {
     SkinReloadResult r;
-    const QDBusConnection bus = QDBusConnection::sessionBus();
+    const QString explicitAddress = env.dbusSessionAddress.trimmed();
+    const QString processAddress = qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").trimmed();
+    const bool useExplicitBus = !explicitAddress.isEmpty() && explicitAddress != processAddress;
+    const QString connectionName = useExplicitBus
+        ? QStringLiteral("t9-skin-reload-%1").arg(reinterpret_cast<quintptr>(QThread::currentThreadId()))
+        : QString();
+    QDBusConnection bus = useExplicitBus ? QDBusConnection::connectToBus(explicitAddress, connectionName)
+                                         : QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
+        if (useExplicitBus)
+            QDBusConnection::disconnectFromBus(connectionName);
         r.status = SkinReloadStatus::Skipped;
         r.detail = QStringLiteral("没有可用的 D-Bus 会话总线，未执行重载；配置已保存，将在 fcitx5 下次加载时生效");
         return r;
@@ -2018,6 +2030,8 @@ SkinReloadResult defaultReloadClassicUi()
         QStringLiteral("org.fcitx.Fcitx.Controller1"), QStringLiteral("ReloadAddonConfig"));
     msg << QStringLiteral("classicui");
     const QDBusMessage reply = bus.call(msg, QDBus::Block, 1500);
+    if (useExplicitBus)
+        QDBusConnection::disconnectFromBus(connectionName);
     if (reply.type() == QDBusMessage::ReplyMessage) {
         r.status = SkinReloadStatus::Reloaded;
         r.detail = QStringLiteral("fcitx5 已重载 classicui 配置");
@@ -2259,7 +2273,7 @@ SkinOperationResult executeCommit(const StoreEnv &env, const StoreState &oldStat
     res.warnings.append(pruneWarnings);
 
     if (plan.reload) {
-        res.reload = handler ? handler() : defaultReloadClassicUi();
+        res.reload = handler ? handler() : defaultReloadClassicUi(env);
         switch (res.reload.status) {
         case SkinReloadStatus::Failed:
             res.warnings.append(QStringLiteral("皮肤文件已保存，但 fcitx5 重载失败：") + res.reload.detail);
@@ -2532,7 +2546,7 @@ bool performSingleRollback(const StoreEnv &env, StoreState *state, const QString
         *changedPathsOut = changedPaths;
     }
     if (iniChanged) {
-        const SkinReloadResult rr = handler ? handler() : defaultReloadClassicUi();
+        const SkinReloadResult rr = handler ? handler() : defaultReloadClassicUi(env);
         if (reloadOut) {
             *reloadOut = rr;
         }

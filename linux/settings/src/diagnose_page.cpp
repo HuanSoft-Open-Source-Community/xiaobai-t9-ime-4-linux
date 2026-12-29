@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// 控制中心“诊断与修复”页实现：诊断只读；修复通过 SettingsService 执行，并在执行前二次确认。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 控制中心“诊断与修复”页实现：诊断只读；修复通过 SettingsService 执行，并在执行前确认。
 #include "diagnose_page.h"
 
 #include <QApplication>
@@ -11,7 +11,9 @@
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QModelIndex>
-#include <QPushButton>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStandardItemModel>
@@ -25,6 +27,7 @@
 #include <DLabel>
 #include <DListView>
 #include <DPalette>
+#include <DPushButton>
 #include <DStandardItem>
 #include <DStyledItemDelegate>
 #include <DSuggestButton>
@@ -36,23 +39,18 @@ using namespace Dtk::Widget;
 namespace t9 {
 namespace {
 
-constexpr int kListRowHeight = 40;
+constexpr int kListRowHeight = 42;
 
 QString diagnoseResultText(const QString &title, bool ok, const QString &detail, const QStringList &warnings)
 {
-    QString text;
-    if (ok) {
-        text = detail.isEmpty()
-            ? QCoreApplication::translate("DiagnosePage", "[成功] %1").arg(title)
-            : QCoreApplication::translate("DiagnosePage", "[成功] %1：%2").arg(title, detail);
-    } else {
-        text = detail.isEmpty()
-            ? QCoreApplication::translate("DiagnosePage", "[失败] %1").arg(title)
-            : QCoreApplication::translate("DiagnosePage", "[失败] %1：%2").arg(title, detail);
-    }
+    QString text = (ok ? QCoreApplication::translate("DiagnosePage", "成功：%1")
+                       : QCoreApplication::translate("DiagnosePage", "失败：%1"))
+                       .arg(title);
+    if (!detail.isEmpty())
+        text += QCoreApplication::translate("DiagnosePage", "（%1）").arg(detail);
     for (const QString &warning : warnings) {
         if (!warning.isEmpty())
-            text += QCoreApplication::translate("DiagnosePage", "\n提示：%1").arg(warning);
+            text += QLatin1Char('\n') + QCoreApplication::translate("DiagnosePage", "提示：%1").arg(warning);
     }
     return text;
 }
@@ -84,6 +82,55 @@ Dtk::Widget::DLabel *diagnoseMakeValue(const QString &text, QWidget *parent)
     return label;
 }
 
+QIcon diagnoseStatusIcon(DiagnosticLevel level, const QPalette &palette)
+{
+    const Dtk::Gui::DPalette dp(palette);
+    QColor color = dp.color(DPalette::TextTips);
+    if (level == DiagnosticLevel::Ok)
+        color = palette.color(QPalette::Active, QPalette::Highlight);
+    else if (level == DiagnosticLevel::Warning || level == DiagnosticLevel::Error)
+        color = dp.color(DPalette::TextWarning);
+
+    QPixmap pixmap(32, 32);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(2.0);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(color, 1.4);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    if (level == DiagnosticLevel::Ok) {
+        painter.drawEllipse(QRectF(2.2, 2.2, 11.6, 11.6));
+        QPainterPath check;
+        check.moveTo(5.0, 8.2);
+        check.lineTo(7.1, 10.3);
+        check.lineTo(11.1, 5.8);
+        painter.drawPath(check);
+    } else if (level == DiagnosticLevel::Info) {
+        painter.drawEllipse(QRectF(2.2, 2.2, 11.6, 11.6));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(8, 5.4), 0.9, 0.9);
+        painter.setPen(pen);
+        painter.drawLine(QPointF(8, 7.4), QPointF(8, 11.2));
+    } else {
+        QPainterPath triangle;
+        triangle.moveTo(8, 2.4);
+        triangle.lineTo(14.2, 13.2);
+        triangle.lineTo(1.8, 13.2);
+        triangle.closeSubpath();
+        painter.drawPath(triangle);
+        painter.drawLine(QPointF(8, 6.0), QPointF(8, 9.6));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(8, 11.4), 0.75, 0.75);
+    }
+    painter.end();
+    return QIcon(pixmap);
+}
+
 } // namespace
 
 DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
@@ -95,37 +142,35 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     root->setContentsMargins(24, 20, 24, 20);
     root->setSpacing(10);
 
-    root->addWidget(diagnoseMakeHeading(tr("诊断与修复"), this));
-    root->addWidget(diagnoseMakeDescription(
-        tr("只读检查运行环境、Rime 数据、方案状态与屏幕键盘；执行修复前会请求确认。"), this));
+    auto *header = new QHBoxLayout;
+    header->setSpacing(8);
+    header->addWidget(diagnoseMakeHeading(tr("诊断与修复"), this));
+    header->addStretch(1);
+    recheckBtn_ = new Dtk::Widget::DPushButton(tr("重新检查"), this);
+    recheckBtn_->setObjectName(QStringLiteral("diagnoseRecheckButton"));
+    recheckBtn_->setAccessibleName(tr("重新检查"));
+    repairBtn_ = new Dtk::Widget::DSuggestButton(tr("执行修复"), this);
+    repairBtn_->setObjectName(QStringLiteral("diagnoseRepairButton"));
+    repairBtn_->setAccessibleName(tr("执行修复"));
+    repairBtn_->setEnabled(false);
+    registerBusyButton(recheckBtn_);
+    registerBusyButton(repairBtn_);
+    header->addWidget(recheckBtn_);
+    header->addWidget(repairBtn_);
+    root->addLayout(header);
 
-    offlineNote_ = new Dtk::Widget::DLabel(
-        tr("离线模式：仅执行只读文件检查，修复动作已禁用。"), this);
-    offlineNote_->setObjectName(QStringLiteral("diagnoseOfflineNote"));
-    offlineNote_->setWordWrap(true);
-    offlineNote_->setForegroundRole(DPalette::TextWarning);
-    DFontSizeManager::instance()->bind(offlineNote_, DFontSizeManager::T8);
-    offlineNote_->setVisible(offline_);
-    root->addWidget(offlineNote_);
-
-    auto *topRow = new QHBoxLayout;
-    topRow->setSpacing(10);
     summaryLabel_ = diagnoseMakeValue(QStringLiteral("—"), this);
     summaryLabel_->setObjectName(QStringLiteral("diagnoseSummary"));
-    recheckBtn_ = new QPushButton(tr("重新检查"), this);
-    recheckBtn_->setObjectName(QStringLiteral("diagnoseRecheckButton"));
-    repairBtn_ = new Dtk::Widget::DSuggestButton(tr("执行所选修复"), this);
-    repairBtn_->setObjectName(QStringLiteral("diagnoseRepairButton"));
-    repairBtn_->setEnabled(false);
-    topRow->addWidget(summaryLabel_, 1);
-    topRow->addWidget(recheckBtn_);
-    topRow->addWidget(repairBtn_);
-    root->addLayout(topRow);
+    summaryLabel_->setWordWrap(false);
+    summaryLabel_->setForegroundRole(DPalette::TextTips);
+    root->addWidget(summaryLabel_);
 
     list_ = new Dtk::Widget::DListView(this);
     list_->setObjectName(QStringLiteral("diagnoseList"));
-    // 与外壳导航一致，使用 QStandardItemModel + DStandardItem，让委托按条目字体级别绘制，
-    // 避免 DVariantListModel 对所有角色返回同一段文本导致字体/颜色角色被误判。
+    list_->setAccessibleName(tr("诊断检查列表"));
+    list_->setItemDelegate(new Dtk::Widget::DStyledItemDelegate(list_));
+    list_->setBackgroundType(static_cast<DStyledItemDelegate::BackgroundType>(
+        DStyledItemDelegate::RoundedBackground | DStyledItemDelegate::NoNormalState));
     list_->setModel(new QStandardItemModel(list_));
     list_->setFrameShape(QFrame::NoFrame);
     list_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -137,33 +182,25 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     list_->setItemMargins(QMargins(6, 0, 6, 0));
     list_->setItemSpacing(2);
     list_->setItemRadius(8);
-    list_->setBackgroundType(DStyledItemDelegate::RoundedBackground);
+    list_->setIconSize(QSize(16, 16));
     list_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    list_->setMinimumHeight(240);
+    list_->setMinimumHeight(220);
     list_->viewport()->installEventFilter(this);
     root->addWidget(list_, 1);
 
-    // 详情面板：分组、级别、标题、完整详情与可用修复。
     auto *detailPanel = new Dtk::Widget::DFrame(this);
     detailPanel->setObjectName(QStringLiteral("diagnoseDetailPanel"));
     detailPanel->setFrameRounded(true);
     detailPanel->setBackgroundRole(DPalette::ItemBackground);
     auto *detailLayout = new QVBoxLayout(detailPanel);
-    detailLayout->setContentsMargins(16, 12, 16, 12);
-    detailLayout->setSpacing(6);
+    detailLayout->setContentsMargins(16, 10, 16, 10);
+    detailLayout->setSpacing(4);
 
-    auto *metaRow = new QHBoxLayout;
-    metaRow->setSpacing(16);
-    detailGroup_ = diagnoseMakeDescription(tr("分组：—"), detailPanel);
-    detailGroup_->setObjectName(QStringLiteral("diagnoseDetailGroup"));
-    detailLevel_ = diagnoseMakeDescription(tr("级别：—"), detailPanel);
-    detailLevel_->setObjectName(QStringLiteral("diagnoseDetailLevel"));
-    metaRow->addWidget(detailGroup_);
-    metaRow->addWidget(detailLevel_);
-    metaRow->addStretch(1);
-    detailLayout->addLayout(metaRow);
+    detailMeta_ = diagnoseMakeDescription(QString(), detailPanel);
+    detailMeta_->setObjectName(QStringLiteral("diagnoseDetailMeta"));
+    detailLayout->addWidget(detailMeta_);
 
-    detailTitle_ = new Dtk::Widget::DLabel(tr("选择一项查看完整说明。"), detailPanel);
+    detailTitle_ = new Dtk::Widget::DLabel(tr("选择一项查看详情"), detailPanel);
     detailTitle_->setObjectName(QStringLiteral("diagnoseDetailTitle"));
     detailTitle_->setForegroundRole(DPalette::TextTitle);
     detailTitle_->setWordWrap(true);
@@ -175,8 +212,9 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     detailText_->setVisible(false);
     detailLayout->addWidget(detailText_);
 
-    actionLabel_ = diagnoseMakeDescription(tr("可用修复：无"), detailPanel);
+    actionLabel_ = diagnoseMakeDescription(QString(), detailPanel);
     actionLabel_->setObjectName(QStringLiteral("diagnoseAction"));
+    actionLabel_->setVisible(false);
     detailLayout->addWidget(actionLabel_);
     root->addWidget(detailPanel);
 
@@ -185,17 +223,20 @@ DiagnosePage::DiagnosePage(const XdgPaths &paths, bool offline, QWidget *parent)
     resultLabel_->setVisible(false);
     root->addWidget(resultLabel_);
 
-    connect(recheckBtn_, &QPushButton::clicked, this, [this]() {
-        if (onMessage)
-            onMessage(tr("正在重新检查…"), true);
+    connect(recheckBtn_, &Dtk::Widget::DPushButton::clicked, this, [this]() {
+        if (isBusy())
+            return;
+        PageBusyGuard guard(this, tr("正在重新检查…"));
+        if (!guard.active())
+            return;
         if (onEnvironmentChanged)
             onEnvironmentChanged();
         else
             refresh();
         if (onMessage)
-            onMessage(offline_ ? tr("已按离线模式重新检查") : tr("诊断检查已完成"), true);
+            onMessage(tr("检查完成"), true);
     });
-    connect(repairBtn_, &QPushButton::clicked, this, [this]() { runSelectedRepair(); });
+    connect(repairBtn_, &Dtk::Widget::DSuggestButton::clicked, this, [this]() { runSelectedRepair(); });
     connect(list_->selectionModel(), &QItemSelectionModel::currentChanged, this,
             [this](const QModelIndex &current, const QModelIndex &) {
                 updateDetail(current.isValid() ? current.row() : -1);
@@ -241,10 +282,23 @@ void DiagnosePage::refresh()
             listModel->clear();
             for (const DiagnosticItem &item : report_.items) {
                 auto *row = new Dtk::Widget::DStandardItem(
-                    tr("[%1] %2 · %3")
-                        .arg(Diagnostics::levelName(item.level), item.group, item.title));
+                    QStringLiteral("%1 · %2").arg(item.group, item.title));
                 row->setFontSize(DFontSizeManager::T8);
                 row->setEditable(false);
+                row->setIcon(diagnoseStatusIcon(item.level, palette()));
+                switch (item.level) {
+                case DiagnosticLevel::Error:
+                case DiagnosticLevel::Warning:
+                    row->setTextColorRole(DPalette::TextWarning);
+                    break;
+                case DiagnosticLevel::Info:
+                case DiagnosticLevel::Ok:
+                    row->setTextColorRole(DPalette::TextTitle);
+                    break;
+                }
+                const QString level = Diagnostics::levelName(item.level);
+                row->setToolTip(item.detail.isEmpty() ? level : level + QStringLiteral("：") + item.detail);
+                row->setData(level, Qt::UserRole);
                 listModel->appendRow(row);
             }
         }
@@ -262,36 +316,48 @@ void DiagnosePage::refresh()
     updateDetail(row);
     updateRepairButton();
 
-    summaryLabel_->setText(tr("共 %1 项检查：错误 %2 · 警告 %3 · 提示 %4 · 正常 %5")
-                               .arg(report_.items.size())
-                               .arg(report_.count(DiagnosticLevel::Error))
-                               .arg(report_.count(DiagnosticLevel::Warning))
-                               .arg(report_.count(DiagnosticLevel::Info))
-                               .arg(report_.count(DiagnosticLevel::Ok)));
+    const int errors = report_.count(DiagnosticLevel::Error);
+    const int warnings = report_.count(DiagnosticLevel::Warning);
+    const int issues = errors + warnings;
+    const int total = report_.items.size();
+    if (issues == 0) {
+        summaryLabel_->setText(tr("未发现问题 · 共 %1 项检查").arg(total));
+        summaryLabel_->setForegroundRole(DPalette::TextTips);
+    } else {
+        summaryLabel_->setText(tr("发现 %1 个问题 · 共 %2 项检查").arg(issues).arg(total));
+        summaryLabel_->setForegroundRole(DPalette::TextWarning);
+    }
+    summaryLabel_->setToolTip(tr("错误 %1 · 警告 %2 · 提示 %3 · 正常 %4")
+                                  .arg(errors)
+                                  .arg(warnings)
+                                  .arg(report_.count(DiagnosticLevel::Info))
+                                  .arg(report_.count(DiagnosticLevel::Ok)));
 }
 
 void DiagnosePage::updateDetail(int row)
 {
     const bool valid = row >= 0 && row < report_.items.size();
     if (!valid) {
-        detailGroup_->setText(tr("分组：—"));
-        detailLevel_->setText(tr("级别：—"));
-        detailTitle_->setText(tr("选择一项查看完整说明。"));
+        detailMeta_->setText(QString());
+        detailTitle_->setText(tr("选择一项查看详情"));
         detailText_->setText(QString());
         detailText_->setVisible(false);
-        actionLabel_->setText(tr("可用修复：无"));
+        actionLabel_->setText(QString());
+        actionLabel_->setVisible(false);
         return;
     }
     const DiagnosticItem &item = report_.items.at(row);
-    detailGroup_->setText(tr("分组：%1").arg(item.group));
-    detailLevel_->setText(tr("级别：%1").arg(Diagnostics::levelName(item.level)));
+    detailMeta_->setText(tr("%1 · %2").arg(item.group, Diagnostics::levelName(item.level)));
     detailTitle_->setText(item.title);
-    detailText_->setText(item.detail.isEmpty() ? tr("无详情") : item.detail);
-    detailText_->setVisible(true);
-    actionLabel_->setText(item.repairAction.isEmpty()
-                              ? tr("可用修复：无")
-                              : tr("可用修复：%1")
-                                    .arg(Diagnostics::repairActionLabel(item.repairAction)));
+    detailText_->setText(item.detail);
+    detailText_->setVisible(!item.detail.isEmpty());
+    if (item.repairAction.isEmpty()) {
+        actionLabel_->setText(QString());
+        actionLabel_->setVisible(false);
+    } else {
+        actionLabel_->setText(tr("可用修复：%1").arg(Diagnostics::repairActionLabel(item.repairAction)));
+        actionLabel_->setVisible(true);
+    }
 }
 
 QString DiagnosePage::selectedRepairAction() const
@@ -309,23 +375,19 @@ void DiagnosePage::updateRepairButton()
     const bool hasAction = !selectedRepairAction().isEmpty();
     repairBtn_->setEnabled(!offline_ && hasAction);
     if (offline_)
-        repairBtn_->setToolTip(tr("离线模式（--offline / --screenshot）下禁用写入与外部命令"));
+        repairBtn_->setToolTip(tr("离线模式下禁用修复"));
     else if (!hasAction)
-        repairBtn_->setToolTip(tr("当前项没有可直接执行的修复动作"));
+        repairBtn_->setToolTip(tr("当前项没有可执行的修复"));
     else
-        repairBtn_->setToolTip(tr("执行所选修复动作（会先请求确认）"));
+        repairBtn_->setToolTip(tr("执行所选修复"));
 }
 
 bool DiagnosePage::confirmRepair(const QString &checkTitle, const QString &actionLabel,
                                  const QString &detail)
 {
-    const QString title = tr("确认执行修复");
-    QString message = tr("将对“%1”执行修复：%2。").arg(checkTitle, actionLabel);
-    if (!detail.isEmpty())
-        message += QStringLiteral("\n\n") + detail;
-    message += QStringLiteral("\n\n");
-    message += tr("该操作只写入用户 XDG 目录，或通过公开接口调用输入法 / Onboard；"
-                  "不修改系统共享文件，不拦截或合成系统按键。");
+    Q_UNUSED(detail);
+    const QString title = tr("确认修复");
+    const QString message = tr("将对“%1”执行：%2。\n操作仅影响当前用户配置。").arg(checkTitle, actionLabel);
     const QString confirmText = tr("执行修复");
 
     if (confirmHandler_)
@@ -343,7 +405,7 @@ bool DiagnosePage::confirmRepair(const QString &checkTitle, const QString &actio
 
 void DiagnosePage::runSelectedRepair()
 {
-    if (offline_ || busy_)
+    if (offline_ || isBusy())
         return;
     const int row = list_->currentIndex().isValid() ? list_->currentIndex().row() : -1;
     if (row < 0 || row >= report_.items.size())
@@ -355,21 +417,23 @@ void DiagnosePage::runSelectedRepair()
     const QString label = Diagnostics::repairActionLabel(item.repairAction);
     if (!confirmRepair(item.title, label, item.detail)) {
         if (onMessage)
-            onMessage(tr("已取消修复“%1”").arg(label), true);
+            onMessage(tr("已取消修复"), true);
         return;
     }
 
-    busy_ = true;
-    if (onMessage)
-        onMessage(tr("正在执行修复：%1…").arg(label), true);
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    SettingsService service(paths_, environment_);
-    const OperationResult result = service.repair(item.repairAction);
-    QApplication::restoreOverrideCursor();
-    busy_ = false;
+    PageBusyGuard guard(this, tr("正在执行修复：%1…").arg(label));
+    if (!guard.active())
+        return;
+    OperationResult result;
+    try {
+        SettingsService service(paths_, environment_);
+        result = service.repair(item.repairAction);
+    } catch (...) {
+        throw;
+    }
 
     const QString text = diagnoseResultText(result.title, result.ok, result.detail, result.warnings);
+    resultLabel_->setForegroundRole(result.ok ? DPalette::TextTitle : DPalette::TextWarning);
     resultLabel_->setText(text);
     resultLabel_->setVisible(true);
     if (onMessage)
@@ -378,6 +442,7 @@ void DiagnosePage::runSelectedRepair()
         onEnvironmentChanged();
     else
         refresh();
+    updateRepairButton();
 }
 
 } // namespace t9

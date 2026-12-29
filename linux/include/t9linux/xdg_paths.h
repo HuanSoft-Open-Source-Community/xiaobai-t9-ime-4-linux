@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // XDG / HOME 路径解析与 fcitx 用户目录抽象。
 #pragma once
 
@@ -44,6 +44,11 @@ public:
     QString onboardConfigDir() const;
     /// 事务记录根目录（$XDG_STATE_HOME/t9linux/transactions）。
     QString transactionsDir() const;
+    /// 跨进程部署/重载互斥锁文件路径（$XDG_STATE_HOME/t9linux/deploy.lock）。
+    QString deployLockFilePath() const;
+    /// 控制中心单实例锁文件路径（$XDG_RUNTIME_DIR/t9-settings/<uid>.lock，
+    /// 回退 $XDG_STATE_HOME/t9linux/settings-instance.lock）。
+    QString settingsInstanceLockFilePath() const;
 
     /// T9_SYSROOT 原始值（去掉末尾 '/'），未设置时为空。
     QString systemRoot() const { return sysroot_; }

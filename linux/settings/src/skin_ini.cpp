@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 键级 INI 修补实现。详见 skin_ini.h。
 #include "skin_ini.h"
 

@@ -1,9 +1,20 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/rime_deployer.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QThread>
+#include <QElapsedTimer>
+#include <QMutex>
+#include <QMutexLocker>
+
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <map>
+#include <memory>
+#include <unistd.h>
 
 #include "t9linux/rime_patch.h"
 #include "t9linux/transaction.h"
@@ -146,7 +157,188 @@ void classifyDeployLog(const QString &text, RimeDeployResult *result)
     }
 }
 
+/// 判定某条 E 行是否属于 fcitx-rime 的 userdb / LOCK / 恢复任务故障。
+/// 依据 UOS 20 日志 rime.fcitx-rime.ERROR（level_db.cc:242/253/277、
+/// user_db_recovery_task.cc:48/53）与 librime 1.4.0 的日志前缀 [IWEF]mmdd。
+bool isEngineUserDbFailureLine(const QString &line)
+{
+    static const QRegularExpression errorLevelRe(QStringLiteral("^[EF][0-9]{8}[[:space:]]"));
+    if (!errorLevelRe.match(line).hasMatch()) {
+        return false;
+    }
+    return line.contains(QLatin1String("user_db_recovery_task"))
+        || line.contains(QLatin1String(".userdb"))
+        || line.contains(QLatin1String("userdb/LOCK"))
+        || line.contains(QLatin1String("Error opening db"))
+        || line.contains(QLatin1String("db recovery failed"))
+        || line.contains(QLatin1String("Error creating db"))
+        || line.contains(QLatin1String("Error removing db"));
+}
+
+QString lockFilePathFor(const RimeDeployRequest &request, const XdgPaths &paths)
+{
+    if (!request.lockFilePath.trimmed().isEmpty()) {
+        return request.lockFilePath.trimmed();
+    }
+    return DeployMutex::defaultLockFilePath(paths.environment());
+}
+
 } // namespace
+
+/// 进程内每个规范化锁路径一份全局互斥与持有计数：
+/// POSIX fcntl(F_SETLK) 记录锁按进程粒度生效，同一进程不同线程 open() 得到的
+/// fd 之间不会互斥；且同进程内不同 DeployMutex 实例各自关闭 fd 时会释放整个
+/// 进程的记录锁，导致外层仍持锁时被提前解锁。这里以进程级单一 fd + 全局计数
+/// 补齐跨线程与嵌套实例语义，fd 仅在全局计数归零时解锁并关闭。
+struct DeployMutex::ProcessLockState {
+    QMutex mutex;
+    std::map<QString, int> holders;
+    std::map<QString, int> fds;
+};
+
+DeployMutex::ProcessLockState &DeployMutex::processState()
+{
+    static ProcessLockState state;
+    return state;
+}
+
+DeployMutex::DeployMutex(QString lockFilePath)
+    : lockFilePath_(std::move(lockFilePath))
+{
+}
+
+DeployMutex::~DeployMutex()
+{
+    unlock();
+}
+
+QString DeployMutex::defaultLockFilePath(const QProcessEnvironment &environment)
+{
+    const XdgPaths paths(environment);
+    return paths.stateHome() + QStringLiteral("/t9linux/deploy.lock");
+}
+
+bool DeployMutex::isLockContentionError(const QString &message)
+{
+    return message.contains(QStringLiteral("EAGAIN"))
+        || message.contains(QStringLiteral("EACCES"))
+        || message.contains(QStringLiteral("正在被其他部署"))
+        || message.contains(QStringLiteral("deploy lock"));
+}
+
+bool DeployMutex::tryLock(int waitMs, QString *error)
+{
+    if (lockFilePath_.isEmpty()) {
+        setError(error, QStringLiteral("互斥锁文件路径为空"));
+        return false;
+    }
+    const QFileInfo fileInfo(lockFilePath_);
+    const QString canonicalPath = fileInfo.absoluteFilePath();
+    ProcessLockState &state = processState();
+    if (fd_ >= 0) {
+        QMutexLocker guard(&state.mutex);
+        ++recursion_;
+        return true;
+    }
+    // 进程内串行化整个「检查持有计数 + F_SETLK 尝试」窗口：POSIX fcntl 记录锁
+    // 按进程粒度生效，同一进程内两个不同实例若各自 F_SETLK 会互相覆盖而误判
+    // 成功。因此用进程级全局计数表达「本进程某路径已被某个 DeployMutex 持有」：
+    // 同一实例递归加锁直接返回，不同实例必须视为竞争并等待，绝不共享 fd。
+    QMutexLocker guard(&state.mutex);
+    const QString contentionMessage = QStringLiteral("部署互斥锁 %1 正在被其他部署占用，请稍后重试")
+                                              .arg(canonicalPath);
+    const int effectiveWait = waitMs > 0 ? waitMs : 0;
+    QElapsedTimer timer;
+    timer.start();
+    const QByteArray nativePath = QFile::encodeName(canonicalPath);
+    for (;;) {
+        auto held = state.holders.find(canonicalPath);
+        if (held != state.holders.end() && held->second > 0) {
+            if (timer.elapsed() >= effectiveWait) {
+                setError(error, contentionMessage);
+                return false;
+            }
+            guard.unlock();
+            QThread::msleep(10);
+            guard.relock();
+            continue;
+        }
+
+        if (!QDir().mkpath(fileInfo.absolutePath())) {
+            setError(error, QStringLiteral("无法创建互斥锁目录：%1").arg(fileInfo.absolutePath()));
+            return false;
+        }
+        // 不使用 O_TRUNC：截断锁文件会改变 inode/冲突标识，使同一路径的
+        // 其它进程不再与本进程持有的 POSIX 记录锁冲突。
+        const int fd = ::open(nativePath.constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (fd < 0) {
+            setError(error, QStringLiteral("无法打开互斥锁文件 %1：%2")
+                                    .arg(canonicalPath, QString::fromLocal8Bit(std::strerror(errno))));
+            return false;
+        }
+        struct flock lock;
+        std::memset(&lock, 0, sizeof(lock));
+        lock.l_type = F_WRLCK;
+        lock.l_whence = SEEK_SET;
+        lock.l_start = 0;
+        lock.l_len = 0;
+        const int rc = ::fcntl(fd, F_SETLK, &lock);
+        if (rc == 0) {
+            state.fds[canonicalPath] = fd;
+            state.holders[canonicalPath] = 1;
+            fd_ = fd;
+            recursion_ = 1;
+            return true;
+        }
+        ::close(fd);
+        if (errno != EACCES && errno != EAGAIN) {
+            setError(error, QStringLiteral("获取部署互斥锁 %1 失败：%2")
+                                    .arg(canonicalPath, QString::fromLocal8Bit(std::strerror(errno))));
+            return false;
+        }
+        if (timer.elapsed() >= effectiveWait) {
+            setError(error, contentionMessage);
+            return false;
+        }
+        guard.unlock();
+        QThread::msleep(10);
+        guard.relock();
+    }
+}
+
+void DeployMutex::unlock()
+{
+    if (fd_ < 0) {
+        return;
+    }
+    if (recursion_ > 1) {
+        --recursion_;
+        return;
+    }
+    ProcessLockState &state = processState();
+    const QString key = QFileInfo(lockFilePath_).absoluteFilePath();
+    const int fd = fd_;
+    fd_ = -1;
+    recursion_ = 0;
+    {
+        QMutexLocker guard(&state.mutex);
+        auto held = state.holders.find(key);
+        if (held != state.holders.end() && held->second > 1) {
+            --held->second;
+            return;
+        }
+        state.holders.erase(key);
+        state.fds.erase(key);
+    }
+    struct flock lock;
+    std::memset(&lock, 0, sizeof(lock));
+    lock.l_type = F_UNLCK;
+    lock.l_whence = SEEK_SET;
+    lock.l_start = 0;
+    lock.l_len = 0;
+    ::fcntl(fd, F_SETLK, &lock);
+    ::close(fd);
+}
 
 QString RimeDeployer::resolveDeployer(const QProcessEnvironment &environment)
 {
@@ -362,13 +554,24 @@ RimeDeployResult RimeDeployer::deployWithRunner(const RimeDeployRequest &request
         return result;
     }
     const int timeoutMs = request.timeoutMs > 0 ? request.timeoutMs : 180000;
+    DeployMutex mutex(lockFilePathFor(request, paths));
+    QString lockError;
+    // 交互快速失败保持 1500ms；长流程在 request.timeoutMs 内有限等待，且上限受控。
+    const int lockWaitMs = request.timeoutMs > 0 ? qMin(request.timeoutMs, 30000) : 1500;
+    if (!mutex.tryLock(lockWaitMs, &lockError)) {
+        result.error = lockError.isEmpty() ? QStringLiteral("部署互斥获取失败") : lockError;
+        return result;
+    }
     result.attempted = true;
     const ProcessResult process = runner(command, timeoutMs);
     result.process = process;
     // 同时检查 stdout 与 stderr：rime_deployer 的日志通常写到 stderr，不同版本/重定向下可能混入 stdout。
     const QString combinedLog = process.stdoutText() + QLatin1Char('\n') + process.stderrText();
     classifyLog(combinedLog, &result);
-    const bool logReportsFailure = !result.fatalLogMessages.isEmpty() || result.schemaFailure > 0;
+    // 引擎侧 E 行（rime.fcitx-rime.ERROR / fcitx stderr）同样必须归类，防止退出 0 却假成功。
+    classifyEngineLog(combinedLog, &result);
+    const bool logReportsFailure = !result.fatalLogMessages.isEmpty() || result.schemaFailure > 0
+        || result.engineUserDbFailureCount > 0;
     if (process.success() && !logReportsFailure) {
         result.success = true;
         result.warnings.append(result.nonFatalMessages);
@@ -397,6 +600,11 @@ RimeDeployResult RimeDeployer::deployWithRunner(const RimeDeployRequest &request
             const QString firstError = result.fatalLogMessages.first();
             detail = detail.isEmpty() ? firstError : detail + QStringLiteral("；") + firstError;
         }
+        if (result.engineUserDbFailureCount > 0) {
+            const QString engineHint = QStringLiteral("用户词库被占用/重启 fcitx 后重试：%1")
+                                               .arg(result.engineUserDbFailureMessages.first());
+            detail = detail.isEmpty() ? engineHint : detail + QStringLiteral("；") + engineHint;
+        }
         result.error = QStringLiteral("rime_deployer 退出码为 0，但日志报告部署失败：%1")
                                .arg(truncateText(detail, 800));
         return result;
@@ -417,12 +625,35 @@ RimeDeployResult RimeDeployer::deployWithRunner(const RimeDeployRequest &request
                            .arg(process.exitCode)
                            .arg(truncateText(detail, 800));
     }
+    if (result.engineUserDbFailureCount > 0) {
+        result.error += QStringLiteral("；引擎侧 UserDB/恢复失败 %1 条（用户词库被占用/重启 fcitx 后重试）：%2")
+                                .arg(result.engineUserDbFailureCount)
+                                .arg(truncateText(result.engineUserDbFailureMessages.first(), 500));
+    }
     return result;
 }
 
 void RimeDeployer::classifyLog(const QString &text, RimeDeployResult *result)
 {
     classifyDeployLog(text, result);
+}
+
+void RimeDeployer::classifyEngineLog(const QString &text, RimeDeployResult *result)
+{
+    if (!result || text.isEmpty()) {
+        return;
+    }
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (!isEngineUserDbFailureLine(line)) {
+            continue;
+        }
+        ++result->engineUserDbFailureCount;
+        if (result->engineUserDbFailureMessages.size() < 20) {
+            result->engineUserDbFailureMessages.append(truncateText(line, 500));
+        }
+    }
 }
 
 RimeDeployResult RimeDeployer::deploy(const RimeDeployRequest &request)

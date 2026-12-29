@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 — 主窗口（DTK/Qt Widgets）
 //
 // 界面只负责展示与收集选项：环境检查、安装请求构建、事务安装/回滚与诊断格式化
@@ -17,22 +17,24 @@
 
 #include "installer_core.h"
 
-class QCheckBox;
-class QLabel;
-class QPlainTextEdit;
 class QPushButton;
+class QStandardItemModel;
 class QStackedWidget;
-class QTreeWidget;
 class QVBoxLayout;
 
 namespace Dtk {
 namespace Widget {
+class DCommandLinkButton;
 class DComboBox;
 class DDrawer;
 class DLabel;
 class DLineEdit;
+class DListView;
 class DSuggestButton;
+class DSwitchButton;
 class DTabBar;
+class DTextEdit;
+class DWarningButton;
 } // namespace Widget
 } // namespace Dtk
 
@@ -136,9 +138,10 @@ private:
     QStackedWidget *stack_ = nullptr;
 
     // 环境检查页
-    QLabel *checkIcon_ = nullptr;
+    Dtk::Widget::DLabel *checkIcon_ = nullptr;
     Dtk::Widget::DLabel *checkConclusion_ = nullptr;
-    QTreeWidget *checkTree_ = nullptr;
+    Dtk::Widget::DListView *checkList_ = nullptr;
+    QStandardItemModel *checkModel_ = nullptr;
     Dtk::Widget::DLabel *checkSummary_ = nullptr;
     Dtk::Widget::DLabel *checkSuggestion_ = nullptr;
     QPushButton *installDepsButton_ = nullptr;
@@ -151,25 +154,30 @@ private:
     Dtk::Widget::DLabel *installTargets_ = nullptr;
     Dtk::Widget::DLabel *installHint_ = nullptr;
     Dtk::Widget::DDrawer *advancedDrawer_ = nullptr;
+    Dtk::Widget::DCommandLinkButton *advancedHeaderButton_ = nullptr;
     Dtk::Widget::DLineEdit *schemeEdit_ = nullptr;
     Dtk::Widget::DLineEdit *resourcesEdit_ = nullptr;
     QPushButton *browseSchemeButton_ = nullptr;
     QPushButton *browseResourcesButton_ = nullptr;
-    QCheckBox *enableSchemaCheck_ = nullptr;
-    QCheckBox *configureFcitxCheck_ = nullptr;
-    QCheckBox *deployCheck_ = nullptr;
-    QCheckBox *reloadCheck_ = nullptr;
-    QCheckBox *onboardCheck_ = nullptr;
-    QCheckBox *forceCheck_ = nullptr;
+    // 高级选项使用 DSwitchButton 开关：DCheckBox 在部分 DTK 主题（Chameleon）下勾选指示器不可见。
+    Dtk::Widget::DSwitchButton *enableSchemaCheck_ = nullptr;
+    Dtk::Widget::DSwitchButton *configureFcitxCheck_ = nullptr;
+    Dtk::Widget::DSwitchButton *deployCheck_ = nullptr;
+    Dtk::Widget::DSwitchButton *reloadCheck_ = nullptr;
+    Dtk::Widget::DSwitchButton *onboardCheck_ = nullptr;
+    Dtk::Widget::DSwitchButton *forceCheck_ = nullptr;
+    Dtk::Widget::DLabel *onboardCheckLabel_ = nullptr;
     Dtk::Widget::DSuggestButton *installButton_ = nullptr;
 
     // 卸载与回滚页
-    QTreeWidget *transactionTree_ = nullptr;
+    Dtk::Widget::DListView *transactionList_ = nullptr;
+    QStandardItemModel *transactionModel_ = nullptr;
+    Dtk::Widget::DLabel *transactionEmpty_ = nullptr;
     Dtk::Widget::DLabel *uninstallHint_ = nullptr;
-    QPushButton *uninstallButton_ = nullptr;
+    Dtk::Widget::DWarningButton *uninstallButton_ = nullptr;
 
     // 诊断日志页
-    QPlainTextEdit *diagnosticsText_ = nullptr;
+    Dtk::Widget::DTextEdit *diagnosticsText_ = nullptr;
     QPushButton *copyDiagnosticsButton_ = nullptr;
 
     // 底部状态栏

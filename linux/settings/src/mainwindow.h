@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 DTK 原生外壳：左侧 DListView 导航 + QStackedWidget 页面栈 + 底部状态栏。
 //
 // 页面通过 registerPage(name, title, page) 注册，不在本类硬编码具体页面：
@@ -68,10 +68,14 @@ public:
     /// 内置托盘（SNI + DBusMenu，随控制中心进程启动；无会话总线/宿主时静默降级）。
     TrayIcon *trayIcon() const { return tray_.get(); }
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
     void showPage(int index);
     void refreshPage(int index);
     void setStatus(const QString &text, bool ok);
+    void refreshNavIcons();
 
     XdgPaths paths_;
     QProcessEnvironment processEnvironment_;

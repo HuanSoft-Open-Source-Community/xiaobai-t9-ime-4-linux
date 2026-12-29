@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/dependency_installer.h"
+
+#include "t9linux/rime_patch.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -39,7 +41,8 @@ bool DependencyInstaller::isValidPackageName(const QString &name)
     return re.match(name).hasMatch();
 }
 
-QStringList DependencyInstaller::missingPackageSuggestions(const Environment &environment)
+QStringList DependencyInstaller::missingPackageSuggestions(const Environment &environment,
+                                                           const QStringList &missingSchemaIds)
 {
     QStringList packages;
 
@@ -64,7 +67,9 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
     if (!environment.rime.rimeDeployerFound) {
         appendUnique(packages, QStringLiteral("librime-bin"));
     }
-    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua"))) {
+    const bool luaFromBundledRuntime = environment.activeFramework == FcitxFramework::Fcitx4
+            && environment.rime.runtimeValid;
+    if (!environment.rime.rimePlugins.contains(QStringLiteral("lua")) && !luaFromBundledRuntime) {
         appendUnique(packages, QStringLiteral("librime-plugin-lua"));
     }
     if (!environment.rime.rimePlugins.contains(QStringLiteral("octagram"))) {
@@ -81,6 +86,58 @@ QStringList DependencyInstaller::missingPackageSuggestions(const Environment &en
     // 可选提权入口依赖。
     if (!environment.pkexecFound) {
         appendUnique(packages, QStringLiteral("pkexec"));
+    }
+
+    // Rime 方案数据：当调用方未显式传入 missingSchemaIds 时，自动从 environment 的
+    // 共享数据目录分析缺失方案。按发行版（osPrettyName，大小写不敏感）把缺失方案
+    // 映射到官方源包名（去重、保持顺序）：
+    //   UOS/UnionTech → librime-data-*
+    //   Deepin        → rime-data-*
+    //   其它/空       → 不产生方案包建议
+    // 未知方案、分析失败、无 sharedDirs、无 default.yaml 均不产生任何方案包建议。
+    // 仅生成建议，不自动安装、不提权。
+    QStringList effectiveSchemaIds = missingSchemaIds;
+    if (effectiveSchemaIds.isEmpty() && !environment.rime.rimeSharedDataDirs.isEmpty()) {
+        const RimeSchemaListAnalysis analysis =
+                RimeCustomPatch::analyzeSharedSchemaList(environment.rime.rimeSharedDataDirs);
+        if (analysis.parsed && !analysis.missingSchemas.isEmpty()) {
+            effectiveSchemaIds = analysis.missingSchemas;
+        }
+    }
+
+    if (!effectiveSchemaIds.isEmpty()) {
+        // 确定发行版前缀：大小写不敏感匹配 osPrettyName。
+        QString prefix;
+        const QString osName = environment.osPrettyName.toLower();
+        if (osName.contains(QLatin1String("uos")) || osName.contains(QLatin1String("uniontech"))) {
+            prefix = QStringLiteral("librime-data-");
+        } else if (osName.contains(QLatin1String("deepin"))) {
+            prefix = QStringLiteral("rime-data-");
+        }
+
+        if (!prefix.isEmpty()) {
+            for (const QString &schemaId : effectiveSchemaIds) {
+                QString package;
+                if (schemaId == QLatin1String("bopomofo") || schemaId == QLatin1String("bopomofo_tw")) {
+                    package = prefix + QStringLiteral("bopomofo");
+                } else if (schemaId == QLatin1String("cangjie5")) {
+                    package = prefix + QStringLiteral("cangjie5");
+                } else if (schemaId == QLatin1String("terra_pinyin")) {
+                    package = prefix + QStringLiteral("terra-pinyin");
+                } else if (schemaId == QLatin1String("stroke")) {
+                    package = prefix + QStringLiteral("stroke");
+                } else if (schemaId == QLatin1String("luna_pinyin")
+                           || schemaId == QLatin1String("luna_pinyin_simp")
+                           || schemaId == QLatin1String("luna_pinyin_fluency")
+                           || schemaId == QLatin1String("luna_pinyin_tw")
+                           || schemaId == QLatin1String("luna_quanpin")) {
+                    package = prefix + QStringLiteral("luna-pinyin");
+                } else {
+                    continue;
+                }
+                appendUnique(packages, package);
+            }
+        }
     }
     return packages;
 }

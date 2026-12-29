@@ -2,12 +2,15 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: xiaobai-t9-ime
 Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
  https://github.com/xiaobai9978/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
- 上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 MIT 提供。
- 本包不包含、不编译也不分发 Rime 引擎、fcitx 插件或其他第三方运行时。
+ 上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 GPL-3+ 提供
+ （与上游 GPLv3 及随包 GPL-2+ 的 fcitx-rime 兼容；根目录 LICENSE 为 GPLv3 全文）。
+ 本包在 linux/vendor/rime-lua/ 中随包分发面向 fcitx4 / librime 1.4.0 预构建的
+  Rime Lua 运行库（fcitx-rime、librime 合入 librime-lua 与 Lua 5.3.6），
+ 仅在运行期部署到当前用户的 XDG 目录，不修改系统文件。
 
 Files: *
 Copyright: 2026 燕戏竹林 <cym666xx@163.com>
-License: MIT
+License: GPL-3+
 
 Files: scheme/*
 Copyright: Xiaobai T9 upstream authors
@@ -15,9 +18,27 @@ License: GPL-3+
 Comment: 方案负载（含 manifest.json、default.custom.yaml 模板、词典与 Lua 脚本）
  派生自上游小白 T9 项目 output/data/。
 
+Files: linux/vendor/rime-lua/fcitx-rime.so
+Copyright: fcitx-rime contributors
+License: GPL-2+
+Comment: fcitx-rime 0.3.2，https://github.com/fcitx/fcitx-rime。
+
+Files: linux/vendor/rime-lua/librime.so.1 linux/vendor/rime-lua/librime.so.1.4.0
+Copyright: Rime contributors; hchunhui; Lua.org, PUC-Rio
+License: BSD-3-Clause and MIT
+Comment: librime 1.4.0（BSD-3-Clause，https://github.com/rime/librime）合入
+ librime-lua d284336（BSD-3-Clause，https://github.com/hchunhui/librime-lua）与
+ Lua 5.3.6（MIT，https://www.lua.org/）。
+
+Files: linux/vendor/rime-lua/librime-lua-1.4.0.patch
+Copyright: hchunhui; 2026 燕戏竹林 <cym666xx@163.com>
+License: BSD-3-Clause
+Comment: 派生自 librime-lua d284336（BSD-3-Clause）的适配补丁，仅修改
+ librime 1.4.0 合入的 librime-lua 源码；见 linux/vendor/rime-lua/README.md。
+
 Files: debian/*
 Copyright: 2026 燕戏竹林 <cym666xx@163.com>
-License: MIT
+License: GPL-3+
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,8 +59,9 @@ License: MIT
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
  .
- 本仓库 linux/ 新代码各源文件头标注 SPDX-License-Identifier: MIT；上游项目与
- scheme/ 方案负载的许可证为 GNU GPL v3（见上游 LICENSE.txt）。
+ 本仓库 linux/ 新代码、debian/ 打包文件与根目录 LICENSE 的许可证为
+ GNU GPL v3 or later（各源文件头标注 SPDX-License-Identifier: GPL-3.0-or-later）；
+ 上游项目与 scheme/ 方案负载的许可证为 GNU GPL v3（见上游 LICENSE.txt 与根目录 LICENSE）。
 
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify it
@@ -57,3 +79,44 @@ License: GPL-3+
  .
  On Debian systems, the complete text of the GNU General Public License
  version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation; either version 2 of the License, or (at your option)
+ any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ details.
+ .
+ You should have received a copy of the GNU General Public License along with
+ this program. If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+License: BSD-3-Clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are met:
+ 1. Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ POSSIBILITY OF SUCH DAMAGE.

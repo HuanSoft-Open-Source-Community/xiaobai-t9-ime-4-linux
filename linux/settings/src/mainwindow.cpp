@@ -1,16 +1,19 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 控制中心 DTK 原生外壳实现。
 #include "mainwindow.h"
 
 #include <functional>
 
+#include <QEvent>
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QMargins>
 #include <QModelIndex>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
+#include <QPixmap>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSize>
@@ -22,17 +25,117 @@
 #include <QWidget>
 
 #include <DFontSizeManager>
-#include <DFrame>
 #include <DLabel>
 #include <DListView>
 #include <DPalette>
 #include <DStandardItem>
+#include <DStyledItemDelegate>
 #include <DTitlebar>
 
 #include "t9linux/app_identity.h"
+#include "t9linux/i18n.h"
+#include "t9linux/window_chrome.h"
 #include "tray_icon.h"
 
 using namespace Dtk::Widget;
+
+
+namespace {
+
+/// 侧栏导航图标：按当前调色板颜色实时绘制，保证亮/暗主题与运行平台一致。
+QPixmap paintNavIcon(const QString &name, const QColor &color)
+{
+    constexpr int kLogical = 20;
+    constexpr int kScale = 2;
+    QPixmap pixmap(kLogical * kScale, kLogical * kScale);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(kScale);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(color, 1.5);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+
+    if (name == QLatin1String("status")) {
+        // 仪表盘
+        QPainterPath arc;
+        arc.moveTo(4.2, 13.4);
+        arc.arcTo(QRectF(3.2, 3.2, 13.6, 13.6), 200, -220);
+        painter.drawPath(arc);
+        painter.drawLine(QPointF(10, 10), QPointF(13.4, 6.8));
+        painter.setBrush(color);
+        painter.setPen(Qt::NoPen);
+        painter.drawEllipse(QPointF(10, 10), 1.5, 1.5);
+    } else if (name == QLatin1String("t9")) {
+        // 键盘
+        painter.drawRoundedRect(QRectF(2.6, 4.8, 14.8, 10.4), 2.4, 2.4);
+        const QList<QPointF> dots = {QPointF(6, 8), QPointF(10, 8), QPointF(14, 8),
+                                     QPointF(6, 11.2), QPointF(10, 11.2), QPointF(14, 11.2)};
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        for (const QPointF &dot : dots)
+            painter.drawEllipse(dot, 0.9, 0.9);
+        painter.setPen(pen);
+        painter.drawLine(QPointF(6, 13.4), QPointF(14, 13.4));
+    } else if (name == QLatin1String("skin")) {
+        // 调色板/水滴
+        QPainterPath drop;
+        drop.moveTo(10, 2.8);
+        drop.cubicTo(10, 2.8, 4.4, 9.2, 4.4, 12.6);
+        drop.cubicTo(4.4, 15.8, 6.9, 17.6, 10, 17.6);
+        drop.cubicTo(13.1, 17.6, 15.6, 15.8, 15.6, 12.6);
+        drop.cubicTo(15.6, 9.2, 10, 2.8, 10, 2.8);
+        painter.drawPath(drop);
+        painter.drawArc(QRectF(7.2, 10.4, 4.6, 4.8), 160, 100);
+    } else if (name == QLatin1String("diagnose")) {
+        // 盾牌 + 勾选
+        QPainterPath shield;
+        shield.moveTo(10, 2.8);
+        shield.lineTo(15.8, 5.2);
+        shield.lineTo(15.8, 9.8);
+        shield.cubicTo(15.8, 14.0, 13.2, 16.6, 10, 17.8);
+        shield.cubicTo(6.8, 16.6, 4.2, 14.0, 4.2, 9.8);
+        shield.lineTo(4.2, 5.2);
+        shield.closeSubpath();
+        painter.drawPath(shield);
+        QPainterPath check;
+        check.moveTo(7.0, 9.8);
+        check.lineTo(9.1, 11.9);
+        check.lineTo(13.2, 7.6);
+        painter.drawPath(check);
+    } else if (name == QLatin1String("about")) {
+        // 信息
+        painter.drawEllipse(QRectF(3.2, 3.2, 13.6, 13.6));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(10, 6.6), 1.0, 1.0);
+        painter.setPen(pen);
+        painter.drawLine(QPointF(10, 9.2), QPointF(10, 14.0));
+    } else {
+        painter.drawEllipse(QRectF(4.2, 4.2, 11.6, 11.6));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(10, 10), 2.2, 2.2);
+    }
+    painter.end();
+    return pixmap;
+}
+
+QIcon makeNavIcon(const QString &name, const QPalette &palette)
+{
+    const QColor normalColor = palette.color(QPalette::Active, QPalette::WindowText);
+    const QColor selectedColor = palette.color(QPalette::Active, QPalette::HighlightedText);
+    QIcon icon;
+    icon.addPixmap(paintNavIcon(name, normalColor), QIcon::Normal, QIcon::Off);
+    icon.addPixmap(paintNavIcon(name, selectedColor), QIcon::Selected, QIcon::Off);
+    icon.addPixmap(paintNavIcon(name, selectedColor), QIcon::Active, QIcon::Off);
+    return icon;
+}
+
+} // namespace
 
 namespace t9 {
 
@@ -45,49 +148,58 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
 {
     setObjectName(QStringLiteral("settingsWindow"));
     setWindowTitle(app_identity::settingsDisplayName());
-    setWindowIcon(QIcon::fromTheme(app_identity::settingsIconName()));
+    setWindowIcon(app_identity::applicationIcon(app_identity::settingsIconName(),
+                                                i18n::runtimeApplicationDirectory()));
     resize(1000, 780);
     setMinimumSize(860, 600);
 
-    if (Dtk::Widget::DTitlebar *bar = titlebar()) {
-        bar->setTitle(app_identity::settingsDisplayName());
-        bar->setIcon(QIcon::fromTheme(app_identity::settingsIconName()));
-        bar->setMenuVisible(false);
-        bar->setSwitchThemeMenuVisible(false);
-    }
+    // 统一 DTK 标准标题栏：图标、居中标题与可展开菜单键；仅在 DXCB 或离屏/最小平台
+    // 退出嵌入模式，普通 xcb 平台保持系统标题栏，避免双标题栏。
+    t9::window_chrome::configureTitlebar(
+        this, app_identity::settingsDisplayName(),
+        app_identity::applicationIcon(app_identity::settingsIconName(),
+                                     i18n::runtimeApplicationDirectory()));
 
     environment_ = EnvironmentProbe::detect({processEnvironment_, !offline_});
 
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("settingsChrome"));
-    auto *outer = new QHBoxLayout(central);
+    auto *outer = new QVBoxLayout(central);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
-
-    nav_ = new Dtk::Widget::DListView(central);
-    nav_->setObjectName(QStringLiteral("settingsNav"));
-    nav_->setFrameShape(QFrame::NoFrame);
-    nav_->setFixedWidth(200);
-    nav_->setSelectionMode(QAbstractItemView::SingleSelection);
-    nav_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    nav_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    nav_->setUniformItemSizes(true);
-    nav_->setItemSize(QSize(200, 44));
-    nav_->setItemMargins(QMargins(8, 0, 8, 0));
-    nav_->setItemSpacing(2);
-    nav_->setItemRadius(8);
-    nav_->setAccessibleName(tr("控制中心导航"));
-    outer->addWidget(nav_);
-
-    auto *divider = new Dtk::Widget::DVerticalLine(central);
-    divider->setObjectName(QStringLiteral("settingsNavDivider"));
-    outer->addWidget(divider);
 
     stack_ = new QStackedWidget(central);
     stack_->setObjectName(QStringLiteral("settingsStack"));
     outer->addWidget(stack_, 1);
     setCentralWidget(central);
+
+    // 使用 DMainWindow 原生侧栏承载导航列表：与标题栏、窗口圆角和阴影保持同一套 DTK 原生布局。
+    nav_ = new Dtk::Widget::DListView(this);
+    nav_->setObjectName(QStringLiteral("settingsNav"));
+    nav_->setFrameShape(QFrame::NoFrame);
+    nav_->setSelectionMode(QAbstractItemView::SingleSelection);
+    nav_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nav_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    nav_->setUniformItemSizes(true);
+    nav_->setItemSize(QSize(184, 42));
+    nav_->setItemMargins(QMargins(0, 0, 0, 0));
+    nav_->setItemSpacing(2);
+    nav_->setItemRadius(8);
+    nav_->setIconSize(QSize(18, 18));
+    nav_->setBackgroundType(static_cast<DStyledItemDelegate::BackgroundType>(
+        DStyledItemDelegate::RoundedBackground | DStyledItemDelegate::NoNormalState));
+    nav_->setAccessibleName(tr("控制中心导航"));
+    auto *sidebar = new QWidget(this);
+    sidebar->setObjectName(QStringLiteral("settingsSidebar"));
+    auto *sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(8, 8, 8, 8);
+    sidebarLayout->setSpacing(0);
+    sidebarLayout->addWidget(nav_);
+    setSidebarWidget(sidebar);
+    setSidebarWidth(200);
+    setSidebarVisible(true);
+    setSidebarExpanded(true);
 
     auto *bar = new QStatusBar(this);
     bar->setObjectName(QStringLiteral("settingsStatusBar"));
@@ -102,13 +214,13 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
     offlineBadge_ = new Dtk::Widget::DLabel(tr("离线模式"), bar);
     offlineBadge_->setObjectName(QStringLiteral("offlineBadge"));
     offlineBadge_->setForegroundRole(DPalette::TextWarning);
-    offlineBadge_->setToolTip(tr("离线模式下只执行只读检查，写入与外部命令已禁用"));
+    offlineBadge_->setToolTip(tr("只读检查，写入与外部命令已禁用"));
     DFontSizeManager::instance()->bind(offlineBadge_, DFontSizeManager::T8);
     offlineBadge_->setVisible(offline_);
     bar->addPermanentWidget(offlineBadge_);
     setStatusBar(bar);
 
-    setStatus(offline_ ? tr("离线模式：仅只读检查，写入与外部命令已禁用") : tr("就绪"), true);
+    setStatus(tr("就绪"), true);
 
     // DListView 自身不创建模型。使用 QStandardItemModel + DStandardItem：
     // DStyledItemDelegate 会读取 Qt::FontRole / Dtk::ViewItemFontLevelRole 等角色，
@@ -188,6 +300,7 @@ bool SettingsWindow::registerPage(const QString &name, const QString &title, Set
     auto *item = new Dtk::Widget::DStandardItem(cleanTitle);
     item->setFontSize(DFontSizeManager::T8);
     item->setEditable(false);
+    item->setIcon(makeNavIcon(cleanName, palette()));
 
     bool inserted = false;
     {
@@ -296,6 +409,28 @@ void SettingsWindow::refreshPage(int index)
         return;
     if (SettingsPage *page = pages_.at(index))
         page->refresh();
+}
+
+void SettingsWindow::changeEvent(QEvent *event)
+{
+    Dtk::Widget::DMainWindow::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange
+                  || event->type() == QEvent::ApplicationPaletteChange)) {
+        refreshNavIcons();
+    }
+}
+
+void SettingsWindow::refreshNavIcons()
+{
+    if (!nav_ || !nav_->model())
+        return;
+    auto *navModel = qobject_cast<QStandardItemModel *>(nav_->model());
+    if (!navModel)
+        return;
+    for (int row = 0; row < navModel->rowCount() && row < pageNames_.size(); ++row) {
+        if (auto *item = dynamic_cast<Dtk::Widget::DStandardItem *>(navModel->item(row)))
+            item->setIcon(makeNavIcon(pageNames_.at(row), palette()));
+    }
 }
 
 void SettingsWindow::setStatus(const QString &text, bool ok)

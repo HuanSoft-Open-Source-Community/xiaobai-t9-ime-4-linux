@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Qt i18n 基础设施测试：语言标签、翻译目录解析（含 T9_SYSROOT）、QTranslator 运行时加载、
 // zh_CN/en_US 目录覆盖与应用身份显示名；不搜索 cwd/源码树，所有临时文件仅写 T9_TEST_TMP。
 #include "test_support.h"

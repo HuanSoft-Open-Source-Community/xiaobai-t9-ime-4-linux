@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 小白 T9 一键部署安装工具 — 主窗口实现。
 //
 // 设计约定：
@@ -12,7 +12,6 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDir>
@@ -21,24 +20,27 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QIcon>
-#include <QLabel>
-#include <QPlainTextEdit>
+#include <QItemSelectionModel>
+#include <QMargins>
+#include <QModelIndex>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSize>
 #include <QStackedWidget>
+#include <QStandardItemModel>
+#include <QStatusBar>
 #include <QStyle>
-#include <QTreeWidget>
-#include <QTreeWidgetItem>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <DCommandLinkButton>
 #include <DComboBox>
 #include <DDialog>
 #include <DDrawer>
@@ -48,18 +50,29 @@
 #include <DHorizontalLine>
 #include <DLabel>
 #include <DLineEdit>
+#include <DListView>
 #include <DPalette>
+#include <DPushButton>
+#include <DStandardItem>
+#include <DStyledItemDelegate>
+#include <DStackedWidget>
 #include <DSuggestButton>
+#include <DSwitchButton>
 #include <DTabBar>
+#include <DTextEdit>
 #include <DTitlebar>
+#include <DWarningButton>
+#include <DWidget>
 
 #include <algorithm>
 #include <exception>
 
 #include "t9linux/app_identity.h"
+#include "t9linux/i18n.h"
 #include "t9linux/install_service.h"
 #include "t9linux/onboard_adapter.h"
 #include "t9linux/process.h"
+#include "t9linux/window_chrome.h"
 #include "t9linux/xdg_paths.h"
 
 using namespace Dtk::Widget;
@@ -101,10 +114,44 @@ QIcon conclusionIcon(bool valid, bool ready)
     return themedIcon(QStringLiteral("dialog-error"), QStyle::SP_MessageBoxCritical);
 }
 
-/// 表格单元格只显示一行：折叠换行与多余空白，完整内容放入 tooltip。
+/// 列表项只显示一行：折叠换行与多余空白，完整内容放入 tooltip。
 QString singleLine(const QString &text)
 {
     return text.simplified();
+}
+
+/// 检查结果的状态文字色：通过用高对比度标题文字色，提醒/阻塞用警告色，信息保持次要文字色。
+/// 避免浅色主题下强调色文字渲染为近白色。
+DPalette::ColorType statusColorRole(DiagStatus status)
+{
+    switch (status) {
+    case DiagStatus::Pass:
+        return DPalette::TextTitle;
+    case DiagStatus::Warning:
+    case DiagStatus::Blocking:
+        return DPalette::TextWarning;
+    case DiagStatus::Info:
+        break;
+    }
+    return DPalette::TextTips;
+}
+
+/// 统一的 DTK 列表外观：圆角悬停/选中背景、无边框、单列文本由 DStyledItemDelegate 绘制。
+void configureList(DListView *list)
+{
+    // 显式使用 DStyledItemDelegate，保证 DTK5/DTK6 下都按 DTK 列表样式绘制并支持
+    // DStandardItem 的字体级别与 DViewItemAction 的右侧/副标题动作。
+    list->setItemDelegate(new DStyledItemDelegate(list));
+    list->setBackgroundType(static_cast<DStyledItemDelegate::BackgroundType>(
+        DStyledItemDelegate::RoundedBackground | DStyledItemDelegate::NoNormalState));
+    list->setItemMargins(QMargins(6, 0, 6, 0));
+    list->setItemSpacing(2);
+    list->setItemRadius(8);
+    list->setFrameShape(QFrame::NoFrame);
+    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    list->setUniformItemSizes(false);
 }
 
 QString trWindow(const char *text)
@@ -158,22 +205,26 @@ void InstallerWindow::buildUi()
 {
     const QString appTitle = t9::app_identity::installerDisplayName();
     setWindowTitle(appTitle);
+    resize(940, 760);
     setMinimumSize(900, 640);
 
-    if (DTitlebar *bar = titlebar()) {
-        bar->setTitle(appTitle);
-        bar->setIcon(QIcon::fromTheme(t9::app_identity::installerIconName()));
-        bar->setMenuVisible(false);
-        bar->setSwitchThemeMenuVisible(false);
-    }
+    // 统一 DTK 标准标题栏：图标、居中标题与可展开菜单键；仅在 DXCB 或离屏/最小平台
+    // 退出嵌入模式，普通 xcb 平台保持系统标题栏，避免双标题栏。
+    t9::window_chrome::configureTitlebar(
+        this, appTitle,
+        t9::app_identity::applicationIcon(t9::app_identity::installerIconName(),
+                                         t9::i18n::runtimeApplicationDirectory()));
 
-    auto *central = new QWidget(this);
+    auto *central = new DWidget(this);
+    central->setObjectName(QStringLiteral("installerCentral"));
     setCentralWidget(central);
     auto *root = new QVBoxLayout(central);
-    root->setContentsMargins(20, 12, 20, 16);
+    root->setContentsMargins(24, 20, 24, 20);
     root->setSpacing(12);
 
     tabBar_ = new DTabBar(central);
+    tabBar_->setObjectName(QStringLiteral("installerTabBar"));
+    tabBar_->setAccessibleName(tr("安装器页面"));
     tabBar_->setVisibleAddButton(false);
     tabBar_->addTab(tr("环境检查"));
     tabBar_->addTab(tr("安装"));
@@ -181,24 +232,39 @@ void InstallerWindow::buildUi()
     tabBar_->addTab(tr("诊断日志"));
     root->addWidget(tabBar_);
 
-    stack_ = new QStackedWidget(central);
+    stack_ = new DStackedWidget(central);
+    stack_->setObjectName(QStringLiteral("installerStack"));
     stack_->addWidget(createCheckPage());
     stack_->addWidget(createInstallPage());
     stack_->addWidget(createUninstallPage());
     stack_->addWidget(createDiagnosticsPage());
     root->addWidget(stack_, 1);
 
-    auto *statusRow = new QHBoxLayout;
-    statusRow->setSpacing(12);
-    statusLabel_ = new DLabel(central);
+    // 底部状态栏使用 QMainWindow 原生 QStatusBar：状态消息在左，“打开控制中心”固定在右。
+    auto *statusBar = new QStatusBar(this);
+    statusBar->setObjectName(QStringLiteral("installerStatusBar"));
+    statusBar->setSizeGripEnabled(false);
+    auto *statusContainer = new DWidget(statusBar);
+    statusContainer->setObjectName(QStringLiteral("installerStatusContainer"));
+    auto *statusLayout = new QHBoxLayout(statusContainer);
+    statusLayout->setContentsMargins(24, 4, 24, 4);
+    statusLayout->setSpacing(12);
+    statusLabel_ = new DLabel(QString(), statusContainer);
+    statusLabel_->setObjectName(QStringLiteral("statusLabel"));
     statusLabel_->setElideMode(Qt::ElideRight);
     statusLabel_->setForegroundRole(DPalette::TextTips);
+    statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    statusLabel_->setTextFormat(Qt::PlainText);
+    statusLabel_->setAccessibleName(tr("状态栏"));
     DFontSizeManager::instance()->bind(statusLabel_, DFontSizeManager::T8);
-    statusRow->addWidget(statusLabel_, 1);
-    openSettingsButton_ = new QPushButton(tr("打开控制中心"), central);
+    statusLayout->addWidget(statusLabel_, 1);
+    openSettingsButton_ = new DPushButton(tr("打开控制中心"), statusContainer);
+    openSettingsButton_->setObjectName(QStringLiteral("openSettingsButton"));
     openSettingsButton_->setToolTip(tr("打开小白 T9 控制中心，继续设置方案、皮肤与屏幕键盘"));
-    statusRow->addWidget(openSettingsButton_);
-    root->addLayout(statusRow);
+    openSettingsButton_->setAccessibleName(tr("打开控制中心"));
+    statusLayout->addWidget(openSettingsButton_);
+    statusBar->addWidget(statusContainer, 1);
+    setStatusBar(statusBar);
 
     connect(tabBar_, &DTabBar::currentChanged, this, [this](int index) {
         if (stack_ && index >= 0 && index < stack_->count()) {
@@ -220,17 +286,17 @@ void InstallerWindow::buildUi()
     connect(uninstallButton_, &QPushButton::clicked, this, &InstallerWindow::onUninstallClicked);
     connect(copyDiagnosticsButton_, &QPushButton::clicked, this, &InstallerWindow::onCopyDiagnosticsClicked);
     connect(openSettingsButton_, &QPushButton::clicked, this, &InstallerWindow::onOpenSettingsClicked);
-    for (QCheckBox *check : {enableSchemaCheck_, configureFcitxCheck_, deployCheck_, reloadCheck_, onboardCheck_,
-                             forceCheck_}) {
-        connect(check, &QCheckBox::toggled, this, [this](bool) { updateInstallSummary(); });
+    for (DSwitchButton *toggle : {enableSchemaCheck_, configureFcitxCheck_, deployCheck_, reloadCheck_,
+                                  onboardCheck_, forceCheck_}) {
+        connect(toggle, &QAbstractButton::toggled, this, [this](bool) { updateInstallSummary(); });
     }
-    connect(transactionTree_, &QTreeWidget::itemSelectionChanged, this,
-            [this]() { updateUninstallAvailability(); });
+    connect(transactionList_->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex &, const QModelIndex &) { updateUninstallAvailability(); });
 }
 
 void InstallerWindow::addPageHeading(QVBoxLayout *layout, const QString &title, const QString &description)
 {
-    auto *heading = new QWidget;
+    auto *heading = new DWidget;
     auto *headingLayout = new QVBoxLayout(heading);
     headingLayout->setContentsMargins(0, 0, 0, 0);
     headingLayout->setSpacing(4);
@@ -240,58 +306,61 @@ void InstallerWindow::addPageHeading(QVBoxLayout *layout, const QString &title, 
     DFontSizeManager::instance()->bind(titleLabel, DFontSizeManager::T4, QFont::DemiBold);
     headingLayout->addWidget(titleLabel);
 
-    auto *descLabel = new DLabel(description, heading);
-    descLabel->setForegroundRole(DPalette::TextTips);
-    descLabel->setWordWrap(true);
-    DFontSizeManager::instance()->bind(descLabel, DFontSizeManager::T8);
-    headingLayout->addWidget(descLabel);
+    if (!description.isEmpty()) {
+        auto *descLabel = new DLabel(description, heading);
+        descLabel->setForegroundRole(DPalette::TextTips);
+        descLabel->setWordWrap(true);
+        DFontSizeManager::instance()->bind(descLabel, DFontSizeManager::T8);
+        headingLayout->addWidget(descLabel);
+    }
 
     layout->addWidget(heading);
 }
 
 QWidget *InstallerWindow::createCheckPage()
 {
-    auto *page = new QWidget(this);
+    auto *page = new DWidget(this);
+    page->setObjectName(QStringLiteral("checkPage"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("环境检查"),
-                   tr("检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。"));
+    addPageHeading(layout, tr("环境检查"), QString());
 
     auto *conclusionRow = new QHBoxLayout;
     conclusionRow->setSpacing(8);
-    checkIcon_ = new QLabel(page);
+    checkIcon_ = new DLabel(page);
+    checkIcon_->setObjectName(QStringLiteral("checkConclusionIcon"));
     checkIcon_->setFixedSize(24, 24);
     checkIcon_->setAlignment(Qt::AlignCenter);
     conclusionRow->addWidget(checkIcon_);
     checkConclusion_ = new DLabel(page);
+    checkConclusion_->setObjectName(QStringLiteral("checkConclusion"));
     checkConclusion_->setForegroundRole(DPalette::TextTitle);
     checkConclusion_->setWordWrap(true);
     DFontSizeManager::instance()->bind(checkConclusion_, DFontSizeManager::T5, QFont::DemiBold);
     conclusionRow->addWidget(checkConclusion_, 1);
     layout->addLayout(conclusionRow);
 
-    checkTree_ = new QTreeWidget(page);
-    checkTree_->setColumnCount(3);
-    checkTree_->setHeaderLabels({tr("检查项"), tr("结果"), tr("说明")});
-    checkTree_->setRootIsDecorated(false);
-    checkTree_->setAlternatingRowColors(false);
-    checkTree_->setSelectionMode(QAbstractItemView::NoSelection);
-    checkTree_->setFocusPolicy(Qt::NoFocus);
-    checkTree_->setIconSize(QSize(16, 16));
-    checkTree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    checkTree_->setIndentation(0);
-    checkTree_->header()->setStretchLastSection(true);
-    checkTree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    checkTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    layout->addWidget(checkTree_, 1);
+    // 环境检查结果使用 DTK 列表：主文本为检查项，副标题为说明，右侧为结果文字，
+    // 完整说明与建议放在条目 tooltip 中；不设置选中态，仅保留键盘滚动能力。
+    checkList_ = new DListView(page);
+    checkList_->setObjectName(QStringLiteral("checkList"));
+    checkList_->setAccessibleName(tr("环境检查结果"));
+    checkList_->setAccessibleDescription(tr("检查输入法框架、系统依赖与安装资源"));
+    checkList_->setSelectionMode(QAbstractItemView::NoSelection);
+    configureList(checkList_);
+    checkModel_ = new QStandardItemModel(checkList_);
+    checkList_->setModel(checkModel_);
+    layout->addWidget(checkList_, 1);
 
     checkSummary_ = new DLabel(page);
+    checkSummary_->setObjectName(QStringLiteral("checkSummary"));
     checkSummary_->setForegroundRole(DPalette::TextTips);
     DFontSizeManager::instance()->bind(checkSummary_, DFontSizeManager::T9);
     layout->addWidget(checkSummary_);
 
     checkSuggestion_ = new DLabel(page);
+    checkSuggestion_->setObjectName(QStringLiteral("checkSuggestion"));
     checkSuggestion_->setForegroundRole(DPalette::TextTips);
     checkSuggestion_->setWordWrap(true);
     checkSuggestion_->setTextFormat(Qt::PlainText);
@@ -301,13 +370,16 @@ QWidget *InstallerWindow::createCheckPage()
 
     auto *actions = new QHBoxLayout;
     actions->setSpacing(8);
-    installDepsButton_ = new QPushButton(tr("安装缺失依赖…"), page);
+    installDepsButton_ = new DPushButton(tr("安装缺失依赖…"), page);
+    installDepsButton_->setObjectName(QStringLiteral("installDepsButton"));
     installDepsButton_->setVisible(false);
     actions->addWidget(installDepsButton_);
     actions->addStretch(1);
-    refreshButton_ = new QPushButton(tr("重新检查"), page);
+    refreshButton_ = new DPushButton(tr("重新检查"), page);
+    refreshButton_->setObjectName(QStringLiteral("refreshButton"));
     actions->addWidget(refreshButton_);
-    proceedButton_ = new DSuggestButton(tr("下一步：安装"), page);
+    proceedButton_ = new DSuggestButton(tr("下一步"), page);
+    proceedButton_->setObjectName(QStringLiteral("proceedButton"));
     actions->addWidget(proceedButton_);
     layout->addLayout(actions);
     return page;
@@ -315,14 +387,30 @@ QWidget *InstallerWindow::createCheckPage()
 
 QWidget *InstallerWindow::createInstallPage()
 {
-    auto *page = new QWidget(this);
+    auto *page = new DWidget(this);
+    page->setObjectName(QStringLiteral("installPage"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("安装"),
-                   tr("安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。"));
+    addPageHeading(layout, tr("安装"), QString());
 
-    auto *panel = new DFrame(page);
+    // 高级选项展开后内容可能超过默认窗口高度：只让中间内容区滚动，标题与底部操作区保持固定。
+    auto *scroll = new QScrollArea(page);
+    scroll->setObjectName(QStringLiteral("installScroll"));
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto *body = new DWidget(scroll);
+    body->setObjectName(QStringLiteral("installScrollBody"));
+    auto *bodyLayout = new QVBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(12);
+    scroll->setWidget(body);
+    layout->addWidget(scroll, 1);
+
+    auto *panel = new DFrame(body);
+    panel->setObjectName(QStringLiteral("installPanel"));
     panel->setFrameRounded(true);
     panel->setBackgroundRole(DPalette::ItemBackground);
     auto *panelLayout = new QVBoxLayout(panel);
@@ -332,13 +420,18 @@ QWidget *InstallerWindow::createInstallPage()
     auto *frameworkRow = new QHBoxLayout;
     frameworkRow->setSpacing(8);
     auto *frameworkLabel = new DLabel(tr("输入法框架"), panel);
+    frameworkLabel->setObjectName(QStringLiteral("frameworkLabel"));
     frameworkLabel->setForegroundRole(DPalette::TextTitle);
+    DFontSizeManager::instance()->bind(frameworkLabel, DFontSizeManager::T6, QFont::DemiBold);
     frameworkRow->addWidget(frameworkLabel);
     frameworkRow->addStretch(1);
     frameworkCombo_ = new DComboBox(panel);
+    frameworkCombo_->setObjectName(QStringLiteral("frameworkCombo"));
+    frameworkCombo_->setAccessibleName(tr("输入法框架"));
+    frameworkCombo_->setAccessibleDescription(tr("选择安装时使用的 fcitx 输入法框架"));
     frameworkCombo_->addItem(tr("自动选择（推荐）"), QStringLiteral("auto"));
     frameworkCombo_->addItem(QStringLiteral("Fcitx 5"), QStringLiteral("fcitx5"));
-    frameworkCombo_->addItem(tr("Fcitx 4（未验证）"), QStringLiteral("fcitx4"));
+    frameworkCombo_->addItem(QStringLiteral("Fcitx 4"), QStringLiteral("fcitx4"));
     frameworkCombo_->setMinimumWidth(180);
     frameworkRow->addWidget(frameworkCombo_);
     panelLayout->addLayout(frameworkRow);
@@ -346,36 +439,57 @@ QWidget *InstallerWindow::createInstallPage()
     panelLayout->addWidget(new DHorizontalLine(panel));
 
     auto *summaryTitle = new DLabel(tr("将执行"), panel);
+    summaryTitle->setObjectName(QStringLiteral("installSummaryTitle"));
     summaryTitle->setForegroundRole(DPalette::TextTips);
     DFontSizeManager::instance()->bind(summaryTitle, DFontSizeManager::T8);
     panelLayout->addWidget(summaryTitle);
 
     installSummary_ = new DLabel(panel);
+    installSummary_->setObjectName(QStringLiteral("installSummary"));
     installSummary_->setForegroundRole(DPalette::TextTitle);
     installSummary_->setWordWrap(true);
+    installSummary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     installSummary_->setTextFormat(Qt::PlainText);
     DFontSizeManager::instance()->bind(installSummary_, DFontSizeManager::T7);
     panelLayout->addWidget(installSummary_);
 
     installTargets_ = new DLabel(panel);
+    installTargets_->setObjectName(QStringLiteral("installTargets"));
     installTargets_->setForegroundRole(DPalette::TextTips);
     installTargets_->setWordWrap(true);
+    installTargets_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     installTargets_->setTextFormat(Qt::PlainText);
     DFontSizeManager::instance()->bind(installTargets_, DFontSizeManager::T9);
     panelLayout->addWidget(installTargets_);
-    layout->addWidget(panel);
+    bodyLayout->addWidget(panel);
 
-    installHint_ = new DLabel(page);
+    installHint_ = new DLabel(body);
+    installHint_->setObjectName(QStringLiteral("installHint"));
     installHint_->setForegroundRole(DPalette::TextTips);
     installHint_->setWordWrap(true);
+    installHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     DFontSizeManager::instance()->bind(installHint_, DFontSizeManager::T8);
     installHint_->setVisible(false);
-    layout->addWidget(installHint_);
+    bodyLayout->addWidget(installHint_);
 
-    advancedDrawer_ = new DDrawer(page);
-    auto *drawerHeader = new QPushButton(tr("高级选项"), page);
-    advancedDrawer_->setHeader(drawerHeader);
-    auto *advanced = new QWidget(page);
+    advancedDrawer_ = new DDrawer(body);
+    advancedDrawer_->setObjectName(QStringLiteral("advancedDrawer"));
+    // DDrawer 在 resizeEvent 中把内容宽度固定为自身宽度，其 sizeHint 又会计入该固定宽度；
+    // 放在滚动区里时必须忽略宽度提示，否则会不断撑宽滚动内容区并裁掉右侧按钮。
+    advancedDrawer_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
+    advancedHeaderButton_ = new DCommandLinkButton(tr("高级选项"), page);
+    advancedHeaderButton_->setObjectName(QStringLiteral("advancedOptionsButton"));
+    advancedHeaderButton_->setAccessibleName(tr("高级选项"));
+    advancedHeaderButton_->setAccessibleDescription(tr("展开或收起高级安装选项"));
+    advancedHeaderButton_->setToolTip(tr("展开或收起高级安装选项"));
+    advancedDrawer_->setHeader(advancedHeaderButton_);
+    // DDrawer 不会自动响应标题点击，这里显式切换展开状态。
+    connect(advancedHeaderButton_, &QAbstractButton::clicked, this, [this]() {
+        if (advancedDrawer_) {
+            advancedDrawer_->setExpand(!advancedDrawer_->expand());
+        }
+    });
+    auto *advanced = new DWidget(body);
     auto *advLayout = new QVBoxLayout(advanced);
     advLayout->setContentsMargins(0, 8, 0, 0);
     advLayout->setSpacing(10);
@@ -384,13 +498,32 @@ QWidget *InstallerWindow::createInstallPage()
     sourceGrid->setHorizontalSpacing(8);
     sourceGrid->setVerticalSpacing(8);
     auto *schemeLabel = new DLabel(tr("方案源目录"), advanced);
+    schemeLabel->setForegroundRole(DPalette::TextTitle);
+    DFontSizeManager::instance()->bind(schemeLabel, DFontSizeManager::T8);
     schemeEdit_ = new DLineEdit(advanced);
+    schemeEdit_->setObjectName(QStringLiteral("schemeEdit"));
+    schemeEdit_->setAccessibleName(tr("方案源目录"));
     schemeEdit_->setClearButtonEnabled(true);
-    browseSchemeButton_ = new QPushButton(tr("浏览…"), advanced);
+    // 占位提示可能很长（自动查找的完整路径），忽略其宽度提示以免撑宽滚动内容区。
+    schemeEdit_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    schemeLabel->setBuddy(schemeEdit_);
+    browseSchemeButton_ = new DPushButton(tr("浏览…"), advanced);
+    browseSchemeButton_->setObjectName(QStringLiteral("browseSchemeButton"));
+    browseSchemeButton_->setAccessibleName(tr("选择方案源目录"));
+    browseSchemeButton_->setToolTip(tr("选择方案源目录"));
     auto *resourcesLabel = new DLabel(tr("Onboard 布局"), advanced);
+    resourcesLabel->setForegroundRole(DPalette::TextTitle);
+    DFontSizeManager::instance()->bind(resourcesLabel, DFontSizeManager::T8);
     resourcesEdit_ = new DLineEdit(advanced);
+    resourcesEdit_->setObjectName(QStringLiteral("resourcesEdit"));
+    resourcesEdit_->setAccessibleName(tr("Onboard 布局"));
     resourcesEdit_->setClearButtonEnabled(true);
-    browseResourcesButton_ = new QPushButton(tr("浏览…"), advanced);
+    resourcesEdit_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    resourcesLabel->setBuddy(resourcesEdit_);
+    browseResourcesButton_ = new DPushButton(tr("浏览…"), advanced);
+    browseResourcesButton_->setObjectName(QStringLiteral("browseResourcesButton"));
+    browseResourcesButton_->setAccessibleName(tr("选择 Onboard 布局资源目录"));
+    browseResourcesButton_->setToolTip(tr("选择 Onboard 布局资源目录"));
     sourceGrid->addWidget(schemeLabel, 0, 0);
     sourceGrid->addWidget(schemeEdit_, 0, 1);
     sourceGrid->addWidget(browseSchemeButton_, 0, 2);
@@ -401,38 +534,55 @@ QWidget *InstallerWindow::createInstallPage()
     advLayout->addLayout(sourceGrid);
 
     auto *checksTitle = new DLabel(tr("步骤"), advanced);
+    checksTitle->setObjectName(QStringLiteral("checksTitle"));
     checksTitle->setForegroundRole(DPalette::TextTips);
     DFontSizeManager::instance()->bind(checksTitle, DFontSizeManager::T8);
     advLayout->addWidget(checksTitle);
 
+    // 高级选项开关：DCheckBox 在部分 DTK 主题（Chameleon）下不绘制勾选指示器，
+    // 改用 DSwitchButton + DLabel 行；左侧为说明文字、右侧为开关，默认状态与信号语义保持不变。
+    // objectName 沿用原复选项名称，保持自检与测试契约不变。
     auto *checksGrid = new QGridLayout;
-    checksGrid->setHorizontalSpacing(24);
+    checksGrid->setHorizontalSpacing(12);
     checksGrid->setVerticalSpacing(8);
-    enableSchemaCheck_ = new QCheckBox(tr("启用 Rime 方案"), advanced);
-    configureFcitxCheck_ = new QCheckBox(tr("配置 fcitx profile 并启用方案"), advanced);
-    deployCheck_ = new QCheckBox(tr("执行首次 Rime 部署"), advanced);
-    reloadCheck_ = new QCheckBox(tr("部署后重载输入法"), advanced);
-    onboardCheck_ = new QCheckBox(tr("安装 Onboard T9 屏幕键盘布局"), advanced);
-    forceCheck_ = new QCheckBox(tr("覆盖安装（先备份冲突文件）"), advanced);
-    for (QCheckBox *check : {enableSchemaCheck_, configureFcitxCheck_, deployCheck_, reloadCheck_, onboardCheck_}) {
-        check->setChecked(true);
-    }
-    forceCheck_->setChecked(false);
+    checksGrid->setColumnStretch(0, 1);
     int row = 0;
-    for (QCheckBox *check : {enableSchemaCheck_, configureFcitxCheck_, deployCheck_, reloadCheck_, onboardCheck_}) {
-        checksGrid->addWidget(check, row++, 0);
-    }
-    checksGrid->addWidget(forceCheck_, 0, 1);
+    auto addSwitchRow = [&](const QString &text, const char *name, bool checked, DSwitchButton **switchTarget,
+                            DLabel **labelTarget) {
+        auto *label = new DLabel(text, advanced);
+        label->setObjectName(QString::fromLatin1(name) + QStringLiteral("Label"));
+        label->setForegroundRole(DPalette::TextTitle);
+        DFontSizeManager::instance()->bind(label, DFontSizeManager::T7);
+        auto *toggle = new DSwitchButton(advanced);
+        toggle->setObjectName(QString::fromLatin1(name));
+        toggle->setAccessibleName(text);
+        toggle->setChecked(checked);
+        label->setBuddy(toggle);
+        checksGrid->addWidget(label, row, 0);
+        checksGrid->addWidget(toggle, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+        ++row;
+        *switchTarget = toggle;
+        if (labelTarget) {
+            *labelTarget = label;
+        }
+    };
+    addSwitchRow(tr("启用 Rime 方案"), "enableSchemaCheck", true, &enableSchemaCheck_, nullptr);
+    addSwitchRow(tr("配置输入法并启用方案"), "configureFcitxCheck", true, &configureFcitxCheck_, nullptr);
+    addSwitchRow(tr("首次部署 Rime"), "deployCheck", true, &deployCheck_, nullptr);
+    addSwitchRow(tr("重载输入法"), "reloadCheck", true, &reloadCheck_, nullptr);
+    addSwitchRow(tr("安装屏幕键盘布局"), "onboardCheck", true, &onboardCheck_, &onboardCheckLabel_);
+    addSwitchRow(tr("覆盖安装前备份"), "forceCheck", false, &forceCheck_, nullptr);
     advLayout->addLayout(checksGrid);
     advancedDrawer_->setContent(advanced);
     advancedDrawer_->setExpand(false);
-    layout->addWidget(advancedDrawer_);
-    layout->addStretch(1);
+    bodyLayout->addWidget(advancedDrawer_);
+    bodyLayout->addStretch(1);
 
     auto *actions = new QHBoxLayout;
     actions->setSpacing(8);
     actions->addStretch(1);
     installButton_ = new DSuggestButton(tr("开始安装"), page);
+    installButton_->setObjectName(QStringLiteral("installButton"));
     installButton_->setMinimumWidth(120);
     actions->addWidget(installButton_);
     layout->addLayout(actions);
@@ -441,27 +591,37 @@ QWidget *InstallerWindow::createInstallPage()
 
 QWidget *InstallerWindow::createUninstallPage()
 {
-    auto *page = new QWidget(this);
+    auto *page = new DWidget(this);
+    page->setObjectName(QStringLiteral("uninstallPage"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("卸载与回滚"), tr("选择一次安装事务，删除其新增文件并恢复被覆盖的文件。"));
+    addPageHeading(layout, tr("卸载与回滚"), QString());
 
-    transactionTree_ = new QTreeWidget(page);
-    transactionTree_->setColumnCount(3);
-    transactionTree_->setHeaderLabels({tr("事务"), tr("时间"), tr("文件数")});
-    transactionTree_->setRootIsDecorated(false);
-    transactionTree_->setAlternatingRowColors(false);
-    transactionTree_->setSelectionMode(QAbstractItemView::SingleSelection);
-    transactionTree_->setIconSize(QSize(16, 16));
-    transactionTree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    transactionTree_->header()->setStretchLastSection(false);
-    transactionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    transactionTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    transactionTree_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    layout->addWidget(transactionTree_, 1);
+    // 事务列表：主文本为事务 ID，副标题为时间，右侧为文件数，完整文件清单放在 tooltip。
+    transactionList_ = new DListView(page);
+    transactionList_->setObjectName(QStringLiteral("transactionList"));
+    transactionList_->setAccessibleName(tr("安装事务列表"));
+    transactionList_->setAccessibleDescription(tr("选择一次安装事务进行卸载与回滚"));
+    transactionList_->setSelectionMode(QAbstractItemView::SingleSelection);
+    configureList(transactionList_);
+    transactionModel_ = new QStandardItemModel(transactionList_);
+    transactionList_->setModel(transactionModel_);
+    layout->addWidget(transactionList_, 1);
+
+    // 空状态：没有可恢复事务时用居中的提示替代空白列表，避免出现无反馈的大片留白。
+    transactionEmpty_ = new DLabel(page);
+    transactionEmpty_->setObjectName(QStringLiteral("transactionEmpty"));
+    transactionEmpty_->setAccessibleName(tr("安装事务列表为空"));
+    transactionEmpty_->setAlignment(Qt::AlignCenter);
+    transactionEmpty_->setWordWrap(true);
+    transactionEmpty_->setForegroundRole(DPalette::TextTips);
+    DFontSizeManager::instance()->bind(transactionEmpty_, DFontSizeManager::T8);
+    transactionEmpty_->setVisible(false);
+    layout->addWidget(transactionEmpty_, 1);
 
     uninstallHint_ = new DLabel(page);
+    uninstallHint_->setObjectName(QStringLiteral("uninstallHint"));
     uninstallHint_->setForegroundRole(DPalette::TextTips);
     uninstallHint_->setWordWrap(true);
     DFontSizeManager::instance()->bind(uninstallHint_, DFontSizeManager::T8);
@@ -470,7 +630,9 @@ QWidget *InstallerWindow::createUninstallPage()
     auto *actions = new QHBoxLayout;
     actions->setSpacing(8);
     actions->addStretch(1);
-    uninstallButton_ = new QPushButton(tr("卸载并回滚"), page);
+    uninstallButton_ = new DWarningButton(page);
+    uninstallButton_->setText(tr("卸载并回滚"));
+    uninstallButton_->setObjectName(QStringLiteral("uninstallButton"));
     actions->addWidget(uninstallButton_);
     layout->addLayout(actions);
     return page;
@@ -478,16 +640,24 @@ QWidget *InstallerWindow::createUninstallPage()
 
 QWidget *InstallerWindow::createDiagnosticsPage()
 {
-    auto *page = new QWidget(this);
+    auto *page = new DWidget(this);
+    page->setObjectName(QStringLiteral("diagnosticsPage"));
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
-    addPageHeading(layout, tr("诊断日志"),
-                   tr("完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。"));
+    addPageHeading(layout, tr("诊断日志"), tr("排查问题时可复制给协助人员"));
 
-    diagnosticsText_ = new QPlainTextEdit(page);
+    diagnosticsText_ = new DTextEdit(page);
+    diagnosticsText_->setObjectName(QStringLiteral("diagnosticsText"));
+    diagnosticsText_->setAccessibleName(tr("诊断日志内容"));
     diagnosticsText_->setReadOnly(true);
     diagnosticsText_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    // 诊断日志是只读排查信息，关闭 DTextEdit 的语音/翻译等增强入口。
+    diagnosticsText_->setSpeechToTextEnabled(false);
+    diagnosticsText_->setTextToSpeechEnabled(false);
+    diagnosticsText_->setTextToTranslateEnabled(false);
+    // 日志需要等宽字体保持对齐；这是唯一一处显式字体设置，其余文字全部由
+    // DFontSizeManager 绑定主题字号。
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mono.setStyleHint(QFont::Monospace);
     diagnosticsText_->setFont(mono);
@@ -496,7 +666,8 @@ QWidget *InstallerWindow::createDiagnosticsPage()
     auto *actions = new QHBoxLayout;
     actions->setSpacing(8);
     actions->addStretch(1);
-    copyDiagnosticsButton_ = new QPushButton(tr("复制诊断信息"), page);
+    copyDiagnosticsButton_ = new DPushButton(tr("复制诊断信息"), page);
+    copyDiagnosticsButton_->setObjectName(QStringLiteral("copyDiagnosticsButton"));
     actions->addWidget(copyDiagnosticsButton_);
     layout->addLayout(actions);
     return page;
@@ -518,7 +689,7 @@ bool InstallerWindow::hasBlocking() const
 
 int InstallerWindow::diagnosticItemCount() const
 {
-    return checkTree_ ? checkTree_->topLevelItemCount() : 0;
+    return checkModel_ ? checkModel_->rowCount() : 0;
 }
 
 QString InstallerWindow::selectedFrameworkId() const
@@ -538,7 +709,7 @@ QString InstallerWindow::lastMessage() const
 
 int InstallerWindow::transactionCount() const
 {
-    return transactionTree_ ? transactionTree_->topLevelItemCount() : 0;
+    return transactionModel_ ? transactionModel_->rowCount() : 0;
 }
 
 QString InstallerWindow::currentDiagnosticsText() const
@@ -611,13 +782,13 @@ void InstallerWindow::refreshDiagnostics()
     report_ = report;
     applyDiagnostics(report_);
 
-    QString message = tr("环境检查完成：通过 %1 项，提醒 %2 项，阻塞 %3 项，信息 %4 项。")
-                          .arg(report_.passCount())
-                          .arg(report_.warningCount())
-                          .arg(report_.blockingCount())
-                          .arg(report_.infoCount());
-    message += report_.installReady() ? tr(" 环境满足安装条件，可前往“安装”页开始。")
-                                      : tr(" 请先处理阻塞项后再安装。");
+    QString message = tr("环境检查完成：");
+    if (!report_.installReady())
+        message += tr("存在 %1 项阻塞").arg(report_.blockingCount());
+    else if (report_.warningCount() > 0)
+        message += tr("可以安装（%1 项提醒）").arg(report_.warningCount());
+    else
+        message += tr("可以安装");
     setStatusMessage(message);
 }
 
@@ -646,23 +817,33 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
         resourcesEdit_->setPlaceholderText(tr("自动查找：%1").arg(resolved));
     }
 
-    if (checkTree_) {
-        checkTree_->clear();
+    if (checkModel_) {
+        checkModel_->clear();
         if (valid) {
             for (const DiagItem &item : report.items) {
-                auto *row = new QTreeWidgetItem(checkTree_);
-                row->setIcon(0, statusIcon(item.status));
-                row->setText(0, item.title);
-                row->setText(1, diagStatusLabel(item.status));
-                row->setText(2, singleLine(item.detail));
-                row->setToolTip(0, item.title);
-                row->setToolTip(1, diagStatusLabel(item.status));
+                auto *row = new DStandardItem(item.title);
+                row->setEditable(false);
+                row->setFontSize(DFontSizeManager::T7);
+                row->setTextColorRole(DPalette::TextTitle);
+                row->setIcon(statusIcon(item.status));
                 QString tip = item.detail;
                 if (!item.suggestion.isEmpty()) {
                     tip += QStringLiteral("\n") + tr("建议：%1").arg(item.suggestion);
                 }
-                row->setToolTip(2, tip);
-                row->setData(0, Qt::UserRole, static_cast<int>(item.status));
+                row->setToolTip(tip);
+                row->setData(static_cast<int>(item.status), Qt::UserRole);
+                row->setAccessibleText(tr("%1，%2：%3").arg(item.title, diagStatusLabel(item.status),
+                                                              singleLine(item.detail)));
+
+                // 右侧结果文字：通过用强调色，提醒/阻塞用警告色，信息用次要文字色。
+                auto *statusAction = new DViewItemAction(Qt::AlignRight | Qt::AlignVCenter, QSize(0, 0), QSize(),
+                                                         false);
+                statusAction->setText(diagStatusLabel(item.status));
+                statusAction->setFontSize(DFontSizeManager::T8);
+                statusAction->setTextColorRole(statusColorRole(item.status));
+                row->setActionList(Qt::RightEdge, DViewItemActionList{statusAction});
+
+                checkModel_->appendRow(row);
             }
         }
     }
@@ -670,18 +851,20 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
     if (valid) {
         checkIcon_->setPixmap(conclusionIcon(true, report.installReady()).pixmap(20, 20));
         if (report.installReady()) {
-            checkConclusion_->setForegroundRole(DPalette::TextLively);
+            checkConclusion_->setForegroundRole(DPalette::TextTitle);
             checkConclusion_->setText(tr("环境满足安装条件"));
         } else {
             checkConclusion_->setForegroundRole(DPalette::TextWarning);
             checkConclusion_->setText(tr("存在 %1 项阻塞，请先处理后再安装").arg(report.blockingCount()));
         }
-        checkSummary_->setText(tr("共 %1 项：通过 %2 · 提醒 %3 · 阻塞 %4 · 信息 %5")
-                                   .arg(report.items.size())
-                                   .arg(report.passCount())
-                                   .arg(report.warningCount())
-                                   .arg(report.blockingCount())
-                                   .arg(report.infoCount()));
+        if (report.blockingCount() > 0 || report.warningCount() > 0) {
+            checkSummary_->setText(tr("通过 %1 · 提醒 %2 · 阻塞 %3")
+                                       .arg(report.passCount())
+                                       .arg(report.warningCount())
+                                       .arg(report.blockingCount()));
+        } else {
+            checkSummary_->setText(tr("通过 %1 项").arg(report.passCount()));
+        }
         QStringList suggestions;
         for (const DiagItem &item : report.items) {
             if (item.suggestion.isEmpty()
@@ -705,11 +888,17 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
         const bool onboardValid = valid && report.onboardResourcesValid;
         const QSignalBlocker blocker(onboardCheck_);
         onboardCheck_->setEnabled(onboardValid);
+        if (onboardCheckLabel_) {
+            onboardCheckLabel_->setEnabled(onboardValid);
+        }
         onboardCheck_->setChecked(onboardValid && onboardDesired_);
-        onboardCheck_->setToolTip(onboardValid ? tr("资源目录：%1").arg(report.resources.resourcesDir)
-                                               : tr("未找到有效的 Onboard 布局资源"));
+        const QString onboardTip = onboardValid ? tr("资源目录：%1").arg(report.resources.resourcesDir)
+                                                : tr("未找到有效的 Onboard 布局资源");
+        onboardCheck_->setToolTip(onboardTip);
+        onboardCheck_->setAccessibleDescription(onboardTip);
     }
-    installTargets_->setText(installTargetsText(report));
+    installTargets_->setText(tr("安装到当前用户目录"));
+    installTargets_->setToolTip(installTargetsText(report));
     updateInstallSummary();
     if (!valid) {
         installHint_->setForegroundRole(DPalette::TextTips);
@@ -717,7 +906,7 @@ void InstallerWindow::applyDiagnostics(const DiagnosticsReport &report)
         installHint_->setVisible(true);
     } else if (!report.installReady()) {
         installHint_->setForegroundRole(DPalette::TextWarning);
-        installHint_->setText(tr("存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。").arg(report.blockingCount()));
+        installHint_->setText(tr("存在 %1 项阻塞，请先在“环境检查”页处理。").arg(report.blockingCount()));
         installHint_->setVisible(true);
     } else {
         installHint_->clear();
@@ -753,25 +942,25 @@ QString InstallerWindow::installSummaryText(const InstallOptions &options, const
                                       : fcitxFrameworkDisplayName(report.selectedFramework);
     if (options.enableSchema) {
         const QString schema = report.manifest.schema.isEmpty() ? QStringLiteral("xiaobai_t9") : report.manifest.schema;
-        lines << tr("• 启用 Rime 方案：%1").arg(schema);
+        lines << tr("• 启用方案 %1").arg(schema);
     }
     if (options.configureFcitx && report.selectedFramework != FcitxFramework::Unknown) {
-        lines << tr("• 配置 %1 用户 profile 并启用小白 T9").arg(frameworkName);
+        lines << tr("• 配置 %1 并启用小白 T9").arg(frameworkName);
     }
     if (options.deployRime) {
-        lines << tr("• 执行首次 Rime 部署");
+        lines << tr("• 首次部署 Rime");
     }
     if (options.reloadFcitx) {
-        lines << tr("• 部署后重载输入法");
+        lines << tr("• 重载输入法");
     }
     if (options.installOnboard) {
-        lines << tr("• 安装 Onboard T9 屏幕键盘布局");
+        lines << tr("• 安装屏幕键盘布局");
     }
     if (options.force) {
-        lines << tr("• 覆盖安装前先备份已有文件");
+        lines << tr("• 覆盖前备份");
     }
     if (lines.isEmpty()) {
-        return tr("未选择任何安装步骤。");
+        return tr("未选择安装步骤。");
     }
     return lines.join(QStringLiteral("\n"));
 }
@@ -786,9 +975,17 @@ void InstallerWindow::updateInstallSummary()
 
 void InstallerWindow::refreshTransactions(const DiagnosticsReport &report)
 {
-    const QSignalBlocker blocker(transactionTree_);
-    transactionTree_->clear();
+    if (!transactionList_ || !transactionModel_) {
+        return;
+    }
+    const QSignalBlocker blocker(transactionList_);
+    const QSignalBlocker selectionBlocker(transactionList_->selectionModel());
+    transactionModel_->clear();
     if (!reportValid_) {
+        transactionList_->setVisible(false);
+        if (transactionEmpty_) {
+            transactionEmpty_->setVisible(true);
+        }
         return;
     }
     QList<TransactionRecord> records = report.installTransactions;
@@ -799,19 +996,46 @@ void InstallerWindow::refreshTransactions(const DiagnosticsReport &report)
         return a.id > b.id;
     });
     for (const TransactionRecord &record : records) {
-        auto *row = new QTreeWidgetItem(transactionTree_);
-        row->setText(0, record.id);
-        row->setText(1, record.createdAtMs > 0
-                            ? QDateTime::fromMSecsSinceEpoch(record.createdAtMs)
-                                  .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-                            : tr("未知"));
-        row->setText(2, QString::number(record.entryCount));
-        row->setToolTip(0, record.id);
-        row->setToolTip(2, record.paths.join(QStringLiteral("\n")));
-        row->setData(0, Qt::UserRole, record.id);
+        auto *row = new DStandardItem(record.id);
+        row->setEditable(false);
+        row->setFontSize(DFontSizeManager::T7);
+        row->setTextColorRole(DPalette::TextTitle);
+        row->setData(record.id, Qt::UserRole);
+
+        const QString timeText = record.createdAtMs > 0
+                                     ? QDateTime::fromMSecsSinceEpoch(record.createdAtMs)
+                                           .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
+                                     : tr("未知");
+        const QString countText = tr("%1 个文件").arg(record.entryCount);
+        QString tip = record.id;
+        if (!record.paths.isEmpty()) {
+            tip += QStringLiteral("\n") + record.paths.join(QStringLiteral("\n"));
+        }
+        row->setToolTip(tip);
+        row->setAccessibleText(tr("%1，%2：%3").arg(record.id, timeText, countText));
+
+        auto *countAction = new DViewItemAction(Qt::AlignRight | Qt::AlignVCenter, QSize(0, 0), QSize(), false);
+        countAction->setText(countText);
+        countAction->setFontSize(DFontSizeManager::T8);
+        countAction->setTextColorRole(DPalette::TextTips);
+        row->setActionList(Qt::RightEdge, DViewItemActionList{countAction});
+
+        auto *timeAction = new DViewItemAction(Qt::AlignLeft | Qt::AlignVCenter, QSize(0, 0), QSize(), false);
+        timeAction->setText(timeText);
+        timeAction->setFontSize(DFontSizeManager::T8);
+        timeAction->setTextColorRole(DPalette::TextTips);
+        row->setTextActionList(DViewItemActionList{timeAction});
+        transactionModel_->appendRow(row);
     }
-    if (transactionTree_->topLevelItemCount() > 0) {
-        transactionTree_->setCurrentItem(transactionTree_->topLevelItem(0));
+    if (transactionModel_->rowCount() > 0) {
+        const QModelIndex first = transactionModel_->index(0, 0);
+        transactionList_->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
+        transactionList_->scrollTo(first);
+    }
+    const bool hasTransactions = transactionModel_->rowCount() > 0;
+    transactionList_->setVisible(hasTransactions);
+    if (transactionEmpty_) {
+        transactionEmpty_->setVisible(!hasTransactions);
     }
 }
 
@@ -845,23 +1069,31 @@ void InstallerWindow::updateInstallAvailability()
 
 void InstallerWindow::updateUninstallAvailability()
 {
-    if (!uninstallButton_ || !uninstallHint_ || !transactionTree_) {
+    if (!uninstallButton_ || !uninstallHint_ || !transactionList_) {
         return;
     }
-    const QTreeWidgetItem *current = transactionTree_->currentItem();
-    const bool hasSelection = current != nullptr;
+    const QModelIndex current = transactionList_->currentIndex();
+    const bool hasSelection = current.isValid();
+    const bool hasTransactions = transactionModel_ && transactionModel_->rowCount() > 0;
     uninstallButton_->setEnabled(hasSelection && !busy_);
+    QString hint;
     if (!reportValid_) {
-        uninstallHint_->setText(tr("环境检查尚未完成。"));
-    } else if (report_.installTransactions.isEmpty()) {
-        uninstallHint_->setText(tr("没有可恢复的安装事务。完成一次安装后可在此回滚。"));
+        hint = tr("环境检查尚未完成");
+    } else if (!hasTransactions) {
+        hint = tr("没有可回滚的安装事务");
     } else if (!hasSelection) {
-        uninstallHint_->setText(tr("请选择一个安装事务。"));
+        hint = tr("选择要回滚的安装事务");
     } else {
-        const QString id = current->data(0, Qt::UserRole).toString();
-        uninstallHint_->setText(
-            tr("将恢复事务 %1：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。")
-                .arg(id));
+        hint = tr("回滚前会先备份当前状态");
+    }
+    // 空状态由 transactionEmpty_ 在列表区域居中提示；有事务时才在列表下方显示操作说明。
+    const bool showList = reportValid_ && hasTransactions;
+    transactionList_->setVisible(showList);
+    uninstallHint_->setText(hint);
+    uninstallHint_->setVisible(showList);
+    if (transactionEmpty_) {
+        transactionEmpty_->setText(hint);
+        transactionEmpty_->setVisible(!showList);
     }
 }
 
@@ -904,6 +1136,7 @@ void InstallerWindow::setStatusMessage(const QString &text, bool error)
     statusLabel_->setText(text);
     statusLabel_->setToolTip(text);
     statusLabel_->setForegroundRole(error ? DPalette::TextWarning : DPalette::TextTips);
+    statusLabel_->setAccessibleDescription(error ? tr("失败") : tr("成功或提示"));
 }
 
 void InstallerWindow::setBusy(bool busy)
@@ -1093,7 +1326,7 @@ void InstallerWindow::onInstallDepsClicked()
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在请求管理员授权并安装缺失依赖，请稍候…"));
+    setStatusMessage(tr("正在安装缺失依赖…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     const ProcessResult result = Process::run(report_.dependencyCommand, 600000);
     setBusy(false);
@@ -1163,7 +1396,7 @@ void InstallerWindow::onInstallClicked()
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在执行安装（写入用户目录、部署 Rime、重载输入法），请稍候…"));
+    setStatusMessage(tr("正在安装…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     InstallService service(paths);
     const InstallResult result = service.install(request);
@@ -1189,23 +1422,23 @@ void InstallerWindow::onUninstallClicked()
     if (busy_) {
         return;
     }
-    const QTreeWidgetItem *current = transactionTree_->currentItem();
-    if (!current) {
+    const QModelIndex current = transactionList_ ? transactionList_->currentIndex() : QModelIndex();
+    if (!current.isValid()) {
         setStatusMessage(tr("请先选择要恢复的安装事务。"), true);
         return;
     }
-    const QString transactionId = current->data(0, Qt::UserRole).toString();
+    const QString transactionId = current.data(Qt::UserRole).toString();
     if (transactionId.isEmpty()) {
         setStatusMessage(tr("所选事务缺少有效 ID。"), true);
         return;
     }
-    const QString question = tr("确认回滚事务 %1？\n\n将删除该事务新增的文件，并恢复被覆盖的文件。").arg(transactionId);
+    const QString question = tr("确认回滚事务 %1？\n将删除新增文件并恢复被覆盖文件。").arg(transactionId);
     if (!confirmAction(this, tr("确认卸载与回滚"), question, tr("卸载并回滚"), true)) {
         return;
     }
 
     setBusy(true);
-    setStatusMessage(tr("正在恢复安装事务（用户目录回滚、重新部署、重载输入法），请稍候…"));
+    setStatusMessage(tr("正在回滚…"));
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     InstallService service(XdgPaths(QProcessEnvironment::systemEnvironment()));
     const UninstallResult result = service.uninstall(transactionId, true, true);

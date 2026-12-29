@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 皮肤图片生成与校验实现。详见 skin_image.h。
 #include "skin_image.h"
 

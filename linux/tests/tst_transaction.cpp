@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // FileTransaction 单元测试：备份、原子写入、回滚、提交、恢复与受保护路径。
 #include "test_support.h"
 

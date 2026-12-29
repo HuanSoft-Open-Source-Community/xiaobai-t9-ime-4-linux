@@ -34,7 +34,7 @@
   %1 --help | --version
 
 通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
   --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
   --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
   --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
@@ -53,7 +53,7 @@
   - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
   - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
   - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。</source>
+  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</source>
         <translation>
 用法：
   %1                         启动原生 DTK/Qt 图形安装向导（默认）
@@ -73,7 +73,7 @@
   %1 --help | --version
 
 通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 仅检测/提示）
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
   --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
   --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
   --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
@@ -92,7 +92,7 @@
   - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
   - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
   - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4 仅保留检测与代码级适配，尚未在真机验证；当前仅验证 Deepin 25（fcitx5）。</translation>
+  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</translation>
     </message>
     <message>
         <source>t9-installer %1（%2）</source>
@@ -342,16 +342,16 @@
         <translation>输入法框架（%1）</translation>
     </message>
     <message>
-        <source>未找到 %1 可执行文件%2</source>
-        <translation>未找到 %1 可执行文件%2</translation>
+        <source>未找到 %1 可执行文件</source>
+        <translation>未找到 %1 可执行文件</translation>
     </message>
     <message>
         <source>安装 %1 与 %2</source>
         <translation>安装 %1 与 %2</translation>
     </message>
     <message>
-        <source>已找到 %1，但缺少 Rime 插件配置：%2%3</source>
-        <translation>已找到 %1，但缺少 Rime 插件配置：%2%3</translation>
+        <source>已找到 %1，但缺少 Rime 插件配置：%2</source>
+        <translation>已找到 %1，但缺少 Rime 插件配置：%2</translation>
     </message>
     <message>
         <source>未找到 addon/inputmethod 配置</source>
@@ -362,28 +362,28 @@
         <translation>安装 %1</translation>
     </message>
     <message>
-        <source>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2</source>
-        <translation>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法%2</translation>
+        <source>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法</source>
+        <translation>已安装并具备 Rime 插件（%1），但守护进程未运行；安装时将跳过重载输入法</translation>
     </message>
     <message>
         <source>启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载</source>
         <translation>启动 %1（例如 `%1 -d`）或注销重新登录后再部署/重载</translation>
     </message>
     <message>
-        <source>已安装并运行；Rime 插件：%1；控制工具：%2%3</source>
-        <translation>已安装并运行；Rime 插件：%1；控制工具：%2%3</translation>
+        <source>已安装并运行；Rime 插件：%1；控制工具：%2</source>
+        <translation>已安装并运行；Rime 插件：%1；控制工具：%2</translation>
     </message>
     <message>
         <source>未找到</source>
         <translation>未找到</translation>
     </message>
     <message>
-        <source>检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5</source>
-        <translation>检测到 Fcitx 4（%1）；fcitx4 适配尚未真机验证，本次使用 Fcitx 5</translation>
+        <source>检测到 Fcitx 4（%1）；当前优先使用 Fcitx 5</source>
+        <translation>检测到 Fcitx 4（%1）；当前优先使用 Fcitx 5</translation>
     </message>
     <message>
-        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险</source>
-        <translation>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择并自行承担未验证风险</translation>
+        <source>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择</source>
+        <translation>如确需使用 fcitx4，可通过 --framework fcitx4 显式选择</translation>
     </message>
     <message>
         <source>检测到 Fcitx 5（%1），但当前自动选择 Fcitx 4；未使用</source>
@@ -422,16 +422,16 @@
         <translation>检查目录权限后重试</translation>
     </message>
     <message>
-        <source>用户 Rime 目录尚不存在（安装时创建）：%1%2</source>
-        <translation>用户 Rime 目录尚不存在（安装时创建）：%1%2</translation>
+        <source>用户 Rime 目录尚不存在（安装时创建）：%1</source>
+        <translation>用户 Rime 目录尚不存在（安装时创建）：%1</translation>
     </message>
     <message>
         <source>无需处理，安装器会自动创建</source>
         <translation>无需处理，安装器会自动创建</translation>
     </message>
     <message>
-        <source>用户 Rime 目录可用：%1%2</source>
-        <translation>用户 Rime 目录可用：%1%2</translation>
+        <source>用户 Rime 目录可用：%1</source>
+        <translation>用户 Rime 目录可用：%1</translation>
     </message>
     <message>
         <source>Rime 共享数据</source>
@@ -502,10 +502,6 @@
         <translation>未发现 librime Lua 插件（emoji、学习记录与编码提示依赖 Lua）</translation>
     </message>
     <message>
-        <source>安装 librime-plugin-lua</source>
-        <translation>安装 librime-plugin-lua</translation>
-    </message>
-    <message>
         <source>OpenCC 简繁转换</source>
         <translation>OpenCC 简繁转换</translation>
     </message>
@@ -568,14 +564,6 @@
     <message>
         <source>手动修复该文件（需为 flow mapping 的 patch 块）后重试</source>
         <translation>手动修复该文件（需为 flow mapping 的 patch 块）后重试</translation>
-    </message>
-    <message>
-        <source>方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）</source>
-        <translation>方案 %1 尚未启用；安装时将通过 %2 的 patch/schema_list/+ 启用（不修改 /usr/share/rime-data）</translation>
-    </message>
-    <message>
-        <source>安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+</source>
-        <translation>安装时自动处理，也可手动在 default.custom.yaml 中追加 schema_list/+</translation>
     </message>
     <message>
         <source>Onboard 键盘</source>
@@ -1087,6 +1075,34 @@
 %1
 </translation>
     </message>
+    <message>
+        <source>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</source>
+        <translation>系统 librime 缺少 Lua 插件，已部署随包 Rime Lua 运行库（%1，用户目录 %2）</translation>
+    </message>
+    <message>
+        <source>随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2</source>
+        <translation>随包 Rime Lua 运行库可用（%1），安装时将部署到用户目录 %2</translation>
+    </message>
+    <message>
+        <source>安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包</source>
+        <translation>安装 librime-plugin-lua，或使用包含随包 Rime Lua 运行库的安装包</translation>
+    </message>
+    <message>
+        <source>有效方案清单：%1</source>
+        <translation>有效方案清单：%1</translation>
+    </message>
+    <message>
+        <source>安装时将追加 schema_list/+ 以启用方案</source>
+        <translation>安装时将追加 schema_list/+ 以启用方案</translation>
+    </message>
+    <message>
+        <source>方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3</source>
+        <translation>方案 %1 尚未启用；安装时将按共享目录实际可用方案合并写入 %2 的有效 schema_list（不修改 /usr/share/rime-data）；%3</translation>
+    </message>
+    <message>
+        <source>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</source>
+        <translation>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</translation>
+    </message>
 </context>
 <context>
     <name>InstallerMain</name>
@@ -1129,10 +1145,6 @@
     <message>
         <source>诊断文本包含环境检查内容</source>
         <translation>诊断文本包含环境检查内容</translation>
-    </message>
-    <message>
-        <source>环境检查完成</source>
-        <translation>环境检查完成</translation>
     </message>
     <message>
         <source>状态栏显示检查结果</source>
@@ -1222,6 +1234,18 @@
         <translation>截图已保存：%1（%2×%3）
 </translation>
     </message>
+    <message>
+        <source>标题栏显示标题内容</source>
+        <translation>标题栏显示标题内容</translation>
+    </message>
+    <message>
+        <source>高级选项开关渲染正常（6 项）</source>
+        <translation>高级选项开关渲染正常（6 项）</translation>
+    </message>
+    <message>
+        <source>环境检查完成：</source>
+        <translation>环境检查完成：</translation>
+    </message>
 </context>
 <context>
     <name>InstallerWindow</name>
@@ -1250,36 +1274,12 @@
         <translation>打开小白 T9 控制中心，继续设置方案、皮肤与屏幕键盘</translation>
     </message>
     <message>
-        <source>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</source>
-        <translation>检查输入法框架、系统依赖与安装资源；没有阻塞项即可安装。</translation>
-    </message>
-    <message>
-        <source>检查项</source>
-        <translation>检查项</translation>
-    </message>
-    <message>
-        <source>结果</source>
-        <translation>结果</translation>
-    </message>
-    <message>
-        <source>说明</source>
-        <translation>说明</translation>
-    </message>
-    <message>
         <source>安装缺失依赖…</source>
         <translation>安装缺失依赖…</translation>
     </message>
     <message>
         <source>重新检查</source>
         <translation>重新检查</translation>
-    </message>
-    <message>
-        <source>下一步：安装</source>
-        <translation>下一步：安装</translation>
-    </message>
-    <message>
-        <source>安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。</source>
-        <translation>安装或升级 T9 方案、fcitx 配置与 Onboard 布局；改动记录为事务，可在“卸载与回滚”中还原。</translation>
     </message>
     <message>
         <source>输入法框架</source>
@@ -1290,8 +1290,8 @@
         <translation>自动选择（推荐）</translation>
     </message>
     <message>
-        <source>Fcitx 4（未验证）</source>
-        <translation>Fcitx 4（未验证）</translation>
+        <source>Fcitx 4</source>
+        <translation>Fcitx 4</translation>
     </message>
     <message>
         <source>将执行</source>
@@ -1322,52 +1322,12 @@
         <translation>启用 Rime 方案</translation>
     </message>
     <message>
-        <source>配置 fcitx profile 并启用方案</source>
-        <translation>配置 fcitx profile 并启用方案</translation>
-    </message>
-    <message>
-        <source>执行首次 Rime 部署</source>
-        <translation>执行首次 Rime 部署</translation>
-    </message>
-    <message>
-        <source>部署后重载输入法</source>
-        <translation>部署后重载输入法</translation>
-    </message>
-    <message>
-        <source>安装 Onboard T9 屏幕键盘布局</source>
-        <translation>安装 Onboard T9 屏幕键盘布局</translation>
-    </message>
-    <message>
-        <source>覆盖安装（先备份冲突文件）</source>
-        <translation>覆盖安装（先备份冲突文件）</translation>
-    </message>
-    <message>
         <source>开始安装</source>
         <translation>开始安装</translation>
     </message>
     <message>
-        <source>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</source>
-        <translation>选择一次安装事务，删除其新增文件并恢复被覆盖的文件。</translation>
-    </message>
-    <message>
-        <source>事务</source>
-        <translation>事务</translation>
-    </message>
-    <message>
-        <source>时间</source>
-        <translation>时间</translation>
-    </message>
-    <message>
-        <source>文件数</source>
-        <translation>文件数</translation>
-    </message>
-    <message>
         <source>卸载并回滚</source>
         <translation>卸载并回滚</translation>
-    </message>
-    <message>
-        <source>完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。</source>
-        <translation>完整环境检查报告与本次操作日志，排查问题时可复制给协助人员。</translation>
     </message>
     <message>
         <source>复制诊断信息</source>
@@ -1380,18 +1340,6 @@
     <message>
         <source>环境检查失败：%1</source>
         <translation>环境检查失败：%1</translation>
-    </message>
-    <message>
-        <source>环境检查完成：通过 %1 项，提醒 %2 项，阻塞 %3 项，信息 %4 项。</source>
-        <translation>环境检查完成：通过 %1 项，提醒 %2 项，阻塞 %3 项，信息 %4 项。</translation>
-    </message>
-    <message>
-        <source> 环境满足安装条件，可前往“安装”页开始。</source>
-        <translation> 环境满足安装条件，可前往“安装”页开始。</translation>
-    </message>
-    <message>
-        <source> 请先处理阻塞项后再安装。</source>
-        <translation> 请先处理阻塞项后再安装。</translation>
     </message>
     <message>
         <source>未找到有效的方案源目录，请点击“浏览…”指定</source>
@@ -1418,10 +1366,6 @@
         <translation>存在 %1 项阻塞，请先处理后再安装</translation>
     </message>
     <message>
-        <source>共 %1 项：通过 %2 · 提醒 %3 · 阻塞 %4 · 信息 %5</source>
-        <translation>共 %1 项：通过 %2 · 提醒 %3 · 阻塞 %4 · 信息 %5</translation>
-    </message>
-    <message>
         <source>• %1：%2</source>
         <translation>• %1：%2</translation>
     </message>
@@ -1440,10 +1384,6 @@
     <message>
         <source>请先完成环境检查。</source>
         <translation>请先完成环境检查。</translation>
-    </message>
-    <message>
-        <source>存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。</source>
-        <translation>存在 %1 项阻塞，请先到“环境检查”页处理并重新检查。</translation>
     </message>
     <message>
         <source>尚未选定输入法框架，无法确定安装位置。</source>
@@ -1468,34 +1408,6 @@
     <message>
         <source>自动检测</source>
         <translation>自动检测</translation>
-    </message>
-    <message>
-        <source>• 启用 Rime 方案：%1</source>
-        <translation>• 启用 Rime 方案：%1</translation>
-    </message>
-    <message>
-        <source>• 配置 %1 用户 profile 并启用小白 T9</source>
-        <translation>• 配置 %1 用户 profile 并启用小白 T9</translation>
-    </message>
-    <message>
-        <source>• 执行首次 Rime 部署</source>
-        <translation>• 执行首次 Rime 部署</translation>
-    </message>
-    <message>
-        <source>• 部署后重载输入法</source>
-        <translation>• 部署后重载输入法</translation>
-    </message>
-    <message>
-        <source>• 安装 Onboard T9 屏幕键盘布局</source>
-        <translation>• 安装 Onboard T9 屏幕键盘布局</translation>
-    </message>
-    <message>
-        <source>• 覆盖安装前先备份已有文件</source>
-        <translation>• 覆盖安装前先备份已有文件</translation>
-    </message>
-    <message>
-        <source>未选择任何安装步骤。</source>
-        <translation>未选择任何安装步骤。</translation>
     </message>
     <message>
         <source>未知</source>
@@ -1532,22 +1444,6 @@
     <message>
         <source>将执行：%1</source>
         <translation>将执行：%1</translation>
-    </message>
-    <message>
-        <source>环境检查尚未完成。</source>
-        <translation>环境检查尚未完成。</translation>
-    </message>
-    <message>
-        <source>没有可恢复的安装事务。完成一次安装后可在此回滚。</source>
-        <translation>没有可恢复的安装事务。完成一次安装后可在此回滚。</translation>
-    </message>
-    <message>
-        <source>请选择一个安装事务。</source>
-        <translation>请选择一个安装事务。</translation>
-    </message>
-    <message>
-        <source>将恢复事务 %1：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。</source>
-        <translation>将恢复事务 %1：删除新增文件、还原被覆盖文件；回滚前先备份当前状态，完成后重新部署 Rime 并重载输入法。</translation>
     </message>
     <message>
         <source>环境检查尚未完成。
@@ -1614,10 +1510,6 @@
     <message>
         <source>继续安装</source>
         <translation>继续安装</translation>
-    </message>
-    <message>
-        <source>正在请求管理员授权并安装缺失依赖，请稍候…</source>
-        <translation>正在请求管理员授权并安装缺失依赖，请稍候…</translation>
     </message>
     <message>
         <source>== 安装缺失依赖 ==
@@ -1714,10 +1606,6 @@
         <translation>确认安装</translation>
     </message>
     <message>
-        <source>正在执行安装（写入用户目录、部署 Rime、重载输入法），请稍候…</source>
-        <translation>正在执行安装（写入用户目录、部署 Rime、重载输入法），请稍候…</translation>
-    </message>
-    <message>
         <source>安装完成：事务 %1。</source>
         <translation>安装完成：事务 %1。</translation>
     </message>
@@ -1748,20 +1636,8 @@
         <translation>所选事务缺少有效 ID。</translation>
     </message>
     <message>
-        <source>确认回滚事务 %1？
-
-将删除该事务新增的文件，并恢复被覆盖的文件。</source>
-        <translation>确认回滚事务 %1？
-
-将删除该事务新增的文件，并恢复被覆盖的文件。</translation>
-    </message>
-    <message>
         <source>确认卸载与回滚</source>
         <translation>确认卸载与回滚</translation>
-    </message>
-    <message>
-        <source>正在恢复安装事务（用户目录回滚、重新部署、重载输入法），请稍候…</source>
-        <translation>正在恢复安装事务（用户目录回滚、重新部署、重载输入法），请稍候…</translation>
     </message>
     <message>
         <source>
@@ -1788,6 +1664,184 @@
     <message>
         <source>卸载/回滚失败</source>
         <translation>卸载/回滚失败</translation>
+    </message>
+    <message>
+        <source>安装器页面</source>
+        <translation>安装器页面</translation>
+    </message>
+    <message>
+        <source>状态栏</source>
+        <translation>状态栏</translation>
+    </message>
+    <message>
+        <source>环境检查结果</source>
+        <translation>环境检查结果</translation>
+    </message>
+    <message>
+        <source>选择安装时使用的 fcitx 输入法框架</source>
+        <translation>选择安装时使用的 fcitx 输入法框架</translation>
+    </message>
+    <message>
+        <source>展开或收起高级安装选项</source>
+        <translation>展开或收起高级安装选项</translation>
+    </message>
+    <message>
+        <source>安装事务列表</source>
+        <translation>安装事务列表</translation>
+    </message>
+    <message>
+        <source>安装事务列表为空</source>
+        <translation>安装事务列表为空</translation>
+    </message>
+    <message>
+        <source>诊断日志内容</source>
+        <translation>诊断日志内容</translation>
+    </message>
+    <message>
+        <source>%1，%2：%3</source>
+        <translation>%1，%2：%3</translation>
+    </message>
+    <message>
+        <source>%1 个文件</source>
+        <translation>%1 个文件</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>成功或提示</source>
+        <translation>成功或提示</translation>
+    </message>
+    <message>
+        <source>检查输入法框架、系统依赖与安装资源</source>
+        <translation>检查输入法框架、系统依赖与安装资源</translation>
+    </message>
+    <message>
+        <source>下一步</source>
+        <translation>下一步</translation>
+    </message>
+    <message>
+        <source>配置输入法并启用方案</source>
+        <translation>配置输入法并启用方案</translation>
+    </message>
+    <message>
+        <source>首次部署 Rime</source>
+        <translation>首次部署 Rime</translation>
+    </message>
+    <message>
+        <source>重载输入法</source>
+        <translation>重载输入法</translation>
+    </message>
+    <message>
+        <source>安装屏幕键盘布局</source>
+        <translation>安装屏幕键盘布局</translation>
+    </message>
+    <message>
+        <source>覆盖安装前备份</source>
+        <translation>覆盖安装前备份</translation>
+    </message>
+    <message>
+        <source>选择一次安装事务进行卸载与回滚</source>
+        <translation>选择一次安装事务进行卸载与回滚</translation>
+    </message>
+    <message>
+        <source>排查问题时可复制给协助人员</source>
+        <translation>排查问题时可复制给协助人员</translation>
+    </message>
+    <message>
+        <source>环境检查完成：</source>
+        <translation>环境检查完成：</translation>
+    </message>
+    <message>
+        <source>存在 %1 项阻塞</source>
+        <translation>存在 %1 项阻塞</translation>
+    </message>
+    <message>
+        <source>可以安装（%1 项提醒）</source>
+        <translation>可以安装（%1 项提醒）</translation>
+    </message>
+    <message>
+        <source>可以安装</source>
+        <translation>可以安装</translation>
+    </message>
+    <message>
+        <source>通过 %1 · 提醒 %2 · 阻塞 %3</source>
+        <translation>通过 %1 · 提醒 %2 · 阻塞 %3</translation>
+    </message>
+    <message>
+        <source>通过 %1 项</source>
+        <translation>通过 %1 项</translation>
+    </message>
+    <message>
+        <source>安装到当前用户目录</source>
+        <translation>安装到当前用户目录</translation>
+    </message>
+    <message>
+        <source>存在 %1 项阻塞，请先在“环境检查”页处理。</source>
+        <translation>存在 %1 项阻塞，请先在“环境检查”页处理。</translation>
+    </message>
+    <message>
+        <source>• 启用方案 %1</source>
+        <translation>• 启用方案 %1</translation>
+    </message>
+    <message>
+        <source>• 配置 %1 并启用小白 T9</source>
+        <translation>• 配置 %1 并启用小白 T9</translation>
+    </message>
+    <message>
+        <source>• 首次部署 Rime</source>
+        <translation>• 首次部署 Rime</translation>
+    </message>
+    <message>
+        <source>• 重载输入法</source>
+        <translation>• 重载输入法</translation>
+    </message>
+    <message>
+        <source>• 安装屏幕键盘布局</source>
+        <translation>• 安装屏幕键盘布局</translation>
+    </message>
+    <message>
+        <source>• 覆盖前备份</source>
+        <translation>• 覆盖前备份</translation>
+    </message>
+    <message>
+        <source>未选择安装步骤。</source>
+        <translation>未选择安装步骤。</translation>
+    </message>
+    <message>
+        <source>环境检查尚未完成</source>
+        <translation>环境检查尚未完成</translation>
+    </message>
+    <message>
+        <source>没有可回滚的安装事务</source>
+        <translation>没有可回滚的安装事务</translation>
+    </message>
+    <message>
+        <source>选择要回滚的安装事务</source>
+        <translation>选择要回滚的安装事务</translation>
+    </message>
+    <message>
+        <source>回滚前会先备份当前状态</source>
+        <translation>回滚前会先备份当前状态</translation>
+    </message>
+    <message>
+        <source>正在安装缺失依赖…</source>
+        <translation>正在安装缺失依赖…</translation>
+    </message>
+    <message>
+        <source>正在安装…</source>
+        <translation>正在安装…</translation>
+    </message>
+    <message>
+        <source>确认回滚事务 %1？
+将删除新增文件并恢复被覆盖文件。</source>
+        <translation>确认回滚事务 %1？
+将删除新增文件并恢复被覆盖文件。</translation>
+    </message>
+    <message>
+        <source>正在回滚…</source>
+        <translation>正在回滚…</translation>
     </message>
 </context>
 </TS>

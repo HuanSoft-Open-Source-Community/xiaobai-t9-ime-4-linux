@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // fcitx 输入法框架抽象。核心库不假定 fcitx5，fcitx4 与 fcitx5 均为一等公民。
 #pragma once
 

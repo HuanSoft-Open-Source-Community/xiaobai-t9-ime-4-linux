@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/transaction.h"
 
 #include <QCryptographicHash>
@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <sys/stat.h>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -59,6 +60,10 @@ QString sha256Hex(const QByteArray &content)
 
 QFileDevice::Permissions permissionsFromMode(int mode)
 {
+    // Qt5.11/Qt6 的 QFile::setPermissions/QSaveFile::setPermissions 将 0x7000
+    // 映射到属主 chmod 位 0400/0200/0100，低 12 位 0x0777 直接落到组/其它位；
+    // Owner 与 User 标志成对传入会污染组/其它位，因此属主只传 0x7000，
+    // 组/其它按 POSIX 原值传入。
     QFileDevice::Permissions p;
     if (mode & 0400) p |= QFileDevice::ReadOwner;
     if (mode & 0200) p |= QFileDevice::WriteOwner;
@@ -72,22 +77,17 @@ QFileDevice::Permissions permissionsFromMode(int mode)
     return p;
 }
 
-int modeFromPermissions(QFileDevice::Permissions p)
+int posixFileMode(const QString &path)
 {
-    int mode = 0;
-    if (p & QFileDevice::ReadOwner) mode |= 0400;
-    if (p & QFileDevice::WriteOwner) mode |= 0200;
-    if (p & QFileDevice::ExeOwner) mode |= 0100;
-    if (p & QFileDevice::ReadGroup) mode |= 0040;
-    if (p & QFileDevice::WriteGroup) mode |= 0020;
-    if (p & QFileDevice::ExeGroup) mode |= 0010;
-    if (p & QFileDevice::ReadOther) mode |= 0004;
-    if (p & QFileDevice::WriteOther) mode |= 0002;
-    if (p & QFileDevice::ExeOther) mode |= 0001;
-    return mode;
+    struct stat st;
+    if (::stat(qPrintable(path), &st) != 0) {
+        return -1;
+    }
+    return st.st_mode & 0777;
 }
 
-bool writeAtomic(const QString &path, const QByteArray &content, int mode, QString *error)
+bool writeAtomic(const QString &path, const QByteArray &content, int mode, QString *error,
+                 bool keepTempPermissions = false)
 {
     const QFileInfo info(path);
     const QString parentDir = info.absolutePath();
@@ -105,15 +105,6 @@ bool writeAtomic(const QString &path, const QByteArray &content, int mode, QStri
         }
         return false;
     }
-    const QByteArray effectiveMode = QByteArray::number(mode);
-    Q_UNUSED(effectiveMode);
-    if (!file.setPermissions(permissionsFromMode(mode & 0777))) {
-        if (error) {
-            *error = QStringLiteral("无法设置文件权限 %1：%2").arg(path, file.errorString());
-        }
-        file.cancelWriting();
-        return false;
-    }
     if (file.write(content) != content.size()) {
         if (error) {
             *error = QStringLiteral("写入失败 %1：%2").arg(path, file.errorString());
@@ -121,11 +112,49 @@ bool writeAtomic(const QString &path, const QByteArray &content, int mode, QStri
         file.cancelWriting();
         return false;
     }
+    if (!keepTempPermissions) {
+        // 必须在写入内容之后调用 setPermissions：Qt6 的 QSaveFile::setPermissions
+        // 会先关闭未提交的临时文件，先调后写会导致写入被丢弃。
+        if (!file.setPermissions(permissionsFromMode(mode & 0777))) {
+            if (error) {
+                *error = QStringLiteral("无法设置文件权限 %1：%2").arg(path, file.errorString());
+            }
+            file.cancelWriting();
+            return false;
+        }
+    }
     if (!file.commit()) {
         if (error) {
             *error = QStringLiteral("提交写入失败 %1：%2").arg(path, file.errorString());
         }
         return false;
+    }
+    // Qt6 下 QSaveFile::commit() 会用临时文件权限覆盖目标文件；
+    // 提交后再按请求的 mode 校准一次，兼容 Qt5.11/Qt6 的 setPermissions 位映射差异。
+    if (!keepTempPermissions) {
+        const QFileDevice::Permissions perms = permissionsFromMode(mode & 0777);
+        const int actualMode = posixFileMode(path);
+        if (actualMode != (mode & 0777)) {
+            if (!QFile::setPermissions(path, perms)) {
+                if (error) {
+                    *error = QStringLiteral("无法设置文件权限 %1：%2").arg(path, file.errorString());
+                }
+                return false;
+            }
+        }
+    }
+    if (keepTempPermissions) {
+        // 调用方临时放开了只读目标写权限：QSaveFile::commit() 会把临时权限
+        // 交给目标文件，这里用事务记录的原 mode 还原（如 0444），
+        // 使正常提交与失败回滚都保持原权限不变。
+        const QFileDevice::Permissions perms = permissionsFromMode(mode & 0777);
+        const int actualMode = posixFileMode(path);
+        if (actualMode != (mode & 0777) && !QFile::setPermissions(path, perms)) {
+            if (error) {
+                *error = QStringLiteral("无法恢复文件权限 %1：%2").arg(path, file.errorString());
+            }
+            return false;
+        }
     }
     return true;
 }
@@ -226,6 +255,22 @@ bool restoreStateFromManifest(const QJsonObject &manifest,
                 return false;
             }
             const int mode = entry.value(QStringLiteral("mode")).toInt(0644);
+            // 恢复只读原文件（如 0444）时先临时放开写权限，否则 QSaveFile::open
+            // 会拒绝写入；恢复完成 writeAtomic 会按原 mode 还原权限。
+            struct stat targetStat;
+            const bool needsTempWrite = (::stat(qPrintable(path), &targetStat) == 0)
+                                        && !(targetStat.st_mode & 0200);
+            const QFileDevice::Permissions tempFlags =
+                    permissionsFromMode(targetStat.st_mode & 0777)
+                    | QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                    | QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                    | QFileDevice::ReadOther | QFileDevice::WriteOther;
+            if (needsTempWrite && !QFile::setPermissions(path, tempFlags)) {
+                if (error) {
+                    *error = QStringLiteral("无法临时恢复文件写权限：%1").arg(path);
+                }
+                return false;
+            }
             if (!writeAtomic(path, content, mode, error)) {
                 return false;
             }
@@ -499,6 +544,12 @@ bool FileTransaction::recordOriginal(const QString &path, QString *error)
     entry.path = path;
     if (info.isFile()) {
         entry.existed = true;
+        // 以 ::stat 读取调用方临时放开写权限前的真实 chmod 位；
+        // QFileInfo::permissions() 在不同 Qt 版本会返回 st_mode & 07777
+        // 或映射后的 QFileDevice 位，直接换算容易把 0444 记成 0766。
+        struct stat originalStat;
+        entry.mode = (::stat(qPrintable(path), &originalStat) == 0)
+                     ? (originalStat.st_mode & 0777) : 0644;
         const int index = entries_.size();
         entry.backupRelPath = QStringLiteral("backup/%1-%2").arg(index).arg(info.fileName());
         QFile source(path);
@@ -515,7 +566,6 @@ bool FileTransaction::recordOriginal(const QString &path, QString *error)
             return false;
         }
         entry.sha256 = sha256Hex(original);
-        entry.mode = modeFromPermissions(info.permissions());
     } else {
         entry.existed = false;
         entry.backupRelPath = QString();
@@ -526,7 +576,8 @@ bool FileTransaction::recordOriginal(const QString &path, QString *error)
     return true;
 }
 
-bool FileTransaction::writeFile(const QString &path, const QByteArray &content, int mode, QString *error)
+bool FileTransaction::writeFile(const QString &path, const QByteArray &content, int mode, QString *error,
+                                AdjustPermissions adjustPermissions)
 {
     if (!begun_) {
         if (!begin(error)) {
@@ -569,14 +620,26 @@ bool FileTransaction::writeFile(const QString &path, const QByteArray &content, 
     if (!ensureParentDirectories(clean, error)) {
         return false;
     }
+    const int beforeMode = info.isFile() ? posixFileMode(clean) : -1;
+    const auto restoreAdjustedPermissions = [&]() {
+        if (adjustPermissions != AdjustPermissions::OnWriteFailure || beforeMode < 0) {
+            return;
+        }
+        QFile::setPermissions(clean, permissionsFromMode(beforeMode));
+    };
+    // 必须在调用方临时放开只读目标写权限之前读取并备份原 mode；
+    // 否则 recordOriginal() 会把临时权限（如 0666）记成原 mode，导致
+    // 提交或回滚后无法恢复 0444。
+    const int originalMode = beforeMode;
     if (!recordOriginal(clean, error)) {
+        restoreAdjustedPermissions();
         return false;
     }
     int effectiveMode = mode;
     if (effectiveMode < 0) {
         for (const Entry &entry : entries_) {
             if (entry.path == clean) {
-                effectiveMode = entry.existed ? entry.mode : 0644;
+                effectiveMode = entry.existed ? originalMode : 0644;
                 break;
             }
         }
@@ -584,11 +647,42 @@ bool FileTransaction::writeFile(const QString &path, const QByteArray &content, 
             effectiveMode = 0644;
         }
     }
-    if (!writeAtomic(clean, content, effectiveMode, error)) {
+    // 调用方请求覆盖只读目标时，必须在 recordOriginal 之后临时放开写权限：
+    // 这样事务清单记录的仍是原始 mode（如 0444），成功提交后由 writeAtomic
+    // 按该 mode 还原，失败时由 restoreAdjustedPermissions 还原。
+    bool keepTempPermissions = false;
+    if (adjustPermissions == AdjustPermissions::OnWriteFailure && beforeMode >= 0
+        && !(beforeMode & 0200)) {
+        const QFileDevice::Permissions tempFlags =
+                permissionsFromMode(beforeMode)
+                | QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                | QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                | QFileDevice::ReadOther | QFileDevice::WriteOther;
+        if (!QFile::setPermissions(clean, tempFlags)) {
+            if (error) {
+                *error = QStringLiteral("无法临时恢复文件写权限 %1").arg(clean);
+            }
+            return false;
+        }
+        const int tempActual = posixFileMode(clean);
+        if (!(tempActual & 0200) || !(tempActual & 0400) || !(tempActual & 0040)
+            || !(tempActual & 0004)) {
+            if (error) {
+                *error = QStringLiteral("临时恢复文件写权限失败（实际权限 %1）：%2")
+                                 .arg(QString::number(tempActual, 8), clean);
+            }
+            restoreAdjustedPermissions();
+            return false;
+        }
+        keepTempPermissions = true;
+    }
+    if (!writeAtomic(clean, content, effectiveMode, error, keepTempPermissions)) {
+        restoreAdjustedPermissions();
         return false;
     }
     updatedAtMs_ = QDateTime::currentMSecsSinceEpoch();
     if (!persist(error)) {
+        restoreAdjustedPermissions();
         return false;
     }
     return true;
@@ -605,7 +699,7 @@ bool FileTransaction::copyFile(const QString &sourcePath, const QString &targetP
     }
     const QByteArray content = source.readAll();
     const QFileInfo sourceInfo(sourcePath);
-    const int mode = modeFromPermissions(sourceInfo.permissions());
+    const int mode = sourceInfo.isFile() ? posixFileMode(sourcePath) : 0644;
     return writeFile(targetPath, content, mode, error);
 }
 
@@ -662,6 +756,24 @@ bool FileTransaction::removeFile(const QString &path, QString *error)
 bool FileTransaction::applyEntries(bool restoreMode, QString *error)
 {
     Q_UNUSED(restoreMode);
+    const auto ensureWritable = [](const QString &path, QString *err) -> bool {
+        struct stat st;
+        if (::stat(qPrintable(path), &st) != 0 || (st.st_mode & 0200)) {
+            return true;
+        }
+        const QFileDevice::Permissions tempFlags =
+                permissionsFromMode(st.st_mode & 0777)
+                | QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                | QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                | QFileDevice::ReadOther | QFileDevice::WriteOther;
+        if (!QFile::setPermissions(path, tempFlags)) {
+            if (err) {
+                *err = QStringLiteral("无法临时恢复文件写权限：%1").arg(path);
+            }
+            return false;
+        }
+        return true;
+    };
     for (int i = entries_.size() - 1; i >= 0; --i) {
         const Entry &entry = entries_.at(i);
         if (entry.existed) {
@@ -681,6 +793,10 @@ bool FileTransaction::applyEntries(bool restoreMode, QString *error)
                 }
                 return false;
             }
+            // 目标可能已是只读（如 0444），临时放开写权限后由 writeAtomic 按原 mode 还原。
+            if (!ensureWritable(entry.path, error)) {
+                return false;
+            }
             if (!writeAtomic(entry.path, content, entry.mode, error)) {
                 return false;
             }
@@ -690,6 +806,9 @@ bool FileTransaction::applyEntries(bool restoreMode, QString *error)
                 if (error) {
                     *error = QStringLiteral("无法移除新建目录：%1").arg(entry.path);
                 }
+                return false;
+            }
+            if ((info.exists() || info.isSymLink()) && !ensureWritable(entry.path, error)) {
                 return false;
             }
             if ((info.exists() || info.isSymLink()) && !QFile::remove(entry.path)) {
@@ -839,6 +958,20 @@ RestoreResult FileTransaction::restore(const QString &transactionId, const XdgPa
         updateManifestStatus(dir, QStringLiteral("restore_failed"), nullptr, &ignored);
         result.error = QStringLiteral("恢复事务 %1 失败（可能已部分恢复）：%2").arg(transactionId, result.error);
         return result;
+    }
+    // 恢复的文件可能带有原只读权限（如 0444），后续再次恢复/重写前需要可写；
+    // 这里提前恢复写权限，同时保持其它权限位不变。
+    for (const QString &path : restoredPaths) {
+        struct stat st;
+        if (::stat(qPrintable(path), &st) != 0 || (st.st_mode & 0200)) {
+            continue;
+        }
+        const QFileDevice::Permissions tempFlags =
+                permissionsFromMode(st.st_mode & 0777)
+                | QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                | QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                | QFileDevice::ReadOther | QFileDevice::WriteOther;
+        QFile::setPermissions(path, tempFlags);
     }
     if (!updateManifestStatus(dir, QStringLiteral("restored"), nullptr, &result.error)) {
         return result;

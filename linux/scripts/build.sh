@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # 小白 T9 Linux 公共核心库（libt9linux）构建脚本。
 #
 # 默认行为：配置 → 编译 → 运行全部测试（ctest）。

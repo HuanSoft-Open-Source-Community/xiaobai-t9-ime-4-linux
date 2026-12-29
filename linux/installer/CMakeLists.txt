@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # 小白 T9 一键部署安装工具（t9-installer）：DTK/Qt Widgets 原生 GUI。
 #
 # 依赖由顶层 linux/CMakeLists.txt 统一探测：

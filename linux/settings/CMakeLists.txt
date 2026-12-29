@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # 小白 T9 控制中心（t9-settings）：DTK/Qt Widgets 控制中心 GUI。
 #
 # 依赖由顶层 linux/CMakeLists.txt 统一探测：

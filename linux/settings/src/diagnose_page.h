@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// 控制中心“诊断与修复”页：DTK 原生列表展示分组/级别/详情，修复动作必须经用户二次确认。
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 控制中心“诊断与修复”页：DTK 原生列表展示检查结果，修复动作需经用户确认。
 #pragma once
 
 #include <functional>
@@ -7,12 +7,13 @@
 #include <QCoreApplication>
 #include <QString>
 
+#include <DPushButton>
+
 #include "diagnostics.h"
 #include "settings_page.h"
 
 class QEvent;
 class QObject;
-class QPushButton;
 
 namespace Dtk {
 namespace Widget {
@@ -57,20 +58,17 @@ private:
 
     XdgPaths paths_;
     bool offline_ = false;
-    bool busy_ = false;
     Environment environment_;
     DiagnosticReport report_;
 
-    Dtk::Widget::DLabel *offlineNote_ = nullptr;
     Dtk::Widget::DLabel *summaryLabel_ = nullptr;
     Dtk::Widget::DListView *list_ = nullptr;
-    Dtk::Widget::DLabel *detailGroup_ = nullptr;
-    Dtk::Widget::DLabel *detailLevel_ = nullptr;
+    Dtk::Widget::DLabel *detailMeta_ = nullptr;
     Dtk::Widget::DLabel *detailTitle_ = nullptr;
     Dtk::Widget::DLabel *detailText_ = nullptr;
     Dtk::Widget::DLabel *actionLabel_ = nullptr;
     Dtk::Widget::DLabel *resultLabel_ = nullptr;
-    QPushButton *recheckBtn_ = nullptr;
+    Dtk::Widget::DPushButton *recheckBtn_ = nullptr;
     Dtk::Widget::DSuggestButton *repairBtn_ = nullptr;
 
     ConfirmHandler confirmHandler_;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "t9linux/profile_merge.h"
 
 #include <QList>
@@ -513,8 +513,43 @@ bool fcitx5Enable(const QByteArray &existing,
     return true;
 }
 
+QStringList splitEnabledIMList(const QString &value)
+{
+    QStringList tokens;
+    const QStringList raw = value.split(QLatin1Char(','));
+    for (const QString &part : raw) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) {
+            tokens.append(trimmed);
+        }
+    }
+    return tokens;
+}
+
+QString enabledIMName(const QString &token)
+{
+    const int colon = token.indexOf(QLatin1Char(':'));
+    return (colon >= 0 ? token.left(colon) : token).trimmed();
+}
+
+QString enabledIMValue(const QString &token)
+{
+    const int colon = token.indexOf(QLatin1Char(':'));
+    return colon >= 0 ? token.mid(colon + 1).trimmed() : QString();
+}
+
+bool enabledIMValueIsTrue(const QString &value)
+{
+    const QString v = value.trimmed().toLower();
+    return v == QLatin1String("true") || v == QLatin1String("1") || v == QLatin1String("yes")
+           || v == QLatin1String("on");
+}
+
+/// fcitx4：真实 profile 为 [Profile] 段的 EnabledIMList=name:True,... 与 IMName=...
+/// （而非 inputMethod=True 逐键条目）；仅修改 limName 对应项与 IMName，保留其他输入法顺序。
 bool fcitx4Enable(const QByteArray &existing,
                   const QString &imName,
+                  bool makeDefault,
                   QByteArray *merged,
                   bool *changed,
                   QString *error)
@@ -525,17 +560,70 @@ bool fcitx4Enable(const QByteArray &existing,
     if (!parseProfile(existing, &lines, &sections, &eol, error)) {
         return false;
     }
-    bool mutated = setSectionKey(lines, QStringLiteral("Profile"), imName, QStringLiteral("True"), {}, error);
-    if (mutated) {
-        *merged = assembleProfile(lines, eol);
-        if (changed) {
-            *changed = true;
+    bool mutated = false;
+    const Section *profile = findSection(sections, QStringLiteral("Profile"));
+    if (!profile) {
+        QList<QPair<QString, QString>> entries;
+        entries.append(qMakePair(QStringLiteral("EnabledIMList"), imName + QStringLiteral(":True")));
+        if (makeDefault) {
+            entries.append(qMakePair(QStringLiteral("IMName"), imName));
         }
+        appendSection(lines, QStringLiteral("Profile"), entries);
+        mutated = true;
     } else {
-        *merged = existing;
-        if (changed) {
-            *changed = false;
+        const QList<EntryRef> entries = sectionEntries(lines, *profile);
+        const EntryRef *listEntry = nullptr;
+        for (const EntryRef &entry : entries) {
+            if (entry.key == QLatin1String("EnabledIMList")) {
+                listEntry = &entry;
+                break;
+            }
         }
+        if (!listEntry) {
+            insertAfterLastContent(lines, *profile,
+                                   QStringLiteral("EnabledIMList=") + imName + QStringLiteral(":True"));
+            mutated = true;
+        } else {
+            QStringList tokens = splitEnabledIMList(listEntry->value);
+            bool found = false;
+            bool listChanged = false;
+            for (QString &token : tokens) {
+                if (enabledIMName(token) != imName) {
+                    continue;
+                }
+                found = true;
+                if (!enabledIMValueIsTrue(enabledIMValue(token))) {
+                    token = imName + QStringLiteral(":True");
+                    listChanged = true;
+                }
+            }
+            if (!found) {
+                tokens.append(imName + QStringLiteral(":True"));
+                listChanged = true;
+            }
+            if (listChanged) {
+                lines[listEntry->line] = QStringLiteral("EnabledIMList=") + tokens.join(QLatin1Char(','));
+                mutated = true;
+            }
+        }
+        if (makeDefault) {
+            QString keyError;
+            const bool keyChanged = setSectionKey(lines, QStringLiteral("Profile"), QStringLiteral("IMName"),
+                                                  imName, {}, &keyError);
+            if (!keyError.isEmpty()) {
+                if (error) {
+                    *error = keyError;
+                }
+                return false;
+            }
+            if (keyChanged) {
+                mutated = true;
+            }
+        }
+    }
+    *merged = mutated ? assembleProfile(lines, eol) : existing;
+    if (changed) {
+        *changed = mutated;
     }
     return true;
 }
@@ -556,15 +644,20 @@ bool fcitx4Enabled(const QByteArray &profile, const QString &imName, bool *found
     }
     const QList<EntryRef> entries = sectionEntries(lines, *section);
     for (const EntryRef &entry : entries) {
-        if (entry.key != imName) {
+        if (entry.key != QLatin1String("EnabledIMList")) {
             continue;
         }
-        if (found) {
-            *found = true;
+        const QStringList tokens = splitEnabledIMList(entry.value);
+        for (const QString &token : tokens) {
+            if (enabledIMName(token) != imName) {
+                continue;
+            }
+            if (found) {
+                *found = true;
+            }
+            const QString value = enabledIMValue(token);
+            return value.isEmpty() || enabledIMValueIsTrue(value);
         }
-        const QString v = entry.value.trimmed().toLower();
-        return !(v == QLatin1String("false") || v == QLatin1String("0")
-                 || v == QLatin1String("no") || v == QLatin1String("off"));
     }
     return false;
 }
@@ -612,7 +705,7 @@ bool FcitxProfile::enableInputMethod(const QByteArray &existing,
     if (framework == FcitxFramework::Fcitx5) {
         return fcitx5Enable(existing, imName, makeDefault, merged, changed, error);
     }
-    return fcitx4Enable(existing, imName, merged, changed, error);
+    return fcitx4Enable(existing, imName, makeDefault, merged, changed, error);
 }
 
 bool FcitxProfile::containsInputMethod(const QByteArray &profile,

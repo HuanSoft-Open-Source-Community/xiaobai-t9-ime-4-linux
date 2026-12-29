@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 安装器测试夹具：在 T9_TEST_TMP 下构造完全隔离的 XDG 目录、sysroot 与假命令，
 // 不触碰宿主系统，也不依赖宿主机是否安装 fcitx5/rime/onboard。
 #pragma once
@@ -56,6 +56,11 @@ inline void writeFakeRemote(const InstallerFixture &fixture)
                  "  printf '%s\\n' \"$*\" >> " + shellQuote(fixture.root + "/reload.log") + "\n"
                  "  exit 0\n"
                  "fi\n"
+                 "if [ \"$1\" = \"-e\" ]; then\n"
+                 "  printf '%s\\n' \"$*\" >> " + shellQuote(fixture.root + "/reload.log") + "\n"
+                 "  /bin/rm -f " + shellQuote(fixture.root + "/fcitx-running") + "\n"
+                 "  exit 0\n"
+                 "fi\n"
                  "if [ \"$1\" = \"-n\" ]; then\n"
                  "  echo rime\n"
                  "  exit 0\n"
@@ -98,7 +103,10 @@ inline InstallerFixture makeReadyFixture(const QString &name)
                  "echo 'deploy ok'\n"
                  "exit 0\n").toUtf8());
     writeFakeRemote(f);
-    writeScript(f.bin + "/fcitx5", "exit 0\n");
+    writeScript(f.bin + "/fcitx5",
+                ("printf '%s\\n' \"$*\" >> " + shellQuote(f.root + "/reload.log") + "\n"
+                 "/bin/touch " + shellQuote(f.root + "/fcitx-running") + "\n"
+                 "exit 0\n").toUtf8());
     writeScript(f.bin + "/onboard", "exit 0\n");
     writeScript(f.bin + "/gsettings", "exit 0\n");
     writeScript(f.bin + "/pkexec", "echo \"pkexec $*\"\nexit 0\n");

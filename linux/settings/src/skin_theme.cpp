@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // classicui 主题模型实现。详见 skin_theme.h。
 #include "skin_theme.h"
 
