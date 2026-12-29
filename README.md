@@ -8,7 +8,7 @@
 | --- | --- |
 | `scheme/` | Rime 方案负载：`xiaobai_simp` 方案、主词典、导入词典、Lua 脚本与默认配置模板 |
 | `linux/installer/` | 一键部署安装器 `t9-installer`：环境检查、安装/升级、卸载回滚、诊断日志 |
-| `linux/settings/` | 控制中心 `t9-settings`：状态概览、T9 设置、皮肤、诊断与修复、关于，内置 SNI/DBusMenu 托盘 |
+| `linux/settings/` | 控制中心 `t9-settings`：状态概览、T9 设置、皮肤、诊断与修复（标题栏菜单提供 DTK 标准“关于”对话框），内置 SNI/DBusMenu 托盘 |
 | `linux/src/`、`linux/include/` | 公共核心库 `libt9linux`：XDG 路径、环境探测、Rime/ fcitx 控制、事务文件、Onboard 适配等 |
 | `linux/resources/` | Onboard T9 布局、PNG/SVG 应用图标与 `.desktop` 入口 |
 | `linux/scripts/t9-onboard` | 软键盘启动包装器：部署用户布局、绘制用户背景、在 fcitx4 下部署随包 Rime Lua 运行库 |
@@ -68,7 +68,7 @@ ctest --test-dir .tmp/build-deepin --output-on-failure
 ## 运行
 
 ```bash
-# 控制中心（默认状态页；支持 status/t9/skin/diagnose/about）
+# 控制中心（默认状态页；支持 status/t9/skin/diagnose）
 t9-settings
 t9-settings --page t9
 

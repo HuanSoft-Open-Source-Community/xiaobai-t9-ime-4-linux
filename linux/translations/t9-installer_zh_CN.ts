@@ -15,86 +15,6 @@
 <context>
     <name>InstallerCli</name>
     <message>
-        <source>
-用法：
-  %1                         启动原生 DTK/Qt 图形安装向导（默认）
-  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
-  %1 --install --yes [--json] [选项]
-                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
-  %1 --uninstall [--transaction ID] --yes [--json]
-                             卸载并恢复最近一次（或指定）安装事务
-  %1 --deps-plan [--json] [选项]
-                             只读列出缺失依赖与建议的 pkexec 安装命令
-  %1 --install-deps --yes [--json] [选项]
-                             通过 pkexec 请求管理员授权安装缺失依赖
-  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
-                             离屏渲染安装向导页面并保存截图
-  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
-                             离屏启动并自检（窗口、页面、诊断数据）
-  %1 --help | --version
-
-通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
-  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
-  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
-  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
-  --no-enable-schema                不合并 default.custom.yaml 启用方案
-  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
-  --no-deploy                       不执行 rime_deployer 部署
-  --no-reload                       不重载输入法
-  --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
-  --json                            以 JSON 输出结果（非交互模式）
-  --yes                             确认写入用户目录（非交互写入模式必填）
-  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
-  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
-
-说明：
-  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
-  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
-  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</source>
-        <translation>
-用法：
-  %1                         启动原生 DTK/Qt 图形安装向导（默认）
-  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
-  %1 --install --yes [--json] [选项]
-                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
-  %1 --uninstall [--transaction ID] --yes [--json]
-                             卸载并恢复最近一次（或指定）安装事务
-  %1 --deps-plan [--json] [选项]
-                             只读列出缺失依赖与建议的 pkexec 安装命令
-  %1 --install-deps --yes [--json] [选项]
-                             通过 pkexec 请求管理员授权安装缺失依赖
-  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
-                             离屏渲染安装向导页面并保存截图
-  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
-                             离屏启动并自检（窗口、页面、诊断数据）
-  %1 --help | --version
-
-通用选项：
-  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
-  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
-  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
-  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
-  --no-enable-schema                不合并 default.custom.yaml 启用方案
-  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
-  --no-deploy                       不执行 rime_deployer 部署
-  --no-reload                       不重载输入法
-  --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
-  --json                            以 JSON 输出结果（非交互模式）
-  --yes                             确认写入用户目录（非交互写入模式必填）
-  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装选项、2 卸载/回滚、3 诊断
-  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
-
-说明：
-  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
-  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
-  - 依赖安装通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
-  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</translation>
-    </message>
-    <message>
         <source>t9-installer %1（%2）</source>
         <translation>t9-installer %1（%2）</translation>
     </message>
@@ -157,6 +77,96 @@
     <message>
         <source>--page 只能与 --screenshot 一起使用</source>
         <translation>--page 只能与 --screenshot 一起使用</translation>
+    </message>
+    <message>
+        <source>
+用法：
+  %1                         启动原生 DTK/Qt 图形安装向导（默认）
+  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
+  %1 --install --yes [--json] [选项]
+                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
+  %1 --uninstall [--transaction ID] --yes [--json]
+                             卸载并恢复最近一次（或指定）安装事务
+  %1 --deps-plan [--json] [选项]
+                             只读列出缺失依赖与建议的安装方式
+  %1 --install-deps --yes [--json] [选项]
+                             安装缺失依赖（UOS：apt download 到临时目录后调用系统软件包安装器；其他环境：pkexec）
+  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
+                             离屏渲染安装向导页面并保存截图
+  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
+                             离屏启动并自检（窗口、页面、诊断数据）
+  %1 --help | --version
+
+通用选项：
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
+  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
+  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
+  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
+  --no-enable-schema                不合并 default.custom.yaml 启用方案
+  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
+  --no-deploy                       不执行 rime_deployer 部署
+  --no-reload                       不重载输入法
+  --no-onboard                      不安装 Onboard T9 用户布局
+  --force                           覆盖安装（冲突文件先备份）
+  --json                            以 JSON 输出结果（非交互模式）
+  --yes                             确认写入用户目录（非交互写入模式必填）
+  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
+  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
+
+说明：
+  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
+  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
+  - UOS 依赖安装使用 apt download 下载到临时目录，再调用系统软件包安装器批量安装，无需开发者模式。
+  - 其他环境通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
+  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</source>
+        <translation>
+用法：
+  %1                         启动原生 DTK/Qt 图形安装向导（默认）
+  %1 --check [--json] [选项]   环境检查（只读，不写任何文件）
+  %1 --install --yes [--json] [选项]
+                             一键部署到当前用户目录（安装前自动备份，失败自动回滚）
+  %1 --uninstall [--transaction ID] --yes [--json]
+                             卸载并恢复最近一次（或指定）安装事务
+  %1 --deps-plan [--json] [选项]
+                             只读列出缺失依赖与建议的安装方式
+  %1 --install-deps --yes [--json] [选项]
+                             安装缺失依赖（UOS：apt download 到临时目录后调用系统软件包安装器；其他环境：pkexec）
+  %1 --screenshot &lt;文件.png&gt; [--page 0..3] [选项]
+                             离屏渲染安装向导页面并保存截图
+  %1 --self-test [--screenshot &lt;文件.png&gt;] [选项]
+                             离屏启动并自检（窗口、页面、诊断数据）
+  %1 --help | --version
+
+通用选项：
+  --framework &lt;auto|fcitx5|fcitx4&gt;  选择输入法框架（默认 auto：优先 fcitx5；fcitx4 已验证）
+  --lang &lt;auto|zh_CN|en_US&gt;         界面语言（默认 auto：T9_LANG、系统 locale；未找到翻译时回退中文）
+  --scheme-dir &lt;目录&gt;               指定 Rime 方案源目录（含 manifest.json）
+  --resources-dir &lt;目录&gt;            指定 Onboard 布局资源目录（含 xiaobai-t9.onboard 与 xiaobai-t9.svg）
+  --no-enable-schema                不合并 default.custom.yaml 启用方案
+  --no-configure-fcitx              不写入 fcitx 用户配置（profile）
+  --no-deploy                       不执行 rime_deployer 部署
+  --no-reload                       不重载输入法
+  --no-onboard                      不安装 Onboard T9 用户布局
+  --force                           覆盖安装（冲突文件先备份）
+  --json                            以 JSON 输出结果（非交互模式）
+  --yes                             确认写入用户目录（非交互写入模式必填）
+  --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
+  --transaction &lt;ID&gt;                指定要回滚的安装事务 ID
+
+说明：
+  - 所有写入仅限当前用户的 XDG 目录与用户 Rime 目录；绝不修改 /usr/share/rime-data。
+  - 方案启用通过用户 Rime 目录的 default.custom.yaml（patch/schema_list/+）完成。
+  - UOS 依赖安装使用 apt download 下载到临时目录，再调用系统软件包安装器批量安装，无需开发者模式。
+  - 其他环境通过 pkexec 调用系统包管理器，需用户在授权对话框中确认。
+  - fcitx4（UOS 20）与 fcitx5（Deepin 25）均已支持。</translation>
+    </message>
+    <message>
+        <source>Linux 上的小白 T9 输入法一键部署安装工具，所有写入仅限当前用户目录。</source>
+        <translation>Linux 上的小白 T9 输入法一键部署安装工具，所有写入仅限当前用户目录。</translation>
+    </message>
+    <message>
+        <source>GNU GPL v3（GPL-3.0-or-later）</source>
+        <translation>GNU GPL v3（GPL-3.0-or-later）</translation>
     </message>
 </context>
 <context>
@@ -322,10 +332,6 @@
         <translation>旧环境需自行验证兼容性后再安装</translation>
     </message>
     <message>
-        <source>（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）</source>
-        <translation>（fcitx4 适配仅完成代码级设计与检测，尚未在真机验证）</translation>
-    </message>
-    <message>
         <source>输入法框架</source>
         <translation>输入法框架</translation>
     </message>
@@ -400,10 +406,6 @@
     <message>
         <source>改选“自动选择”，或先安装 %1 与 %2</source>
         <translation>改选“自动选择”，或先安装 %1 与 %2</translation>
-    </message>
-    <message>
-        <source>（fcitx4 用户目录为设计适配，未验证）</source>
-        <translation>（fcitx4 用户目录为设计适配，未验证）</translation>
     </message>
     <message>
         <source>Rime 方案</source>
@@ -1103,6 +1105,76 @@
         <source>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</source>
         <translation>安装时自动处理，也可手动在 default.custom.yaml 中编辑 schema_list</translation>
     </message>
+    <message>
+        <source>缺少依赖：%1；将使用 apt download 下载到临时目录并调用系统软件包安装器安装</source>
+        <translation>缺少依赖：%1；将使用 apt download 下载到临时目录并调用系统软件包安装器安装</translation>
+    </message>
+    <message>
+        <source>可在“环境检查”页点击“安装缺失依赖…”下载并调用系统软件包安装器批量安装（无需开发者模式）</source>
+        <translation>可在“环境检查”页点击“安装缺失依赖…”下载并调用系统软件包安装器批量安装（无需开发者模式）</translation>
+    </message>
+    <message>
+        <source>当前环境使用 apt download + 系统软件包安装器安装依赖，不通过 pkexec</source>
+        <translation>当前环境使用 apt download + 系统软件包安装器安装依赖，不通过 pkexec</translation>
+    </message>
+    <message>
+        <source>依赖安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）
+</source>
+        <translation>依赖安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）
+</translation>
+    </message>
+    <message>
+        <source>deepin-deb-installer</source>
+        <translation>deepin-deb-installer</translation>
+    </message>
+    <message>
+        <source>安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）
+</source>
+        <translation>安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）
+</translation>
+    </message>
+    <message>
+        <source>说明：无需开发者模式或管理员授权；执行需显式运行 --install-deps --yes
+</source>
+        <translation>说明：无需开发者模式或管理员授权；执行需显式运行 --install-deps --yes
+</translation>
+    </message>
+    <message>
+        <source>== 小白 T9 依赖安装（apt download + 系统软件包安装器）==
+</source>
+        <translation>== 小白 T9 依赖安装（apt download + 系统软件包安装器）==
+</translation>
+    </message>
+    <message>
+        <source>下载目录：%1
+</source>
+        <translation>下载目录：%1
+</translation>
+    </message>
+    <message>
+        <source>解析命令：%1
+</source>
+        <translation>解析命令：%1
+</translation>
+    </message>
+    <message>
+        <source>下载命令：%1
+</source>
+        <translation>下载命令：%1
+</translation>
+    </message>
+    <message>
+        <source>安装器命令：%1
+</source>
+        <translation>安装器命令：%1
+</translation>
+    </message>
+    <message>
+        <source>结果：失败：%1
+</source>
+        <translation>结果：失败：%1
+</translation>
+    </message>
 </context>
 <context>
     <name>InstallerMain</name>
@@ -1288,10 +1360,6 @@
     <message>
         <source>自动选择（推荐）</source>
         <translation>自动选择（推荐）</translation>
-    </message>
-    <message>
-        <source>Fcitx 4</source>
-        <translation>Fcitx 4</translation>
     </message>
     <message>
         <source>将执行</source>
@@ -1843,5 +1911,141 @@
         <source>正在回滚…</source>
         <translation>正在回滚…</translation>
     </message>
+    <message>
+        <source>将使用 apt download 下载到临时目录并调用系统软件包安装器安装（无需开发者模式）</source>
+        <translation>将使用 apt download 下载到临时目录并调用系统软件包安装器安装（无需开发者模式）</translation>
+    </message>
+    <message>
+        <source>将把以下依赖包下载到临时目录并调用系统软件包安装器批量安装：
+%1
+
+该方式无需开发者模式或管理员授权，是否继续？</source>
+        <translation>将把以下依赖包下载到临时目录并调用系统软件包安装器批量安装：
+%1
+
+该方式无需开发者模式或管理员授权，是否继续？</translation>
+    </message>
+    <message>
+        <source>正在下载缺失依赖包…</source>
+        <translation>正在下载缺失依赖包…</translation>
+    </message>
+    <message>
+        <source>== 安装缺失依赖（apt download + 系统软件包安装器）==
+</source>
+        <translation>== 安装缺失依赖（apt download + 系统软件包安装器）==
+</translation>
+    </message>
+    <message>
+        <source>缺失依赖：%1
+</source>
+        <translation>缺失依赖：%1
+</translation>
+    </message>
+    <message>
+        <source>下载目录：%1
+</source>
+        <translation>下载目录：%1
+</translation>
+    </message>
+    <message>
+        <source>解析命令：%1
+</source>
+        <translation>解析命令：%1
+</translation>
+    </message>
+    <message>
+        <source>下载命令：%1
+</source>
+        <translation>下载命令：%1
+</translation>
+    </message>
+    <message>
+        <source>安装器命令：%1
+</source>
+        <translation>安装器命令：%1
+</translation>
+    </message>
+    <message>
+        <source>解析输出：
+%1
+</source>
+        <translation>解析输出：
+%1
+</translation>
+    </message>
+    <message>
+        <source>解析错误：
+%1
+</source>
+        <translation>解析错误：
+%1
+</translation>
+    </message>
+    <message>
+        <source>下载输出：
+%1
+</source>
+        <translation>下载输出：
+%1
+</translation>
+    </message>
+    <message>
+        <source>下载错误：
+%1
+</source>
+        <translation>下载错误：
+%1
+</translation>
+    </message>
+    <message>
+        <source>结果：%1
+</source>
+        <translation>结果：%1
+</translation>
+    </message>
+    <message>
+        <source>结果：失败：%1
+</source>
+        <translation>结果：失败：%1
+</translation>
+    </message>
+    <message>
+        <source>已启动系统软件包安装器，请在安装器中确认安装。</source>
+        <translation>已启动系统软件包安装器，请在安装器中确认安装。</translation>
+    </message>
+    <message>
+        <source>已启动软件包安装器</source>
+        <translation>已启动软件包安装器</translation>
+    </message>
+    <message>
+        <source>依赖包已下载到临时目录，请在系统软件包安装器中完成安装后重新检查环境。</source>
+        <translation>依赖包已下载到临时目录，请在系统软件包安装器中完成安装后重新检查环境。</translation>
+    </message>
 </context>
+    <context>
+        <name>TitleBarMenu</name>
+        <message>
+            <source>About</source>
+            <translation>关于</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>退出</translation>
+        </message>
+        <message>
+            <source>Help</source>
+            <translation>帮助</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>主题</translation>
+        </message>
+    </context>
+    <context>
+        <name>DAboutDialog</name>
+        <message>
+            <source>%1 is released under %2</source>
+            <translation>%1遵循%2协议发布</translation>
+        </message>
+    </context>
 </TS>

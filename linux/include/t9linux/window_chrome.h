@@ -71,5 +71,28 @@ inline void configureTitlebar(Dtk::Widget::DMainWindow *window, const QString &t
     }
 }
 
+/// 统一配置 DTK 标准“关于”对话框元信息：标题栏菜单 About 触发 DApplication
+/// 内置 DAboutDialog，使用与当前界面语言一致的名称、图标、版本、说明、官网与许可证。
+inline void configureApplicationAbout(Dtk::Widget::DApplication *application,
+                                      const QString &productName, const QIcon &productIcon,
+                                      const QString &version, const QString &description,
+                                      const QString &homePage, const QString &license)
+{
+    if (!application) {
+        return;
+    }
+    application->setProductName(productName);
+    if (!productIcon.isNull()) {
+        application->setProductIcon(productIcon);
+    }
+    if (!version.isEmpty()) {
+        application->setApplicationVersion(version);
+    }
+    application->setApplicationDescription(description);
+    application->setApplicationHomePage(homePage);
+    application->setApplicationLicense(license);
+    application->setApplicationAcknowledgementVisible(false);
+}
+
 } // namespace window_chrome
 } // namespace t9

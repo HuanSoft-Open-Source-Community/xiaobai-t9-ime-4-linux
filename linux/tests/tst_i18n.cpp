@@ -279,8 +279,15 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
                     QStringLiteral("t9-installer %1（%2）"));
         T9_CHECK_EQ(ctx,
                     QCoreApplication::translate(
-                        "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose、about）"),
-                    QStringLiteral("Unknown page: %1 (choices: status, t9, skin, diagnose, about)"));
+                        "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose）"),
+                    QStringLiteral("Unknown page: %1 (choices: status, t9, skin, diagnose)"));
+        // DTK 标题栏菜单与标准关于对话框文案随 --lang 切换。
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "About"),
+                    QStringLiteral("About"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Exit"),
+                    QStringLiteral("Exit"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Help"),
+                    QStringLiteral("Help"));
     }
 
     // 3) zh_CN 覆盖：加载中文目录后仍返回中文源串且 QTranslator 正常安装。
@@ -295,6 +302,14 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
         T9_CHECK_EQ(ctx, app_identity::installerDisplayName(), QStringLiteral("小白 T9 一键部署安装工具"));
         T9_CHECK_EQ(ctx, QCoreApplication::translate("InstallerCli", "t9-installer %1（%2）"),
                     QStringLiteral("t9-installer %1（%2）"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "About"),
+                    QStringLiteral("关于"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Exit"),
+                    QStringLiteral("退出"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Help"),
+                    QStringLiteral("帮助"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("DAboutDialog", "%1 is released under %2"),
+                    QStringLiteral("%1遵循%2协议发布"));
     }
 
     // 4) 应用相对路径加载：不设置 T9_I18N_DIR，通过显式 appDir 找到 share/t9linux/i18n。

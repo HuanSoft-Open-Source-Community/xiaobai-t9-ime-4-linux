@@ -1,10 +1,10 @@
 # 控制中心（t9-settings）
 
-`t9-settings` 是小白 T9 在 Linux 上的日常配置与诊断工具，使用 DTK 原生 Widgets 实现，包含状态概览、T9 设置、皮肤、诊断与修复、关于五个页面，并在同一进程内提供 SNI/DBusMenu 托盘（不额外启动第三程序）。
+`t9-settings` 是小白 T9 在 Linux 上的日常配置与诊断工具，使用 DTK 原生 Widgets 实现，包含状态概览、T9 设置、皮肤、诊断与修复四个页面，并在同一进程内提供 SNI/DBusMenu 托盘（不额外启动第三程序）；关于信息遵循 DTK 规范，通过标题栏右上角菜单的“关于”打开标准 `DAboutDialog`。
 
 ## 界面与导航
 
-- 主窗口为 `DMainWindow`，默认 1000×780，最小 860×600。标题栏经 `window_chrome::configureTitlebar` 统一设置标题、图标与菜单键；在 DXCB（Deepin 25 / UOS 20 桌面）或 offscreen/minimal 平台由 DTK 绘制标题栏，普通 `xcb` 保持嵌入模式以避免双标题栏。
+- 主窗口为 `DMainWindow`，默认 1000×780，最小 860×600。标题栏经 `window_chrome::configureTitlebar` 统一设置标题、图标与菜单键；标题栏菜单的“关于/退出/帮助”文案随应用翻译加载（`TitleBarMenu` 上下文），在 DXCB（Deepin 25 / UOS 20 桌面）或 offscreen/minimal 平台由 DTK 绘制标题栏，普通 `xcb` 保持嵌入模式以避免双标题栏。
 - 左侧栏宽 200 px，内部使用带留白的 `DListView`（`QStandardItemModel` + `DStandardItem`）：
   - 每项 42 px 高、圆角 8 px，未选中项不绘制卡片背景（`DStyledItemDelegate::NoNormalState`），仅悬停/选中时显示圆角高亮；
   - 导航图标在运行时按 `QPalette` 前景色/高亮文字色绘制（仪表盘、键盘、水滴、盾牌勾选、信息），亮/暗主题与两套工具链保持一致；
@@ -63,13 +63,17 @@
 ### 诊断与修复
 
 - 只读检查：离线 21 项 / 在线 23 项，覆盖运行环境、Rime 数据、方案状态、屏幕键盘。列表用彩色图标区分为正常/信息/警告/错误，文本为“分组 · 标题”，详细说明在底部详情面板。
-- 修复动作共 7 个：打开部署安装器、重新部署 Rime、重载 fcitx、启动 fcitx、切换到 rime 输入法、启动屏幕键盘、部署 Rime Lua 运行库。执行前弹出确认对话框；离线模式禁用修复。
+- 修复动作共 7 个：打开部署安装器、重新部署 Rime、重载 fcitx、启动 fcitx、切换到 rime 输入法、启动屏幕键盘、部署 Rime Lua 运行库。执行所选修复或批量修复前都会弹出确认对话框；离线模式禁用修复。
+- 页头提供“重新检查”“执行修复”“一键修复”：
+  - “执行修复”只处理当前选中项；
+  - “一键修复”对全部非正常且带修复动作的异常项去重后按安全顺序执行：部署 Lua 运行库 → 部署 Rime → 启动 fcitx → 重载 fcitx → 切换到 rime 输入法 → 启动屏幕键盘 → 打开部署安装器；结果逐项列出成功/失败，并自动重新检查；需要安装器完成的项目仍需在安装器中确认完成。
 - 汇总显示“未发现问题 · 共 N 项检查”或“发现 M 个问题 · 共 N 项检查”，详细分类计数在提示中。
 
 ### 关于
 
-- 展示应用图标、名称、版本与 Qt/DTK 信息，一行功能说明。
-- “项目与许可”面板提供项目官网、上游仓库链接与 GPL-3.0-or-later 标识；“用户数据”面板展示用户 Rime 目录与 Onboard 布局目录。离线模式下链接禁用。
+- 遵循 DTK 设计规范：左侧导航不再提供自定义“关于”页，标题栏右上角菜单提供标准“关于/帮助/退出”项。
+- 主入口通过 `window_chrome::configureApplicationAbout` 设置 `DApplication` 产品名称、图标、版本、描述、官网与许可证；点击标题栏“关于”由 DTK 内置 `DAboutDialog` 展示。
+- 标题栏菜单 `TitleBarMenu` 与 `DAboutDialog` 上下文文案纳入中英文翻译目录，随 `--lang`/系统语言切换，不再残留英文 About/Exit。
 
 ### 内置托盘
 
@@ -80,7 +84,7 @@
 ## 命令行
 
 ```text
-t9-settings [--page status|t9|skin|diagnose|about] [--lang auto|zh_CN|en_US]
+t9-settings [--page status|t9|skin|diagnose] [--lang auto|zh_CN|en_US]
             [--offline] [--screenshot <PNG>]
 ```
 
@@ -97,4 +101,4 @@ t9-settings [--page status|t9|skin|diagnose|about] [--lang auto|zh_CN|en_US]
 
 ## 测试
 
-控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、紧凑 UI 契约、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
+控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、四页渲染与交互、一键修复、紧凑 UI 契约、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。

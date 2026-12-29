@@ -50,6 +50,8 @@ Fixture makeFixture(const QString &name)
     writeScript(f.bin + "/gsettings", "exit 0\n");
     writeScript(f.bin + "/pkexec", "exit 0\n");
     writeScript(f.bin + "/apt-get", "exit 0\n");
+    writeScript(f.bin + "/apt", "exit 0\n");
+    writeScript(f.bin + "/deepin-deb-installer", "exit 0\n");
     writeScript(f.bin + "/dnf", "exit 0\n");
 
     writeFile(f.xdgData + "/onboard/layouts/xiaobai-t9.onboard", "<layout/>\n");
@@ -121,6 +123,8 @@ int main()
 
         T9_CHECK(ctx, env.pkexecFound);
         T9_CHECK_EQ(ctx, env.pkexecPath, f.bin + "/pkexec");
+        T9_CHECK(ctx, env.systemPackageInstallerFound);
+        T9_CHECK_EQ(ctx, env.systemPackageInstallerPath, f.bin + "/deepin-deb-installer");
         T9_CHECK_EQ(ctx, env.packageManagerName, QStringLiteral("apt-get"));
         T9_CHECK_EQ(ctx, env.packageManagerPath, f.bin + "/apt-get");
 
@@ -132,6 +136,23 @@ int main()
         T9_CHECK_CONTAINS(ctx, summary, QStringLiteral("lua"));
         T9_CHECK_CONTAINS(ctx, summary, QStringLiteral("xiaobai-t9"));
         T9_CHECK_NOT_CONTAINS(ctx, summary, QStringLiteral("提醒："));
+    }
+
+    // ---------- UOS 标识与系统软件包安装器入口 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("tst_env_uos_installer"));
+        writeFile(f.sysroot + "/etc/os-release",
+                  "PRETTY_NAME=\"UOS Desktop 20 Professional\"\nVERSION_ID=\"20\"\nID=uos\n");
+        ProbeOptions options;
+        options.environment = f.env;
+        options.detectRunning = false;
+        const Environment env = EnvironmentProbe::detect(options);
+        T9_CHECK(ctx, isUosEnvironment(env));
+        T9_CHECK(ctx, env.systemPackageInstallerFound);
+        T9_CHECK_EQ(ctx, env.systemPackageInstallerPath, f.bin + "/deepin-deb-installer");
+        T9_CHECK_CONTAINS(ctx, env.summary(), QStringLiteral("apt download"));
+        T9_CHECK_CONTAINS(ctx, env.summary(), QStringLiteral("deepin-deb-installer"));
+        T9_CHECK_NOT_CONTAINS(ctx, env.issues().join(QStringLiteral(" | ")), QStringLiteral("pkexec"));
     }
 
     // ---------- detectRunning=false 不执行探测命令 ----------

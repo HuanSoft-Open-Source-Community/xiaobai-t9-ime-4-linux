@@ -273,7 +273,6 @@ set(T9_SETTINGS_TRANSLATION_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/mainwindow.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/status_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/diagnose_page.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/about_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/t9_settings_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_page.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/settings/src/skin_store.h"

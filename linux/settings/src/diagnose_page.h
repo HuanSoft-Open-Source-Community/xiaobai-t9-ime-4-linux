@@ -43,6 +43,8 @@ public:
 
     /// 当前选中项对应的修复动作（无选中或无动作时为空）。
     QString selectedRepairAction() const;
+    /// 全部异常项对应的去重修复动作（按安全执行顺序）。
+    QStringList pendingRepairActions() const;
     /// 最近一次只读诊断的报表（只读访问）。
     const DiagnosticReport &report() const { return report_; }
 
@@ -52,9 +54,11 @@ protected:
 private:
     void syncListItemSize();
     void updateDetail(int row);
-    void updateRepairButton();
+    void updateRepairButtons();
     void runSelectedRepair();
+    void runAllRepairs();
     bool confirmRepair(const QString &checkTitle, const QString &actionLabel, const QString &detail);
+    bool confirmRepairAll(const QStringList &actions);
 
     XdgPaths paths_;
     bool offline_ = false;
@@ -69,7 +73,8 @@ private:
     Dtk::Widget::DLabel *actionLabel_ = nullptr;
     Dtk::Widget::DLabel *resultLabel_ = nullptr;
     Dtk::Widget::DPushButton *recheckBtn_ = nullptr;
-    Dtk::Widget::DSuggestButton *repairBtn_ = nullptr;
+    Dtk::Widget::DPushButton *repairBtn_ = nullptr;
+    Dtk::Widget::DSuggestButton *repairAllBtn_ = nullptr;
 
     ConfirmHandler confirmHandler_;
 };

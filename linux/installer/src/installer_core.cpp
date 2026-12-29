@@ -1026,7 +1026,23 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     report.missingPackages =
             computeMissingPackages(environment, strokeMissing, essayMissing, !openccAvailable,
                                    missingSchemaIds);
-    if (!report.missingPackages.isEmpty()) {
+    const bool uosDeps = isUosEnvironment(environment);
+    report.dependencyUsesSystemInstaller = uosDeps;
+    if (!report.missingPackages.isEmpty() && uosDeps) {
+        QString toolError;
+        if (DependencyInstaller::supportsSystemPackageInstaller(environment, options.environment,
+                                                                &toolError)) {
+            report.dependencyCommandValid = true;
+            report.dependencySystemInstallerPath = environment.systemPackageInstallerPath;
+            if (report.dependencySystemInstallerPath.isEmpty()) {
+                report.dependencySystemInstallerPath =
+                        Executables::find(QStringLiteral("deepin-deb-installer"), options.environment);
+            }
+        } else {
+            report.dependencyCommandError = toolError;
+            report.dependencyCommandValid = false;
+        }
+    } else if (!report.missingPackages.isEmpty()) {
         QString commandError;
         Command command;
         if (buildDependencyInstallCommand(report, options.environment, &command, &commandError)) {
@@ -1044,6 +1060,12 @@ DiagnosticsReport buildDiagnostics(const DiagnosticsOptions &options)
     if (report.missingPackages.isEmpty()) {
         add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"), DiagStatus::Pass,
             CoreStrings::tr("未发现缺失依赖"));
+    } else if (report.dependencyCommandValid && report.dependencyUsesSystemInstaller) {
+        add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"),
+            DiagStatus::Warning,
+            CoreStrings::tr("缺少依赖：%1；将使用 apt download 下载到临时目录并调用系统软件包安装器安装")
+                .arg(report.missingPackages.join(CoreStrings::tr("、"))),
+            CoreStrings::tr("可在“环境检查”页点击“安装缺失依赖…”下载并调用系统软件包安装器批量安装（无需开发者模式）"));
     } else if (report.dependencyCommandValid) {
         add(QStringLiteral("dependencies"), CoreStrings::tr("依赖与事务"), CoreStrings::tr("依赖检查"),
             DiagStatus::Warning,
@@ -1113,6 +1135,9 @@ bool buildDependencyInstallCommand(const DiagnosticsReport &report, const QProce
     if (report.missingPackages.isEmpty()) {
         return setError(error, CoreStrings::tr("没有缺失的依赖"));
     }
+    if (report.dependencyUsesSystemInstaller) {
+        return setError(error, CoreStrings::tr("当前环境使用 apt download + 系统软件包安装器安装依赖，不通过 pkexec"));
+    }
     const QString manager = report.environment.packageManagerName.isEmpty()
                                 ? QStringLiteral("apt-get")
                                 : report.environment.packageManagerName;
@@ -1177,7 +1202,12 @@ QJsonObject diagnosticsToJson(const DiagnosticsReport &report)
     QJsonObject dependency;
     dependency.insert(QStringLiteral("valid"), report.dependencyCommandValid);
     dependency.insert(QStringLiteral("error"), report.dependencyCommandError);
-    if (report.dependencyCommandValid && !report.dependencyCommand.program.isEmpty()) {
+    dependency.insert(QStringLiteral("mode"),
+                      report.dependencyUsesSystemInstaller ? QStringLiteral("apt-download-system-installer")
+                                                           : QStringLiteral("pkexec"));
+    if (report.dependencyUsesSystemInstaller) {
+        dependency.insert(QStringLiteral("systemInstaller"), report.dependencySystemInstallerPath);
+    } else if (report.dependencyCommandValid && !report.dependencyCommand.program.isEmpty()) {
         dependency.insert(QStringLiteral("display"), report.dependencyCommand.displayString());
         dependency.insert(QStringLiteral("program"), report.dependencyCommand.program);
         dependency.insert(QStringLiteral("arguments"),
@@ -1297,7 +1327,12 @@ QString formatDiagnosticsText(const DiagnosticsReport &report)
                .arg(report.missingPackages.isEmpty() ? CoreStrings::tr("无")
                                                      : report.missingPackages.join(CoreStrings::tr("、")));
     if (!report.missingPackages.isEmpty()) {
-        if (report.dependencyCommandValid) {
+        if (report.dependencyCommandValid && report.dependencyUsesSystemInstaller) {
+            out += CoreStrings::tr("依赖安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）\n")
+                       .arg(report.dependencySystemInstallerPath.isEmpty()
+                                    ? CoreStrings::tr("deepin-deb-installer")
+                                    : report.dependencySystemInstallerPath);
+        } else if (report.dependencyCommandValid) {
             out += CoreStrings::tr("依赖安装命令：%1\n").arg(report.dependencyCommand.displayString());
         } else {
             out += CoreStrings::tr("依赖安装命令：无法生成（%1）\n").arg(report.dependencyCommandError);
@@ -1475,7 +1510,12 @@ HeadlessResult runHeadlessDepsPlan(const CliOptions &options, const HeadlessCont
         root.insert(QStringLiteral("missingPackages"), QJsonArray::fromStringList(report.missingPackages));
         root.insert(QStringLiteral("commandValid"), report.dependencyCommandValid);
         root.insert(QStringLiteral("error"), report.dependencyCommandError);
-        if (report.dependencyCommandValid && !report.dependencyCommand.program.isEmpty()) {
+        root.insert(QStringLiteral("mode"),
+                    report.dependencyUsesSystemInstaller ? QStringLiteral("apt-download-system-installer")
+                                                         : QStringLiteral("pkexec"));
+        if (report.dependencyUsesSystemInstaller) {
+            root.insert(QStringLiteral("systemInstaller"), report.dependencySystemInstallerPath);
+        } else if (report.dependencyCommandValid && !report.dependencyCommand.program.isEmpty()) {
             root.insert(QStringLiteral("command"),
                         QJsonObject{{QStringLiteral("program"), report.dependencyCommand.program},
                                     {QStringLiteral("arguments"),
@@ -1489,7 +1529,13 @@ HeadlessResult runHeadlessDepsPlan(const CliOptions &options, const HeadlessCont
         out += CoreStrings::tr("缺失依赖：无\n");
     } else {
         out += CoreStrings::tr("缺失依赖：%1\n").arg(report.missingPackages.join(CoreStrings::tr("、")));
-        if (report.dependencyCommandValid) {
+        if (report.dependencyCommandValid && report.dependencyUsesSystemInstaller) {
+            out += CoreStrings::tr("安装方式：apt download 下载到临时目录后调用系统软件包安装器（%1）\n")
+                       .arg(report.dependencySystemInstallerPath.isEmpty()
+                                    ? CoreStrings::tr("deepin-deb-installer")
+                                    : report.dependencySystemInstallerPath);
+            out += CoreStrings::tr("说明：无需开发者模式或管理员授权；执行需显式运行 --install-deps --yes\n");
+        } else if (report.dependencyCommandValid) {
             out += CoreStrings::tr("建议命令：%1\n").arg(report.dependencyCommand.displayString());
             out += CoreStrings::tr("说明：该命令通过 pkexec 请求管理员授权；执行需显式运行 --install-deps --yes\n");
         } else {
@@ -1513,6 +1559,56 @@ HeadlessResult runHeadlessInstallDeps(const CliOptions &options, const HeadlessC
             return okResult(jsonText(root), 0);
         }
         return okResult(CoreStrings::tr("没有缺失的依赖，无需安装。\n"), 0);
+    }
+    if (report.dependencyUsesSystemInstaller) {
+        const LocalPackageInstallResult local =
+                DependencyInstaller::installWithSystemPackageInstaller(
+                        report.environment, report.missingPackages, context.environment);
+        if (options.json) {
+            QJsonObject root;
+            root.insert(QStringLiteral("ok"), local.ok);
+            root.insert(QStringLiteral("mode"), QStringLiteral("apt-download-system-installer"));
+            root.insert(QStringLiteral("missingPackages"), QJsonArray::fromStringList(report.missingPackages));
+            root.insert(QStringLiteral("downloadDirectory"), local.downloadDirectory);
+            root.insert(QStringLiteral("debFiles"), QJsonArray::fromStringList(local.debFiles));
+            root.insert(QStringLiteral("detail"), local.detail);
+            root.insert(QStringLiteral("error"), local.error);
+            root.insert(QStringLiteral("warnings"), QJsonArray::fromStringList(local.warnings));
+            root.insert(QStringLiteral("resolveCommand"), local.resolveCommand.displayString());
+            root.insert(QStringLiteral("downloadCommand"), local.downloadCommand.displayString());
+            root.insert(QStringLiteral("installerCommand"), local.installerCommand.displayString());
+            root.insert(QStringLiteral("resolve"),
+                        QJsonObject{{QStringLiteral("started"), local.resolveProcess.started},
+                                    {QStringLiteral("timedOut"), local.resolveProcess.timedOut},
+                                    {QStringLiteral("exitCode"), local.resolveProcess.exitCode},
+                                    {QStringLiteral("error"), local.resolveProcess.errorString}});
+            root.insert(QStringLiteral("download"),
+                        QJsonObject{{QStringLiteral("started"), local.downloadProcess.started},
+                                    {QStringLiteral("timedOut"), local.downloadProcess.timedOut},
+                                    {QStringLiteral("exitCode"), local.downloadProcess.exitCode},
+                                    {QStringLiteral("error"), local.downloadProcess.errorString}});
+            return okResult(jsonText(root), local.ok ? 0 : 1);
+        }
+        QString out = CoreStrings::tr("== 小白 T9 依赖安装（apt download + 系统软件包安装器）==\n");
+        out += CoreStrings::tr("缺失依赖：%1\n").arg(report.missingPackages.join(CoreStrings::tr("、")));
+        if (!local.downloadDirectory.isEmpty()) {
+            out += CoreStrings::tr("下载目录：%1\n").arg(local.downloadDirectory);
+        }
+        if (local.resolveCommand.isValid()) {
+            out += CoreStrings::tr("解析命令：%1\n").arg(local.resolveCommand.displayString());
+        }
+        if (local.downloadCommand.isValid()) {
+            out += CoreStrings::tr("下载命令：%1\n").arg(local.downloadCommand.displayString());
+        }
+        if (local.installerCommand.isValid()) {
+            out += CoreStrings::tr("安装器命令：%1\n").arg(local.installerCommand.displayString());
+        }
+        if (local.ok) {
+            out += CoreStrings::tr("结果：%1\n").arg(local.detail);
+        } else {
+            out += CoreStrings::tr("结果：失败：%1\n").arg(local.error);
+        }
+        return okResult(out, local.ok ? 0 : 1);
     }
     QString error;
     Command command;
