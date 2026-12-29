@@ -43,4 +43,4 @@ t9-installer --self-test [--screenshot <PNG>]
 
 ## 测试
 
-`tst_installer_core`（诊断/计划/安装/回滚逻辑与 JSON 输出）、`tst_installer_offscreen`（CLI 语法、中英文自检与离屏截图尺寸）、`tst_install_tree`（安装到独立前缀后在源码树外运行安装器与控制中心）。当前双平台结果见 [verification.md](verification.md)。
+`tst_installer_core`（诊断/计划/安装/回滚逻辑与 JSON 输出）、`tst_installer_offscreen`（CLI 语法、中英文自检与离屏截图尺寸）、`tst_install_tree`（安装到独立前缀后在源码树外运行安装器与控制中心）。

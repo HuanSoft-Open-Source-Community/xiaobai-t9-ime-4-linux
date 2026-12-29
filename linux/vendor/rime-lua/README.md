@@ -1,7 +1,8 @@
 # 随包 Rime Lua 运行库（fcitx4 / librime 1.4.0）
 
 UOS 20 等系统的 fcitx4 使用不带 Lua 插件的 librime 1.4.0，而 T9 方案依赖 `rime.lua` 中的
-`lua_translator` / `lua_filter`。本目录提供面向 fcitx4 的随包运行库，安装树落在
+`lua_translator` / `lua_filter`。本目录保存运行库的构建脚本与补丁；二进制不纳入源码仓库，
+由脚本按需构建到仓库根目录的 `.tmp/rime-lua`。安装树如包含该目录，会安装到
 `<prefix>/lib/t9linux/rime-lua`，由 `t9-onboard`（以及安装器/控制中心的“部署 Rime Lua
 运行库”修复动作）在运行期按需部署到当前用户的 `$XDG_CONFIG_HOME/fcitx/lib`，
 不修改系统 `/usr/share/fcitx`、`/usr/lib` 或 `/usr/share/rime-data`。
@@ -10,12 +11,28 @@ UOS 20 等系统的 fcitx4 使用不带 Lua 插件的 librime 1.4.0，而 T9 方
 
 | 文件 | 说明 |
 | --- | --- |
+| `build-rime-lua.sh` | 在 UOS 20 / Debian 系 fcitx4 环境下载源码并构建运行库到 `.tmp/rime-lua` |
+| `librime-lua-1.4.0.patch` | librime-lua 适配 librime 1.4.0 的补丁（`active_engine` → `active_context`、`*module` 语法、`rime_api` 全局与 `Component.Translator`） |
+
+脚本生成的 `.tmp/rime-lua` 内容（不提交到仓库）：
+
+| 文件 | 说明 |
+| --- | --- |
 | `fcitx-rime.so` | fcitx-rime 0.3.2，链接随包 librime，`RUNPATH=$ORIGIN` |
 | `librime.so.1.4.0` | librime 1.4.0 合入 librime-lua d284336 与 Lua 5.3.6（Lua 插件静态编入） |
 | `librime.so.1` | 指向 `librime.so.1.4.0` 的软链（安装/部署时写入普通文件） |
 | `manifest.json` | 版本、文件大小与 SHA-256 清单；部署前逐项校验 |
-| `librime-lua-1.4.0.patch` | librime-lua 适配 librime 1.4.0 的补丁（`active_engine` → `active_context`、`*module` 语法、`rime_api` 全局与 `Component.Translator`） |
-| `build-rime-lua.sh` | 在 UOS 20 / Debian 系 fcitx4 环境重建本目录二进制的脚本 |
+
+## 构建
+
+```bash
+bash linux/vendor/rime-lua/build-rime-lua.sh
+# 可选：指定输出目录与工作目录
+bash linux/vendor/rime-lua/build-rime-lua.sh --output .tmp/rime-lua --work .tmp/rime-lua-build
+```
+
+构建完成后重新运行 CMake 配置即可把 `.tmp/rime-lua` 安装到安装树；也可用
+`-DT9_RIME_RUNTIME_DIR=<目录>` 指定其他运行库目录。
 
 ## 许可
 
@@ -25,7 +42,7 @@ UOS 20 等系统的 fcitx4 使用不带 Lua 插件的 librime 1.4.0，而 T9 方
 - Lua 5.3.6：MIT（<https://www.lua.org/>）
 - fcitx-rime：GPL-2.0-or-later（<https://github.com/fcitx/fcitx-rime> 0.3.2）
 
-二进制随包分发时请同时保留上述项目的许可与对应源码获取方式（见 `build-rime-lua.sh` 中的 URL）。
+生成二进制并随安装树或二进制包分发时，请同时保留上述项目的许可与对应源码获取方式（见 `build-rime-lua.sh` 中的 URL）。
 
 ## 部署规则（与 `t9linux::RimeRuntime`、`t9-onboard` 一致）
 

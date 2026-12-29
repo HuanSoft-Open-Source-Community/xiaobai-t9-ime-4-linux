@@ -30,6 +30,19 @@ option(T9_BUILD_INSTALLER "构建一键部署安装工具 GUI（t9-installer）"
 option(T9_BUILD_TRANSLATIONS "用 lrelease 编译 Qt 翻译（.ts → .qm）" ON)
 set(T9_LRELEASE_EXECUTABLE "" CACHE FILEPATH "可选：lrelease 可执行文件（留空则自动查找 Qt 工具链）")
 set(T9_LUPDATE_EXECUTABLE "" CACHE FILEPATH "可选：lupdate 可执行文件（用于 t9-update-translations 目标，留空则自动查找 Qt 工具链）")
+set(T9_RIME_RUNTIME_DIR "" CACHE PATH "可选：Rime Lua 运行库目录（默认 <仓库根>/.tmp/rime-lua）")
+
+get_filename_component(_t9_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+if(T9_RIME_RUNTIME_DIR STREQUAL "")
+    set(_t9_rime_runtime_dir "${_t9_repo_root}/.tmp/rime-lua")
+else()
+    set(_t9_rime_runtime_dir "${T9_RIME_RUNTIME_DIR}")
+endif()
+if(EXISTS "${_t9_rime_runtime_dir}/manifest.json")
+    set(_t9_rime_runtime_available TRUE)
+else()
+    set(_t9_rime_runtime_available FALSE)
+endif()
 
 set(_t9_need_widgets OFF)
 if(T9_BUILD_SETTINGS OR T9_BUILD_INSTALLER)
@@ -398,22 +411,26 @@ if(T9_INSTALL)
     )
     # 软键盘启动包装器：与控制中心/安装器同目录安装，桌面入口通过 t9-onboard 启动，
     # 以便按用户配置叠加软键盘背景并在无需背景时回退到系统 onboard。
-    # 随包 Rime Lua 运行库（fcitx4 + librime 1.4.0 兼容构建）：安装到 <prefix>/lib/t9linux/rime-lua，
+    # Rime Lua 运行库（fcitx4 + librime 1.4.0 兼容构建）：由 linux/vendor/rime-lua/build-rime-lua.sh
+    # 按需生成到 .tmp/rime-lua（不入库），安装到 <prefix>/lib/t9linux/rime-lua；
     # t9-onboard 与安装器/控制中心在运行期按需部署到当前用户的 $XDG_CONFIG_HOME/fcitx/lib。
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rime-lua/manifest.json")
+    if(_t9_rime_runtime_available)
         # 只安装运行期需要的文件，不把构建脚本、补丁与说明文档带进安装树。
         install(PROGRAMS
-            vendor/rime-lua/fcitx-rime.so
-            vendor/rime-lua/librime.so.1.4.0
+            "${_t9_rime_runtime_dir}/fcitx-rime.so"
+            "${_t9_rime_runtime_dir}/librime.so.1.4.0"
             DESTINATION "${CMAKE_INSTALL_LIBDIR}/t9linux/rime-lua"
         )
         install(FILES
-            vendor/rime-lua/librime.so.1
-            vendor/rime-lua/manifest.json
+            "${_t9_rime_runtime_dir}/librime.so.1"
+            "${_t9_rime_runtime_dir}/manifest.json"
             DESTINATION "${CMAKE_INSTALL_LIBDIR}/t9linux/rime-lua"
         )
+        message(STATUS "t9linux: Rime Lua 运行库使用 ${_t9_rime_runtime_dir}")
     else()
-        message(WARNING "未找到 linux/vendor/rime-lua/manifest.json：安装树将不包含随包 Rime Lua 运行库")
+        message(WARNING "未找到 Rime Lua 运行库：${_t9_rime_runtime_dir}/manifest.json；"
+                        "安装树将不包含该运行库。可先运行 bash linux/vendor/rime-lua/build-rime-lua.sh "
+                        "生成到 .tmp/rime-lua，或通过 -DT9_RIME_RUNTIME_DIR=<目录> 指定。")
     endif()
     install(PROGRAMS scripts/t9-onboard
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -456,8 +473,6 @@ if(T9_BUILD_TESTS)
     target_compile_definitions(tst_onboard_layout PRIVATE T9_ONBOARD_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/onboard")
     t9_add_test(tst_rime_deployer tests/tst_rime_deployer.cpp tests/test_support.cpp)
     t9_add_test(tst_rime_runtime tests/tst_rime_runtime.cpp tests/test_support.cpp)
-    target_compile_definitions(tst_rime_runtime PRIVATE
-        T9_TEST_RIME_RUNTIME_VENDOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/rime-lua")
     t9_add_test(tst_dependency_installer tests/tst_dependency_installer.cpp tests/test_support.cpp)
     t9_add_test(tst_install_service tests/tst_install_service.cpp tests/test_support.cpp)
     t9_add_test(tst_i18n tests/tst_i18n.cpp tests/test_support.cpp)
@@ -518,7 +533,11 @@ if(T9_BUILD_INSTALLER)
     endif()
 endif()
 
-# 安装树测试在启用翻译构建时核验 share/t9linux/i18n 中的 .qm 文件。
+# 安装树测试在启用翻译构建时核验 share/t9linux/i18n 中的 .qm 文件；
+# 运行库目录存在时额外核验随包 Rime Lua 运行库的安装与部署。
 if(T9_BUILD_TESTS AND T9_BUILD_TRANSLATIONS AND TARGET tst_install_tree)
     target_compile_definitions(tst_install_tree PRIVATE T9_TEST_TRANSLATIONS_EXPECTED)
+endif()
+if(T9_BUILD_TESTS AND _t9_rime_runtime_available AND TARGET tst_install_tree)
+    target_compile_definitions(tst_install_tree PRIVATE T9_TEST_RIME_RUNTIME_EXPECTED)
 endif()
