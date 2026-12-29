@@ -68,6 +68,7 @@
 #include <exception>
 
 #include "t9linux/app_identity.h"
+#include "t9linux/dependency_installer.h"
 #include "t9linux/i18n.h"
 #include "t9linux/install_service.h"
 #include "t9linux/onboard_adapter.h"
@@ -1062,6 +1063,9 @@ void InstallerWindow::updateInstallAvailability()
         installDepsButton_->setToolTip(tr("没有缺失的依赖包"));
     } else if (!report_.dependencyCommandValid) {
         installDepsButton_->setToolTip(tr("无法构造依赖安装命令：%1").arg(report_.dependencyCommandError));
+    } else if (report_.dependencyUsesSystemInstaller) {
+        installDepsButton_->setToolTip(
+            tr("将使用 apt download 下载到临时目录并调用系统软件包安装器安装（无需开发者模式）"));
     } else {
         installDepsButton_->setToolTip(tr("将执行：%1").arg(report_.dependencyCommand.displayString()));
     }
@@ -1316,6 +1320,70 @@ void InstallerWindow::onInstallDepsClicked()
     }
     if (!report_.dependencyCommandValid) {
         setStatusMessage(tr("无法构造依赖安装命令：%1").arg(report_.dependencyCommandError), true);
+        return;
+    }
+
+    if (report_.dependencyUsesSystemInstaller) {
+        const QString question = tr("将把以下依赖包下载到临时目录并调用系统软件包安装器批量安装：\n%1\n\n"
+                                    "该方式无需开发者模式或管理员授权，是否继续？")
+                                     .arg(report_.missingPackages.join(QStringLiteral("、")));
+        if (!confirmAction(this, tr("安装缺失依赖"), question, tr("继续安装"), false)) {
+            return;
+        }
+        setBusy(true);
+        setStatusMessage(tr("正在下载缺失依赖包…"));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        const LocalPackageInstallResult local =
+                DependencyInstaller::installWithSystemPackageInstaller(
+                        report_.environment, report_.missingPackages,
+                        QProcessEnvironment::systemEnvironment());
+        setBusy(false);
+
+        QString log = tr("== 安装缺失依赖（apt download + 系统软件包安装器）==\n");
+        log += tr("缺失依赖：%1\n").arg(report_.missingPackages.join(QStringLiteral("、")));
+        if (!local.downloadDirectory.isEmpty()) {
+            log += tr("下载目录：%1\n").arg(local.downloadDirectory);
+        }
+        if (local.resolveCommand.isValid()) {
+            log += tr("解析命令：%1\n").arg(local.resolveCommand.displayString());
+        }
+        if (local.downloadCommand.isValid()) {
+            log += tr("下载命令：%1\n").arg(local.downloadCommand.displayString());
+        }
+        if (local.installerCommand.isValid()) {
+            log += tr("安装器命令：%1\n").arg(local.installerCommand.displayString());
+        }
+        const QString resolveOut = local.resolveProcess.stdoutText().trimmed();
+        const QString resolveErr = local.resolveProcess.stderrText().trimmed();
+        if (!resolveOut.isEmpty()) {
+            log += tr("解析输出：\n%1\n").arg(resolveOut);
+        }
+        if (!resolveErr.isEmpty()) {
+            log += tr("解析错误：\n%1\n").arg(resolveErr);
+        }
+        const QString downloadOut = local.downloadProcess.stdoutText().trimmed();
+        const QString downloadErr = local.downloadProcess.stderrText().trimmed();
+        if (!downloadOut.isEmpty()) {
+            log += tr("下载输出：\n%1\n").arg(downloadOut);
+        }
+        if (!downloadErr.isEmpty()) {
+            log += tr("下载错误：\n%1\n").arg(downloadErr);
+        }
+        log += local.ok ? tr("结果：%1\n").arg(local.detail)
+                        : tr("结果：失败：%1\n").arg(local.error);
+        appendLog(log);
+
+        refreshDiagnostics();
+        setPage(3);
+        if (local.ok) {
+            setStatusMessage(tr("已启动系统软件包安装器，请在安装器中确认安装。"));
+            showNotice(this, tr("已启动软件包安装器"),
+                       tr("依赖包已下载到临时目录，请在系统软件包安装器中完成安装后重新检查环境。"),
+                       false);
+        } else {
+            setStatusMessage(tr("依赖安装失败：%1").arg(local.error), true);
+            showNotice(this, tr("依赖安装失败"), tr("请查看“诊断日志”页了解详情。"), true);
+        }
         return;
     }
 

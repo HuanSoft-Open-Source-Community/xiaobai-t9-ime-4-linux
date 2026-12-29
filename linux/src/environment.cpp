@@ -284,7 +284,11 @@ QStringList Environment::issues() const
     if (!onboard.installed) {
         list.append(QStringLiteral("未检测到 onboard 虚拟键盘"));
     }
-    if (!pkexecFound) {
+    if (isUosEnvironment(*this)) {
+        if (!systemPackageInstallerFound) {
+            list.append(QStringLiteral("未找到系统软件包安装器（deepin-deb-installer），无法提供图形化依赖安装"));
+        }
+    } else if (!pkexecFound) {
         list.append(QStringLiteral("未找到 pkexec，无法提供图形化依赖安装"));
     }
     return list;
@@ -335,11 +339,20 @@ QString Environment::summary() const
     lines << QStringLiteral("onboard：%1（布局：%2）")
                  .arg(onboard.installed ? onboard.binaryPath : QStringLiteral("未安装"),
                       onboard.layouts.isEmpty() ? QStringLiteral("无") : onboard.layouts.join(QStringLiteral("、")));
-    lines << QStringLiteral("依赖安装入口：%1；包管理器：%2")
-                 .arg(pkexecFound ? pkexecPath : QStringLiteral("pkexec 不可用"),
-                      packageManagerName.isEmpty() || packageManagerPath.isEmpty()
-                              ? QStringLiteral("未找到")
-                              : packageManagerName + QStringLiteral("（") + packageManagerPath + QStringLiteral("）"));
+    if (isUosEnvironment(*this)) {
+        lines << QStringLiteral("依赖安装入口：%1（apt download 到临时目录 + 系统软件包安装器）；下载工具：%2")
+                     .arg(systemPackageInstallerFound ? systemPackageInstallerPath
+                                                      : QStringLiteral("deepin-deb-installer 不可用"),
+                          packageManagerPath.isEmpty() ? QStringLiteral("未找到")
+                                                       : packageManagerName + QStringLiteral("（")
+                                                             + packageManagerPath + QStringLiteral("）"));
+    } else {
+        lines << QStringLiteral("依赖安装入口：%1；包管理器：%2")
+                     .arg(pkexecFound ? pkexecPath : QStringLiteral("pkexec 不可用"),
+                          packageManagerName.isEmpty() || packageManagerPath.isEmpty()
+                                  ? QStringLiteral("未找到")
+                                  : packageManagerName + QStringLiteral("（") + packageManagerPath + QStringLiteral("）"));
+    }
     if (!sysroot.isEmpty()) {
         lines << QStringLiteral("系统根前缀（T9_SYSROOT）：%1").arg(sysroot);
     }
@@ -458,6 +471,12 @@ Environment EnvironmentProbe::detect(const ProbeOptions &options)
 
     result.pkexecPath = Executables::find(QStringLiteral("pkexec"), env);
     result.pkexecFound = !result.pkexecPath.isEmpty();
+    result.systemPackageInstallerPath = Executables::find(QStringLiteral("deepin-deb-installer"), env);
+    result.systemPackageInstallerFound = !result.systemPackageInstallerPath.isEmpty();
+    if (!result.systemPackageInstallerFound) {
+        result.systemPackageInstallerPath = Executables::find(QStringLiteral("dde-deb-installer"), env);
+        result.systemPackageInstallerFound = !result.systemPackageInstallerPath.isEmpty();
+    }
     const QStringList managers = {QStringLiteral("apt-get"), QStringLiteral("apt"),
                                   QStringLiteral("dnf"), QStringLiteral("yum")};
     for (const QString &manager : managers) {

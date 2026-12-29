@@ -1,6 +1,6 @@
 # 小白 T9 Rime 方案负载（`scheme/`）
 
-本目录是从上游小白 T9（<https://github.com/xiaobai9978/xiaobai-t9>）`output/data/` 派生并做 Linux 兼容调整的 Rime 方案负载，随项目以 GPL-3.0-or-later 分发。仓库不包含 Rime 引擎或二进制，实际输入由系统已有的 fcitx5-rime / fcitx-rime 与 librime 提供。
+本目录是从上游小白 T9（<https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9>）`output/data/` 派生并做 Linux 兼容调整的 Rime 方案负载，随项目以 GPL-3.0-or-later 分发。仓库不包含 Rime 引擎或二进制，实际输入由系统已有的 fcitx5-rime / fcitx-rime 与 librime 提供。
 
 ## 内容
 

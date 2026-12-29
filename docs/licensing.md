@@ -8,7 +8,7 @@
 
 | 组件 | 位置 | 版本/来源 | 许可证 | 分发方式 |
 | --- | --- | --- | --- | --- |
-| 上游小白 T9 / `scheme/` | `scheme/` | <https://github.com/xiaobai9978/xiaobai-t9> `output/data/` 派生 | GPL-3.0-or-later | 源码/数据随仓库 |
+| 上游小白 T9 / `scheme/` | `scheme/` | <https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9> `output/data/` 派生 | GPL-3.0-or-later | 源码/数据随仓库 |
 | fcitx-rime | `.tmp/rime-lua/fcitx-rime.so`（构建生成） | 0.3.2，<https://github.com/fcitx/fcitx-rime> | GPL-2.0-or-later | 不随源码仓库分发；构建/打包时生成，运行期仅部署到用户目录 |
 | librime | `.tmp/rime-lua/librime.so.1.4.0`（构建生成） | 1.4.0，<https://github.com/rime/librime> | BSD-3-Clause | 同上 |
 | librime-lua | 编译入 `librime.so.1.4.0` | d284336，<https://github.com/hchunhui/librime-lua> | BSD-3-Clause | 同上 |

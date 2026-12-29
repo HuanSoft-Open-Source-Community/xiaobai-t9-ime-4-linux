@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 可选依赖安装入口：只构建 pkexec 提权安装命令，绝不自动执行或申请提权。
+// 可选依赖安装入口：普通环境构建 pkexec 提权命令；UOS 使用 apt download 下载到
+// 临时目录后交给系统软件包安装器批量安装（无需开发者模式或管理员授权）。
 #pragma once
 
 #include <QProcessEnvironment>
@@ -10,6 +11,24 @@
 #include "t9linux/process.h"
 
 namespace t9 {
+
+/// UOS 本地下载安装流程的执行结果（不申请提权，不调用 sudo/pkexec）。
+struct LocalPackageInstallResult {
+    bool ok = false;
+    bool launched = false;
+    QString error;
+    QString detail;
+    QStringList warnings;
+    QString downloadDirectory;
+    QStringList packages;
+    QStringList packageSpecs;
+    QStringList debFiles;
+    Command resolveCommand;
+    Command downloadCommand;
+    Command installerCommand;
+    ProcessResult resolveProcess;
+    ProcessResult downloadProcess;
+};
 
 class DependencyInstaller {
 public:
@@ -41,6 +60,40 @@ public:
                                        QString *error = nullptr);
 
     static Command buildInstallCommand(const QStringList &packages, QString *error = nullptr);
+
+    /// 判断当前环境是否可走“apt download 到临时目录 + 系统软件包安装器”流程。
+    /// 需要 apt、apt-get 与 deepin-deb-installer（dde-deb-installer）。不执行任何命令。
+    static bool supportsSystemPackageInstaller(const Environment &environment,
+                                               const QProcessEnvironment &processEnvironment,
+                                               QString *error = nullptr);
+
+    /// 构造解析完整依赖下载列表的只读命令：
+    /// `apt-get install --print-uris -y --no-install-recommends --reinstall <packages...>`。
+    static Command buildDownloadListCommand(const QStringList &packages,
+                                            const QString &packageManagerName,
+                                            const QProcessEnvironment &processEnvironment,
+                                            QString *error = nullptr);
+
+    /// 构造 `apt download <packageSpecs...>`；调用方需设置 workingDirectory 为临时目录。
+    static Command buildDownloadCommand(const QStringList &packageSpecs,
+                                        const QString &downloadDirectory,
+                                        const QProcessEnvironment &processEnvironment,
+                                        QString *error = nullptr);
+
+    /// 构造 `deepin-deb-installer <debFiles...>`。
+    static Command buildSystemInstallerCommand(const Environment &environment,
+                                               const QProcessEnvironment &processEnvironment,
+                                               const QStringList &debFiles,
+                                               QString *error = nullptr);
+
+    /// 下载全部依赖到临时目录并异步启动系统软件包安装器进行批量安装。
+    /// 临时目录保留给安装器读取 .deb；失败时清理本次创建的空/不完整目录。
+    /// tempRoot 为空时依次使用 processEnvironment 的绝对 TMPDIR 与 QDir::tempPath()。
+    static LocalPackageInstallResult installWithSystemPackageInstaller(
+        const Environment &environment,
+        const QStringList &packages,
+        const QProcessEnvironment &processEnvironment,
+        const QString &tempRoot = QString());
 };
 
 } // namespace t9

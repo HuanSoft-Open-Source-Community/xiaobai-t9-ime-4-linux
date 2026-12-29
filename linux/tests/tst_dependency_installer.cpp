@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// DependencyInstaller 单元测试：包名校验、缺失依赖建议、pkexec 命令构造且绝不自动执行。
+// DependencyInstaller 单元测试：包名校验、缺失依赖建议、pkexec 命令构造（不自动执行）与
+// UOS apt download + 系统软件包安装器本地安装流程。
 #include "test_support.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QThread>
 
 #include "t9linux/dependency_installer.h"
 
@@ -112,7 +116,7 @@ int main()
         Environment uosEmpty;
         uosEmpty.osId = QStringLiteral("uos");
         T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosEmpty).join(QStringLiteral(",")),
-                    QStringLiteral("fcitx,fcitx-rime,librime1,librime-bin,onboard,policykit-1"));
+                    QStringLiteral("fcitx,fcitx-rime,librime1,librime-bin,onboard"));
 
         Environment uosFcitx4;
         uosFcitx4.osId = QStringLiteral("uos");
@@ -123,8 +127,7 @@ int main()
         uosFcitx4.rime.rimePlugins << QStringLiteral("octagram");
         uosFcitx4.onboard.installed = true;
         uosFcitx4.onboard.settingsToolPath = QStringLiteral("/usr/bin/gsettings");
-        T9_CHECK_EQ(ctx, DependencyInstaller::missingPackageSuggestions(uosFcitx4).join(QStringLiteral(",")),
-                    QStringLiteral("policykit-1"));
+        T9_CHECK(ctx, DependencyInstaller::missingPackageSuggestions(uosFcitx4).isEmpty());
 
         // UOS 只按 fcitx4 验收：仅装有 fcitx5 时仍要求安装 fcitx + fcitx-rime，不产生 fcitx5 建议。
         Environment uosFcitx5;
@@ -376,6 +379,101 @@ int main()
                          noManager, &error)
                          .isValid());
         T9_CHECK_CONTAINS(ctx, error, QStringLiteral("未找到包管理器：apt-get"));
+    }
+
+    // ---------- UOS：apt download 到临时目录 + 系统软件包安装器 ----------
+    {
+        const QString flowRoot = testRoot(QStringLiteral("tst_dependency_installer_uos_flow"));
+        const QString bin = flowRoot + QStringLiteral("/bin");
+        const QString resolveLog = flowRoot + QStringLiteral("/resolve.log");
+        const QString downloadLog = flowRoot + QStringLiteral("/download.log");
+        const QString installerLog = flowRoot + QStringLiteral("/installer.log");
+        const QString pkexecMarker = flowRoot + QStringLiteral("/pkexec-called");
+        writeScript(bin + "/apt-get",
+                    ("printf '%s\\n' \"$*\" >> " + shellQuote(resolveLog) + "\n"
+                     "if [ \"$1\" = install ]; then\n"
+                     "  echo \"'https://example.invalid/onboard_1.0_amd64.deb' onboard_1.0_amd64.deb 10 MD5Sum:00\"\n"
+                     "  echo \"'https://example.invalid/librime-data-stroke_1.0_all.deb' librime-data-stroke_1.0_all.deb 10 MD5Sum:00\"\n"
+                     "fi\n"
+                     "exit 0\n").toUtf8());
+        writeScript(bin + "/apt",
+                    ("printf '%s\\n' \"$*\" >> " + shellQuote(downloadLog) + "\n"
+                     ": > onboard_1.0_amd64.deb; : > librime-data-stroke_1.0_all.deb\n"
+                     "exit 0\n").toUtf8());
+        writeScript(bin + "/deepin-deb-installer",
+                    ("printf '%s\\n' \"$*\" >> " + shellQuote(installerLog) + "\n"
+                     "exit 0\n").toUtf8());
+        writeScript(bin + "/pkexec", (": > " + shellQuote(pkexecMarker) + "\nexit 0\n").toUtf8());
+
+        QProcessEnvironment flowEnv = baseEnv(flowRoot, flowRoot + QStringLiteral("/sysroot"));
+        flowEnv.insert(QStringLiteral("PATH"), bin);
+        Environment environment;
+        environment.osId = QStringLiteral("uos");
+        environment.packageManagerName = QStringLiteral("apt-get");
+        environment.packageManagerPath = bin + QStringLiteral("/apt-get");
+        environment.systemPackageInstallerPath = bin + QStringLiteral("/deepin-deb-installer");
+        environment.systemPackageInstallerFound = true;
+
+        QString error;
+        T9_CHECK(ctx, DependencyInstaller::supportsSystemPackageInstaller(environment, flowEnv, &error));
+        T9_CHECK(ctx, error.isEmpty());
+
+        const Command resolve = DependencyInstaller::buildDownloadListCommand(
+                QStringList() << QStringLiteral("onboard") << QStringLiteral("librime-data-stroke"),
+                QStringLiteral("apt-get"), flowEnv, &error);
+        T9_CHECK(ctx, resolve.isValid());
+        T9_CHECK_EQ(ctx, resolve.program, bin + QStringLiteral("/apt-get"));
+        T9_CHECK_CONTAINS(ctx, resolve.arguments.join(QLatin1Char(' ')), QStringLiteral("--print-uris"));
+        T9_CHECK_CONTAINS(ctx, resolve.arguments.join(QLatin1Char(' ')), QStringLiteral("--reinstall"));
+        T9_CHECK_CONTAINS(ctx, resolve.arguments.join(QLatin1Char(' ')), QStringLiteral("onboard"));
+
+        const Command download = DependencyInstaller::buildDownloadCommand(
+                QStringList() << QStringLiteral("onboard:amd64") << QStringLiteral("librime-data-stroke"),
+                flowRoot + QStringLiteral("/dl"), flowEnv, &error);
+        T9_CHECK(ctx, download.isValid());
+        T9_CHECK_EQ(ctx, download.program, bin + QStringLiteral("/apt"));
+        T9_CHECK_EQ(ctx, download.arguments.join(QLatin1Char(' ')),
+                    QStringLiteral("download onboard:amd64 librime-data-stroke"));
+        T9_CHECK_EQ(ctx, download.workingDirectory, flowRoot + QStringLiteral("/dl"));
+
+        const LocalPackageInstallResult result =
+                DependencyInstaller::installWithSystemPackageInstaller(
+                        environment,
+                        QStringList() << QStringLiteral("onboard") << QStringLiteral("librime-data-stroke"),
+                        flowEnv, flowRoot + QStringLiteral("/tmp"));
+        T9_CHECK(ctx, result.ok);
+        T9_CHECK(ctx, result.launched);
+        T9_CHECK(ctx, result.error.isEmpty());
+        T9_CHECK(ctx, result.downloadDirectory.startsWith(flowRoot + QStringLiteral("/tmp/t9linux-deps-")));
+        T9_CHECK_EQ(ctx, result.packageSpecs.join(QStringLiteral(" ")),
+                    QStringLiteral("onboard:amd64 librime-data-stroke"));
+        T9_CHECK_EQ(ctx, result.debFiles.size(), 2);
+        T9_CHECK_CONTAINS(ctx, result.detail, QStringLiteral("系统软件包安装器"));
+        T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(resolveLog)), QStringLiteral("--print-uris"));
+        const QString downloadArgs = QString::fromUtf8(readFile(downloadLog));
+        T9_CHECK_CONTAINS(ctx, downloadArgs, QStringLiteral("download onboard:amd64 librime-data-stroke"));
+        for (int i = 0; i < 40 && !QFileInfo::exists(installerLog); ++i) {
+            QThread::msleep(25);
+        }
+        const QString installerArgs = QString::fromUtf8(readFile(installerLog));
+        T9_CHECK_CONTAINS(ctx, installerArgs, result.downloadDirectory + QStringLiteral("/onboard_1.0_amd64.deb"));
+        T9_CHECK_CONTAINS(ctx, installerArgs,
+                          result.downloadDirectory + QStringLiteral("/librime-data-stroke_1.0_all.deb"));
+        T9_CHECK(ctx, !QFileInfo::exists(pkexecMarker));
+
+        // 缺少系统软件包安装器时明确失败，不退回 pkexec。
+        Environment noInstaller = environment;
+        noInstaller.systemPackageInstallerPath.clear();
+        noInstaller.systemPackageInstallerFound = false;
+        QFile::remove(bin + QStringLiteral("/deepin-deb-installer"));
+        T9_CHECK(ctx, !DependencyInstaller::supportsSystemPackageInstaller(noInstaller, flowEnv, &error));
+        T9_CHECK_CONTAINS(ctx, error, QStringLiteral("deepin-deb-installer"));
+        const LocalPackageInstallResult failed =
+                DependencyInstaller::installWithSystemPackageInstaller(
+                        noInstaller, QStringList() << QStringLiteral("onboard"), flowEnv,
+                        flowRoot + QStringLiteral("/tmp2"));
+        T9_CHECK(ctx, !failed.ok);
+        T9_CHECK_CONTAINS(ctx, failed.error, QStringLiteral("deepin-deb-installer"));
     }
 
     return finish(ctx, "tst_dependency_installer");

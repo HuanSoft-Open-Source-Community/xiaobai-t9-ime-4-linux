@@ -74,6 +74,9 @@ struct Environment {
 
     QString pkexecPath;
     bool pkexecFound = false;
+    /// UOS 等环境使用的系统软件包安装器（deepin-deb-installer）。
+    QString systemPackageInstallerPath;
+    bool systemPackageInstallerFound = false;
     QString packageManagerPath;
     QString packageManagerName;
 

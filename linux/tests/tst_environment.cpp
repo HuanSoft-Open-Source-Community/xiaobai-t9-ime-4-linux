@@ -50,6 +50,8 @@ Fixture makeFixture(const QString &name)
     writeScript(f.bin + "/gsettings", "exit 0\n");
     writeScript(f.bin + "/pkexec", "exit 0\n");
     writeScript(f.bin + "/apt-get", "exit 0\n");
+    writeScript(f.bin + "/apt", "exit 0\n");
+    writeScript(f.bin + "/deepin-deb-installer", "exit 0\n");
     writeScript(f.bin + "/dnf", "exit 0\n");
 
     writeFile(f.xdgData + "/onboard/layouts/xiaobai-t9.onboard", "<layout/>\n");
@@ -123,6 +125,8 @@ int main()
 
         T9_CHECK(ctx, env.pkexecFound);
         T9_CHECK_EQ(ctx, env.pkexecPath, f.bin + "/pkexec");
+        T9_CHECK(ctx, env.systemPackageInstallerFound);
+        T9_CHECK_EQ(ctx, env.systemPackageInstallerPath, f.bin + "/deepin-deb-installer");
         T9_CHECK_EQ(ctx, env.packageManagerName, QStringLiteral("apt-get"));
         T9_CHECK_EQ(ctx, env.packageManagerPath, f.bin + "/apt-get");
 
@@ -149,6 +153,11 @@ int main()
         T9_CHECK_EQ(ctx, env.osId, QStringLiteral("uos"));
         T9_CHECK_EQ(ctx, env.osVersionId, QStringLiteral("20"));
         T9_CHECK(ctx, isUosEnvironment(env));
+        T9_CHECK(ctx, env.systemPackageInstallerFound);
+        T9_CHECK_EQ(ctx, env.systemPackageInstallerPath, f.bin + "/deepin-deb-installer");
+        T9_CHECK_CONTAINS(ctx, env.summary(), QStringLiteral("apt download"));
+        T9_CHECK_CONTAINS(ctx, env.summary(), QStringLiteral("deepin-deb-installer"));
+        T9_CHECK_NOT_CONTAINS(ctx, env.issues().join(QStringLiteral(" | ")), QStringLiteral("pkexec"));
         // UOS V20 默认 fcitx4：即使夹具同时装有 fcitx5，也必须选择 fcitx4。
         T9_CHECK(ctx, env.fcitx5.installed);
         T9_CHECK(ctx, env.activeFramework == FcitxFramework::Fcitx4);
