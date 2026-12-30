@@ -153,6 +153,7 @@ function M.detach(env)
     env.commit_connection = nil
   end
   env.decoder = nil
+  collectgarbage("collect")
 end
 
 function M.init(env) M.attach(env) end

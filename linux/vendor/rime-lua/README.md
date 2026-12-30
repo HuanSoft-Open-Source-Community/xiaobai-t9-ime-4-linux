@@ -12,7 +12,7 @@ UOS 20 等系统的 fcitx4 使用不带 Lua 插件的 librime 1.4.0，而 T9 方
 | 文件 | 说明 |
 | --- | --- |
 | `build-rime-lua.sh` | 在 UOS 20 / Debian 系 fcitx4 环境下载源码并构建运行库到 `.tmp/rime-lua` |
-| `librime-lua-1.4.0.patch` | librime-lua 适配 librime 1.4.0 的补丁（`active_engine` → `active_context`、`*module` 语法、`rime_api` 全局与 `Component.Translator`） |
+| `librime-lua-1.4.0.patch` | librime-lua 适配 librime 1.4.0 的补丁（`active_engine` → `active_context`、`*module` 语法、`rime_api` 全局、`Component.Translator`，以及 `an<T>` userdata 的 `__gc` 释放） |
 
 脚本生成的 `.tmp/rime-lua` 内容（不提交到仓库）：
 
