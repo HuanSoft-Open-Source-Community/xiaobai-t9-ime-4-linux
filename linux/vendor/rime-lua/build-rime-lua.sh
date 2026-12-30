@@ -73,7 +73,12 @@ tar xzf fcitx-rime-0.3.2.tar.gz --strip-components=1 -C fcitx-rime
 rm -rf librime-1.4.0/src/rime/lua
 mkdir -p librime-1.4.0/src/rime/lua/thirdparty/lua5.3
 cp -a librime-lua/src/. librime-1.4.0/src/rime/lua/
-cp -a lua-5.3.6/src/. librime-1.4.0/src/rime/lua/thirdparty/lua5.3/
+if [ -d lua-5.3.6/src ]; then
+    cp -a lua-5.3.6/src/. librime-1.4.0/src/rime/lua/thirdparty/lua5.3/
+else
+    # GitHub lua/lua tarball 将源码直接放在根目录（无 src/）。
+    cp -a lua-5.3.6/*.c lua-5.3.6/*.h librime-1.4.0/src/rime/lua/thirdparty/lua5.3/
+fi
 patch -d librime-1.4.0 -p1 < "$HERE/librime-lua-1.4.0.patch"
 
 python3 - <<'PY'
@@ -93,7 +98,7 @@ s = s.replace(
     "      ${rime_src_lever}\n"
     "      ${rime_src_lua}\n"
     "      ${rime_src_lua_lib}\n"
-    "      ${rime_src_lua_core})\n", 1)
+    "      ${rime_src_lua_core})\n")
 p.write_text(s)
 p = Path("librime-1.4.0/src/rime/setup.cc")
 s = p.read_text()
@@ -106,19 +111,24 @@ PY
 
 cmake -S librime-1.4.0 -B "$WORK/build-librime" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" -DENABLE_LOGGING=ON \
+    -DBUILD_TEST=OFF \
     > "$WORK/logs/librime-configure.log" 2>&1
 ninja -C "$WORK/build-librime" > "$WORK/logs/librime-build.log" 2>&1
 ninja -C "$WORK/build-librime" install > "$WORK/logs/librime-install.log" 2>&1
 
+PKG_CONFIG_PATH="$STAGE/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
 cmake -S fcitx-rime -B "$WORK/build-fcitx-rime" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$STAGE" \
     -DRIME_DATA_DIR=/usr/share/rime-data \
     > "$WORK/logs/fcitx-rime-configure.log" 2>&1
 ninja -C "$WORK/build-fcitx-rime" > "$WORK/logs/fcitx-rime-build.log" 2>&1
 
-# 只安装运行期需要的三个文件；fcitx-rime.so 的 RUNPATH 已是 $ORIGIN。
+# 只安装运行期需要的三个文件；随后固定 fcitx-rime.so 的 RUNPATH 为 $ORIGIN。
 rm -f "$OUTPUT/fcitx-rime.so" "$OUTPUT/librime.so.1" "$OUTPUT/librime.so.1.4.0" "$OUTPUT/manifest.json"
 cp -f "$WORK/build-fcitx-rime/src/fcitx-rime.so" "$OUTPUT/fcitx-rime.so"
+# fcitx-rime.so 与随包 librime.so.1 同目录：强制从 $ORIGIN 加载，
+# 避免保留构建机 STAGE 路径或回退到不带 Lua 的系统 librime。
+patchelf --set-rpath '$ORIGIN' "$OUTPUT/fcitx-rime.so"
 cp -f "$STAGE/lib/librime.so.1.4.0" "$OUTPUT/librime.so.1.4.0"
 ln -sfn librime.so.1.4.0 "$OUTPUT/librime.so.1"
 chmod 0755 "$OUTPUT/fcitx-rime.so" "$OUTPUT/librime.so.1.4.0"
