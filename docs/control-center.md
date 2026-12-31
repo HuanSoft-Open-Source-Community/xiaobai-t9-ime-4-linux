@@ -1,6 +1,6 @@
 # 控制中心（t9-settings）
 
-`t9-settings` 是小白 T9 在 Linux 上的日常配置与诊断工具，使用 DTK 原生 Widgets 实现，包含状态概览、T9 设置、皮肤、诊断与修复四个页面，并在同一进程内提供 SNI/DBusMenu 托盘（不额外启动第三程序）；关于信息遵循 DTK 规范，通过标题栏右上角菜单的“关于”打开标准 `DAboutDialog`。
+`t9-settings` 是小白 T9 在 Linux 上的日常配置与诊断工具，使用 DTK 原生 Widgets 实现，包含状态概览、T9 设置、快捷短语、皮肤、诊断与修复五个页面，并在同一进程内提供 SNI/DBusMenu 托盘（不额外启动第三程序）；关于信息遵循 DTK 规范，通过标题栏右上角菜单的“关于”打开标准 `DAboutDialog`。
 
 ## 界面与导航
 
@@ -47,6 +47,14 @@
 - 写入前校验取值，由 `SettingsStore` 保留用户其他 patch 键、注释与换行，经 `FileTransaction` 备份并原子替换；`SettingsService` 按“应用后重新部署 Rime / 重载 fcitx”开关执行后续动作，失败时保留已保存文件并明确提示“已保存/未生效”。
 - “恢复默认”只移除受管键，保留用户其他配置；“重新读取”丢弃未保存修改并从磁盘重载。离线模式禁用写入。
 
+### 快捷短语
+
+- 迁移自早期独立快捷短语面板：固定 9 个槽位（编码 `7661`–`7669`），每行一个短语输入框，留空表示停用该槽位。
+- 词库文件固定为用户 Rime 目录下的 `dicts/xiaobai_quick_phrase.dict.yaml`；读取时解析 `#quick phrase` 标记之后的 `短语<TAB>766<1-9>` 行，保存时保留标记及之前内容并重写 9 个槽位记录，经 `FileTransaction` 原子替换并拒绝符号链接/系统受保护路径。
+- 顶部提供“重新读取”“保存并部署”；保存后委托 `SettingsService::applyQuickPhrases` 复用现有 Rime 部署与 fcitx 重载逻辑（fcitx4 仍按停止→部署→启动处理），部署失败时明确提示“已保留但未生效”，不吞错。
+- 短语校验：去除首尾空白，拒绝制表符、换行等控制字符与 `#` 开头；词库文件缺失时允许保存并自动创建标准模板，缺少 `#quick phrase` 标记时报错且不覆盖原文件；离线或未识别输入法框架时禁用编辑与保存。
+- 方案 `xiaobai_simp.dict.yaml` 通过 `import_tables` 导入该词库；重新部署后即可按编码触发快捷短语。
+
 ### 皮肤
 
 - 顶部显示当前绑定（解析为可读主题名）与“重新读取”；主题列表与离线预览左右并排，首屏可见。
@@ -87,7 +95,7 @@
 ## 命令行
 
 ```text
-t9-settings [--page status|t9|skin|diagnose] [--lang auto|zh_CN|en_US]
+t9-settings [--page status|t9|phrase|skin|diagnose] [--lang auto|zh_CN|en_US]
             [--offline] [--screenshot <PNG>]
 ```
 
@@ -97,11 +105,11 @@ t9-settings [--page status|t9|skin|diagnose] [--lang auto|zh_CN|en_US]
 
 ## 写入边界与安全
 
-- 只写用户 XDG 目录；不修改 `/usr/share` 下任何文件。
+- 只写用户 XDG 目录；不修改 `/usr/share` 下任何文件。快捷短语词库写入用户 Rime 目录 `dicts/xiaobai_quick_phrase.dict.yaml`，部署安装器升级时保留已有用户词条。
 - 不调用全局键盘钩子、evdev/uinput、XTest、xdotool 等输入注入/拦截手段。
 - 外部命令仅限 `rime_deployer --build`、`fcitx5-remote`/`fcitx-remote`、`onboard`/`t9-onboard`、用户级 `gsettings` 与会话 D-Bus 公开接口。
 - 离线/`--screenshot` 下不执行外部命令、不写入用户目录；随包 PNG 图标确保 DTK5 下也不会因 SVG 图标缓存写入 `XDG_CACHE_HOME`。
 
 ## 测试
 
-控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、四页渲染与交互、一键修复、紧凑 UI 契约、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
+控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_quick_phrase_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、一键修复、紧凑 UI 契约、快捷短语词库事务与部署、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。

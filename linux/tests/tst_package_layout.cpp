@@ -373,7 +373,7 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, versionHeader,
                           QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha1\""));
         T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("project(t9linux VERSION 0.1.0.0"));
-        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-3) ")));
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-4) ")));
         T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
 
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -613,6 +613,7 @@ int main(int argc, char **argv)
         const QString fakeLibs = bundleRoot + QStringLiteral("/fakelibs");
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt5Core.so.5"), "qt-core\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtkwidget.so.5"), "dtk-widget\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtkgui.so.5"), "dtk-gui\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libstdc++.so.6"), "libstdcxx\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libc.so.6"), "glibc\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libfcitx-utils.so.0"), "fcitx\n", 0755));
@@ -620,6 +621,8 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2"), "ld\n", 0755));
         const QString fakePlugins = bundleRoot + QStringLiteral("/qtplugins");
         T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/platforms/libqxcb.so"),
+                                elf, 0755));
+        T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/styles/libchameleon.so"),
                                 elf, 0755));
         const QString fakeLdd = bundleRoot + QStringLiteral("/fake-ldd");
         T9_CHECK(ctx, writeScript(fakeLdd, QStringLiteral(
@@ -640,6 +643,10 @@ int main(int argc, char **argv)
             "    printf '\\tlibQt5XcbQpa.so.5 => %7 (0x00007f)\\n'\n"
             "    printf '\\tlibfcitx-core.so.0 => %3 (0x00007f)\\n'\n"
             "    ;;\n"
+            "  */libchameleon.so)\n"
+            "    printf '\\tlibdtkgui.so.5 => %8 (0x00007f)\\n'\n"
+            "    printf '\\tlibdtkwidget.so.5 => %5 (0x00007f)\\n'\n"
+            "    ;;\n"
             "  *) exit 1 ;;\n"
             "esac\n")
             .arg(shellQuote(fakeLibs + QStringLiteral("/libQt5Core.so.5")),
@@ -648,7 +655,8 @@ int main(int argc, char **argv)
                  shellQuote(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2")),
                  shellQuote(fakeLibs + QStringLiteral("/libdtkwidget.so.5")),
                  shellQuote(fakeLibs + QStringLiteral("/libstdc++.so.6")),
-                 shellQuote(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5")))
+                 shellQuote(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5")),
+                 shellQuote(fakeLibs + QStringLiteral("/libdtkgui.so.5")))
             .toUtf8()));
         QProcessEnvironment bundleEnv = baseEnv(bundleRoot);
         bundleEnv.insert(QStringLiteral("T9_LDD"), fakeLdd);
@@ -661,6 +669,7 @@ int main(int argc, char **argv)
         const QString libOut = bundleAppRoot + QStringLiteral("/files/lib/");
         T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5Core.so.5")) == QByteArray("qt-core\n"));
         T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtkwidget.so.5")) == QByteArray("dtk-widget\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtkgui.so.5")) == QByteArray("dtk-gui\n"));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libstdc++.so.6")));
         T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5XcbQpa.so.5")) == QByteArray("qt-xcb-qpa\n"));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libc.so.6")));
@@ -668,6 +677,7 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-utils.so.0")));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-core.so.0")));
         T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/platforms/libqxcb.so")));
+        T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/styles/libchameleon.so")));
         const QString qtConf =
             QString::fromUtf8(readFile(bundleAppRoot + QStringLiteral("/files/bin/qt.conf")));
         T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("[Paths]"));
@@ -676,17 +686,18 @@ int main(int argc, char **argv)
             QString::fromUtf8(readFile(libOut + QStringLiteral("t9linux/bundled-libs.manifest")));
         T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5Core.so.5\t"));
         T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtkwidget.so.5\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtkgui.so.5\t"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libstdc++.so.6"));
         T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5XcbQpa.so.5\t"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libc.so.6"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libfcitx-utils.so.0"));
-        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("bundled 3 libraries"));
+        T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("bundled 4 libraries"));
         RunResult bundledAgain = runTool(bundleScript, {bundleAppRoot, kAppId}, bundleEnv, bundleRoot);
         T9_CHECK(ctx, bundledAgain.started && bundledAgain.exitCode == 0);
         T9_CHECK_EQ(ctx, QDir(bundleAppRoot + QStringLiteral("/files/lib"))
                             .entryList(QStringList() << QStringLiteral("*.so.*"), QDir::Files)
                             .size(),
-                    3);
+                    4);
 
         // 未解析依赖必须失败，且不做部分写入。
         const QString missingRoot = makeFakeAppRoot(

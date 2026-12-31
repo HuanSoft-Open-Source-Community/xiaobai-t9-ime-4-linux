@@ -279,8 +279,8 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
                     QStringLiteral("t9-installer %1（%2）"));
         T9_CHECK_EQ(ctx,
                     QCoreApplication::translate(
-                        "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose）"),
-                    QStringLiteral("Unknown page: %1 (choices: status, t9, skin, diagnose)"));
+                        "SettingsCli", "未知页面：%1（可选：status、t9、phrase、skin、diagnose）"),
+                    QStringLiteral("Unknown page: %1 (choices: status, t9, phrase, skin, diagnose)"));
         // DTK 标题栏菜单与标准关于对话框文案随 --lang 切换。
         T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "About"),
                     QStringLiteral("About"));

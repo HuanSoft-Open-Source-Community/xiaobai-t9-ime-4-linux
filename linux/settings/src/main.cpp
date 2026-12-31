@@ -19,6 +19,7 @@
 
 #include "diagnose_page.h"
 #include "mainwindow.h"
+#include "quick_phrase_page.h"
 #include "settings_instance_activation.h"
 #include "skin_page.h"
 #include "status_page.h"
@@ -86,7 +87,7 @@ int main(int argc, char *argv[])
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(
-        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
+        "SettingsCli", "小白 T9 控制中心：状态概览、T9 设置、快捷短语、皮肤、诊断与修复。所有写入仅发生在用户 XDG 目录。"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -97,7 +98,7 @@ int main(int argc, char *argv[])
         QStringLiteral("path"));
     QCommandLineOption pageOption(
         QStringList{QStringLiteral("page")},
-        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、skin、diagnose（默认 status）。"),
+        QCoreApplication::translate("SettingsCli", "起始页面：status、t9、phrase、skin、diagnose（默认 status）。"),
         QStringLiteral("page"), QStringLiteral("status"));
     QCommandLineOption offlineOption(
         QStringList{QStringLiteral("offline")},
@@ -126,10 +127,11 @@ int main(int argc, char *argv[])
 
     const QString page = parser.value(pageOption);
     static const QStringList pageNames{QStringLiteral("status"), QStringLiteral("t9"),
-                                       QStringLiteral("skin"), QStringLiteral("diagnose")};
+                                       QStringLiteral("phrase"), QStringLiteral("skin"),
+                                       QStringLiteral("diagnose")};
     if (!pageNames.contains(page)) {
         writeStderrLine(QCoreApplication::translate(
-            "SettingsCli", "未知页面：%1（可选：status、t9、skin、diagnose）")
+            "SettingsCli", "未知页面：%1（可选：status、t9、phrase、skin、diagnose）")
                             .arg(page));
         return 2;
     }
@@ -169,6 +171,8 @@ int main(int argc, char *argv[])
                         new t9::StatusPage(paths, offline));
     window.registerPage(QStringLiteral("t9"), QCoreApplication::translate("SettingsCli", "T9 设置"),
                         new t9::T9SettingsPage(paths, offline));
+    window.registerPage(QStringLiteral("phrase"), QCoreApplication::translate("SettingsCli", "快捷短语"),
+                        new t9::QuickPhrasePage(paths, offline));
     window.registerPage(QStringLiteral("skin"), QCoreApplication::translate("SettingsCli", "皮肤"),
                         new t9::SkinPage(paths, offline));
     window.registerPage(QStringLiteral("diagnose"),
