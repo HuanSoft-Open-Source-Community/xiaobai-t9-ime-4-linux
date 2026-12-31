@@ -162,23 +162,49 @@ inline void installThemeMenu(Dtk::Widget::DTitlebar *bar)
     separator->setObjectName(QStringLiteral("t9ThemeSeparator"));
 }
 
+/// 刷新侧栏展开按钮的调色板：将 ButtonText / HighlightedText / WindowText 统一为应用亮暗
+/// 调色板的 ButtonText，使 checked/unchecked 状态下的图标前景色一致，只随应用/系统亮暗变化。
+inline void applySidebarTogglePalette(Dtk::Widget::DIconButton *button)
+{
+    if (!button) {
+        return;
+    }
+    QPalette palette = Dtk::Gui::DGuiApplicationHelper::instance()->applicationPalette();
+    const QColor text = palette.color(QPalette::ButtonText);
+    palette.setColor(QPalette::ButtonText, text);
+    palette.setColor(QPalette::HighlightedText, text);
+    palette.setColor(QPalette::WindowText, text);
+    button->setPalette(palette);
+}
+
 /// 修正 DMainWindow 标题栏左侧侧栏展开按钮的配色语义：DTK5 会将该按钮设为 checkable 并在
 /// 侧栏展开时置为 checked，DStyle 在 State_On 下改用 HighlightedText（高亮前景）绘制图标，
-/// 在浅色侧栏标题栏底色上对比度不足。取消勾选状态后图标只随应用/系统亮暗调色板的 ButtonText
-/// 变色，不再因侧栏展开/收起而切换颜色。
+/// 在浅色侧栏标题栏底色上对比度不足。保留 DTK 的勾选交互（确保收起后仍可再次点击展开），
+/// 改为把按钮调色板的 HighlightedText 与 ButtonText 统一为应用亮暗前景色，图标颜色只随
+/// 应用/系统亮暗变化而不再随侧栏展开/收起变化。
 inline void configureSidebarToggleButton(Dtk::Widget::DMainWindow *window)
 {
     if (!window || !window->titlebar()) {
         return;
     }
+    auto *helper = Dtk::Gui::DGuiApplicationHelper::instance();
     const QList<Dtk::Widget::DIconButton *> buttons =
         window->titlebar()->findChildren<Dtk::Widget::DIconButton *>();
     for (Dtk::Widget::DIconButton *button : buttons) {
         if (!button || button->dciIcon().isNull()) {
             continue;
         }
-        button->setCheckable(false);
-        button->setChecked(false);
+        if (button->property("t9SidebarPaletteBound").toBool()) {
+            continue;
+        }
+        button->setProperty("t9SidebarPaletteBound", true);
+        applySidebarTogglePalette(button);
+        QObject::connect(helper, &Dtk::Gui::DGuiApplicationHelper::applicationPaletteChanged,
+                         button, [button]() { applySidebarTogglePalette(button); });
+        QObject::connect(helper, &Dtk::Gui::DGuiApplicationHelper::paletteTypeChanged,
+                         button, [button](Dtk::Gui::DGuiApplicationHelper::ColorType) {
+                             applySidebarTogglePalette(button);
+                         });
     }
 }
 
