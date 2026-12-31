@@ -170,6 +170,20 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, QFileInfo(installedSettings).isExecutable());
         T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isFile());
         T9_CHECK(ctx, QFileInfo(installedOnboardWrapper).isExecutable());
+        // 公共核心库以共享库随安装树/包分发，不再安装静态归档。
+        bool installedSharedLib = false;
+        for (const QString &candidate : {
+                 prefix + QStringLiteral("/lib/libt9linux.so"),
+                 prefix + QStringLiteral("/lib/") + hostMultiarchTriple()
+                     + QStringLiteral("/libt9linux.so"),
+                 prefix + QStringLiteral("/lib64/libt9linux.so")}) {
+            if (QFileInfo(candidate).isFile()) {
+                installedSharedLib = true;
+                break;
+            }
+        }
+        T9_CHECK(ctx, installedSharedLib);
+        T9_CHECK(ctx, !QFileInfo(prefix + QStringLiteral("/lib/libt9linux.a")).exists());
         T9_CHECK_CONTAINS(ctx, QString::fromUtf8(readFile(installedOnboardWrapper)),
                           QStringLiteral("onboard-background.png"));
         T9_CHECK(ctx, QFileInfo(installedScheme + "/manifest.json").isFile());

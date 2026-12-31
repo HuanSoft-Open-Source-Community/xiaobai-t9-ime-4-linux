@@ -1,6 +1,6 @@
 # 公共核心库（libt9linux）
 
-`libt9linux` 是静态库，为控制中心、安装器与 `t9-onboard` 提供与界面无关的公共能力。源码位于 `linux/src/`，公共头文件位于 `linux/include/t9linux/`。
+`libt9linux` 是共享库（`libt9linux.so`，SONAME `libt9linux.so.0`），为控制中心、安装器与 `t9-onboard` 提供与界面无关的公共能力。源码位于 `linux/src/`，公共头文件位于 `linux/include/t9linux/`。
 
 ## 模块
 

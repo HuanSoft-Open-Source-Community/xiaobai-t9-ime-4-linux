@@ -214,7 +214,7 @@ set(T9_LIB_SOURCES
     src/xdg_paths.cpp
 )
 
-add_library(t9linux STATIC ${T9_LIB_SOURCES})
+add_library(t9linux SHARED ${T9_LIB_SOURCES})
 add_library(t9linux::t9linux ALIAS t9linux)
 
 target_include_directories(t9linux
@@ -235,10 +235,19 @@ target_compile_definitions(t9linux PRIVATE
 )
 target_compile_options(t9linux PRIVATE -Wall -Wextra)
 set_target_properties(t9linux PROPERTIES
+    VERSION "${PROJECT_VERSION}"
+    SOVERSION "${PROJECT_VERSION_MAJOR}"
     POSITION_INDEPENDENT_CODE ON
     AUTOMOC OFF
     AUTOUIC OFF
     AUTORCC OFF
+    # 构建树中的 GUI 可执行文件位于 <build>/{settings,installer}，其 $ORIGIN/../lib
+    # 指向 <build>/lib；与安装后的 <prefix>/bin + <prefix>/lib 布局保持一致。
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    # 随包共享库位于 /opt/apps/<appid>/files/lib：优先从自身目录解析同目录随包 Qt/DTK 库。
+    INSTALL_RPATH "$ORIGIN"
+    BUILD_WITH_INSTALL_RPATH TRUE
+    LINK_FLAGS "-Wl,--disable-new-dtags"
 )
 
 # 构建树图标：未安装运行（ctest、开发目录直接启动）时 <appDir>/../share/icons 指向
@@ -358,7 +367,9 @@ if(T9_INSTALL)
     )
     install(TARGETS t9linux
         EXPORT t9linuxTargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
         INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     )
     install(DIRECTORY include/t9linux
