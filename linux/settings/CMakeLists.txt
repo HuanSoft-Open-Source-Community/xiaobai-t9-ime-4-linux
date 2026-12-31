@@ -12,6 +12,8 @@ set(T9_SETTINGS_CORE_SOURCES
     src/status_page.cpp
     src/diagnose_page.cpp
     src/t9_settings_page.cpp
+    src/quick_phrase_store.cpp
+    src/quick_phrase_page.cpp
     src/skin_theme.cpp
     src/skin_ini.cpp
     src/skin_image.cpp
@@ -62,6 +64,7 @@ if(T9_BUILD_TESTS)
     t9_add_test(tst_settings_core tests/tst_settings_core.cpp ../tests/test_support.cpp)
     t9_add_test(tst_settings_ui tests/tst_settings_ui.cpp ../tests/test_support.cpp)
     t9_add_test(tst_t9_settings_page tests/tst_t9_settings_page.cpp ../tests/test_support.cpp)
+    t9_add_test(tst_quick_phrase_page tests/tst_quick_phrase_page.cpp ../tests/test_support.cpp)
     t9_add_test(tst_skin_store tests/tst_skin_store.cpp ../tests/test_support.cpp)
     t9_add_test(tst_skin_page tests/tst_skin_page.cpp ../tests/test_support.cpp)
     t9_add_test(tst_onboard_background tests/tst_onboard_background.cpp ../tests/test_support.cpp)
@@ -72,6 +75,7 @@ if(T9_BUILD_TESTS)
     target_link_libraries(tst_settings_core PRIVATE t9settings_core)
     target_link_libraries(tst_settings_ui PRIVATE t9settings_core)
     target_link_libraries(tst_t9_settings_page PRIVATE t9settings_core)
+    target_link_libraries(tst_quick_phrase_page PRIVATE t9settings_core)
     target_link_libraries(tst_skin_store PRIVATE t9settings_core)
     target_link_libraries(tst_skin_page PRIVATE t9settings_core)
     target_link_libraries(tst_onboard_background PRIVATE t9settings_core)
@@ -86,7 +90,7 @@ if(T9_BUILD_TESTS)
         add_dependencies(tst_control_center_e2e t9-translations)
     endif()
     # 控件级测试在离屏平台运行；全部测试只写 T9_TEST_TMP。
-    set_tests_properties(tst_settings_ui tst_t9_settings_page tst_skin_page tst_onboard_background PROPERTIES
+    set_tests_properties(tst_settings_ui tst_t9_settings_page tst_quick_phrase_page tst_skin_page tst_onboard_background PROPERTIES
         ENVIRONMENT "T9_TEST_TMP=${T9_TEST_TMP_DIR};QT_QPA_PLATFORM=offscreen"
     )
     set_tests_properties(tst_skin_store tst_tray PROPERTIES

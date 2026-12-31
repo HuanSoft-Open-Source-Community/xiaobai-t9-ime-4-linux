@@ -3,7 +3,8 @@
 # 构建小白 T9 Debian 安装包（/opt/apps/<appid> 布局），支持两种依赖策略：
 #   --no-bundle-deps（默认）：依赖系统提供 Qt/DTK 等运行库，debian/control 保留 shlibs 依赖；
 #   --bundle-deps：将运行期依赖库复制到 /opt/apps/<appid>/files/lib，并将 Qt5/Qt6
-#                  平台/图像/图标插件复制到 files/plugins（含 bin/qt.conf），供 KOS V10/V11
+#                  平台/图像/图标/DTK 样式插件（含 styles/libchameleon.so）复制到
+#                  files/plugins（含 bin/qt.conf），供 KOS V10/V11
 #                  等依赖不完整或版本不一致的系统使用（KOS 自带 fcitx 与图形驱动，不打包它们）。
 # 适用于 UOS 20 / KOS V10（Qt5/DTK5）与 Deepin 25 / KOS V11 / OpenKylin（Qt6/DTK6）：
 # 同一脚本在两条主线分支均可用，通过 --qt/--dtk 选择对应工具链。
@@ -61,7 +62,7 @@ usage() {
   - 实际构建调用 dpkg-buildpackage -us -uc -b；需要 debhelper、dpkg-dev 与对应 Qt/DTK 开发包。
   - 依赖打包步骤使用 ldd 收集 ELF 可执行文件与 Qt 插件的传递依赖，跳过 glibc 核心库、
     动态加载器、GCC C++ 运行库、fcitx 库与 GPU/GL 驱动栈；随包库位于 files/lib，
-    Qt 平台/图像/图标插件位于 files/plugins（配套 bin/qt.conf），二进制通过
+    Qt 平台/图像/图标/DTK 样式插件位于 files/plugins（配套 bin/qt.conf），二进制通过
     RPATH=$ORIGIN/../lib 与随包插件优先加载。
   - --bundle-deps 会同时从 deb 的 shlibs:Depends 中移除已随包复制的库所属包依赖；
     libc6 等基线依赖仍保留。

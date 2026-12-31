@@ -11,6 +11,7 @@
 #include <QStringList>
 
 #include "diagnostics.h"
+#include "quick_phrase_store.h"
 #include "settings_store.h"
 #include "t9linux/environment.h"
 #include "t9linux/xdg_paths.h"
@@ -54,6 +55,9 @@ public:
     /// 保存全部 T9 设置（经 FileTransaction），再按需部署 Rime 与重载 fcitx。
     /// 仅修改 bmzs.txt 时不需要重新部署（t9_code_comment.lua 每次调用直接读取该文件）。
     ApplySettingsResult applySettings(const T9Settings &settings, bool deploy = true, bool reload = true);
+
+    /// 保存快捷短语词库（dicts/xiaobai_quick_phrase.dict.yaml），再按需部署 Rime 与重载 fcitx。
+    ApplySettingsResult applyQuickPhrases(const QuickPhrases &phrases, bool deploy = true, bool reload = true);
 
     /// 仅移除本项目写入的受管 patch 键与 bmzs.txt，保留用户其他补丁内容。
     ApplySettingsResult resetDefaults(bool deploy = true, bool reload = true);

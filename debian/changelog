@@ -1,3 +1,19 @@
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-4) unstable; urgency=medium
+
+  * Bundle the DTK Qt style plugin (styles/libchameleon.so) with the Qt
+    plugins when building with --bundle-deps, so KOS V10 SP1 and other
+    systems without a DTK Qt theme render the native DTK interface instead
+    of falling back to Fusion.
+  * Integrate the standalone quick phrase panel into the control center as
+    the "Quick phrases" page (9 slots, codes 7661-7669): edit the user Rime
+    dictionary dicts/xiaobai_quick_phrase.dict.yaml transactionally, reuse
+    the existing Rime deploy / fcitx reload flow, import the dictionary in
+    xiaobai_simp, and preserve existing user phrases on installer upgrades.
+  * Update control center CLI/page lists, translations, documentation and
+    tests (tst_quick_phrase_page, installer/packaging tests).
+
+ -- 燕戏竹林 <cym666xx@163.com>  Thu, 31 Dec 2026 15:30:00 +0800
+
 cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-3) unstable; urgency=medium
 
   * Fix UOS 20 control center falsely reporting an already running fcitx4 daemon
