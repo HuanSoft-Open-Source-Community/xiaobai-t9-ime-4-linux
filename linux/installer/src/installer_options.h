@@ -25,7 +25,7 @@ struct CliOptions {
     RunMode mode = RunMode::Gui;
     bool json = false;
     bool yes = false;
-    bool force = false;
+    bool force = true;
     bool noOnboard = false;
     bool noDeploy = false;
     bool noReload = false;
