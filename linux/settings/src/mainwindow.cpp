@@ -214,6 +214,7 @@ SettingsWindow::SettingsWindow(const XdgPaths &paths, const QProcessEnvironment 
     setSidebarWidth(200);
     setSidebarVisible(true);
     setSidebarExpanded(true);
+    t9::window_chrome::configureSidebarToggleButton(this);
 
     auto *bar = new QStatusBar(this);
     bar->setObjectName(QStringLiteral("settingsStatusBar"));

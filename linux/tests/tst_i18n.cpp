@@ -288,6 +288,14 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
                     QStringLiteral("Exit"));
         T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Help"),
                     QStringLiteral("Help"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Theme"),
+                    QStringLiteral("Theme"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Light Theme"),
+                    QStringLiteral("Light Theme"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Dark Theme"),
+                    QStringLiteral("Dark Theme"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "System Theme"),
+                    QStringLiteral("System Theme"));
     }
 
     // 3) zh_CN 覆盖：加载中文目录后仍返回中文源串且 QTranslator 正常安装。
@@ -308,6 +316,14 @@ void testRuntimeLoading(Context &ctx, const QString &root, const QString &buildT
                     QStringLiteral("退出"));
         T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Help"),
                     QStringLiteral("帮助"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Theme"),
+                    QStringLiteral("主题"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Light Theme"),
+                    QStringLiteral("浅色"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "Dark Theme"),
+                    QStringLiteral("深色"));
+        T9_CHECK_EQ(ctx, QCoreApplication::translate("TitleBarMenu", "System Theme"),
+                    QStringLiteral("跟随系统"));
         T9_CHECK_EQ(ctx, QCoreApplication::translate("DAboutDialog", "%1 is released under %2"),
                     QStringLiteral("%1遵循%2协议发布"));
     }

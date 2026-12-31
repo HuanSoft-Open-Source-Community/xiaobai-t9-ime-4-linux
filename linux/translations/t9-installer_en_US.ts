@@ -2040,7 +2040,19 @@ This requires neither developer mode nor administrator authorization. Continue?<
             <source>Theme</source>
             <translation>Theme</translation>
         </message>
-    </context>
+        <message>
+        <source>Light Theme</source>
+        <translation>Light Theme</translation>
+    </message>
+    <message>
+        <source>Dark Theme</source>
+        <translation>Dark Theme</translation>
+    </message>
+    <message>
+        <source>System Theme</source>
+        <translation>System Theme</translation>
+    </message>
+</context>
     <context>
         <name>DAboutDialog</name>
         <message>
