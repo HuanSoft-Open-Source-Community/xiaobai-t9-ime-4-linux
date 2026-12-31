@@ -2255,6 +2255,17 @@ void testFcitx4Themes(Context &ctx)
     T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/fcitx4-next.png")).isFile());
     T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/t9-active.png")).isFile());
     T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/t9-bar.png")).isFile());
+    // Kylin fcitx4 4.2.9.8 的 skin.desc 将 SkinTrayIcon/Inactive22..128 定义为必填项，
+    // 缺失会导致整份 fcitx_skin.conf 校验失败并回退默认皮肤。
+    const QStringList trayKeys = {
+        QStringLiteral("22"), QStringLiteral("24"), QStringLiteral("32"), QStringLiteral("48"),
+        QStringLiteral("64"), QStringLiteral("96"), QStringLiteral("128"),
+    };
+    for (const QString &size : trayKeys) {
+        T9_CHECK_CONTAINS(ctx, contrastSkinConf,
+                          QStringLiteral("Inactive%1=t9-inactive%1.png").arg(size));
+        T9_CHECK(ctx, QFileInfo(contrastDir + QStringLiteral("/t9-inactive%1.png").arg(size)).isFile());
+    }
 
     // fcitx4 不支持深浅色配对。
     const SkinOperationResult pair = f.store.applyThemePair(QStringLiteral("xiaobai-t9-qinglang-light"),

@@ -1974,17 +1974,38 @@ bool writeFcitx4Companion(const SkinTheme &theme, const SkinRecipeSet &recipes,
     const QString ink = valueOr("InputPanel/NormalColor", QStringLiteral("#000000ff"));
     const QString accent = valueOr("InputPanel/HighlightCandidateColor", QStringLiteral("#ffffffff"));
     const QString background = valueOr("InputPanel/Background/Color", QStringLiteral("#ffffffff"));
+    const QString inkFallback = QStringLiteral("#000000ff");
     const QImage activeIcon = solidIcon(accent, QStringLiteral("#ffffffff"), 22);
-    const QImage inactiveIcon = solidIcon(ink, QStringLiteral("#000000ff"), 22);
+    const QImage inactiveIcon = solidIcon(ink, inkFallback, 22);
     const QImage barImage = solidIcon(background, QStringLiteral("#ffffffff"), 8);
     if (!writeCompanionPng(dir, QStringLiteral("t9-active.png"), activeIcon, error)
         || !writeCompanionPng(dir, QStringLiteral("t9-inactive.png"), inactiveIcon, error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive22.png"), inactiveIcon, error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive24.png"),
+                              solidIcon(ink, inkFallback, 24), error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive32.png"),
+                              solidIcon(ink, inkFallback, 32), error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive48.png"),
+                              solidIcon(ink, inkFallback, 48), error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive64.png"),
+                              solidIcon(ink, inkFallback, 64), error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive96.png"),
+                              solidIcon(ink, inkFallback, 96), error)
+        || !writeCompanionPng(dir, QStringLiteral("t9-inactive128.png"),
+                              solidIcon(ink, inkFallback, 128), error)
         || !writeCompanionPng(dir, QStringLiteral("t9-en.png"), inactiveIcon, error)
         || !writeCompanionPng(dir, QStringLiteral("t9-bar.png"), barImage, error)) {
         return false;
     }
     images.active = QStringLiteral("t9-active.png");
     images.inactive = QStringLiteral("t9-inactive.png");
+    images.inactive22 = QStringLiteral("t9-inactive22.png");
+    images.inactive24 = QStringLiteral("t9-inactive24.png");
+    images.inactive32 = QStringLiteral("t9-inactive32.png");
+    images.inactive48 = QStringLiteral("t9-inactive48.png");
+    images.inactive64 = QStringLiteral("t9-inactive64.png");
+    images.inactive96 = QStringLiteral("t9-inactive96.png");
+    images.inactive128 = QStringLiteral("t9-inactive128.png");
     images.eng = QStringLiteral("t9-en.png");
     images.bar = QStringLiteral("t9-bar.png");
 

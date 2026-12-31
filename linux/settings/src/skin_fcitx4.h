@@ -17,6 +17,13 @@ struct Fcitx4SkinImages {
     QString next;
     QString active;
     QString inactive;
+    QString inactive22;
+    QString inactive24;
+    QString inactive32;
+    QString inactive48;
+    QString inactive64;
+    QString inactive96;
+    QString inactive128;
     QString eng;
     QString bar;
     int panelLeft = 0;

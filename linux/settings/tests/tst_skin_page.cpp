@@ -343,6 +343,12 @@ int main(int argc, char **argv)
     writeFile(badPngPath, QByteArray("this is not a png"));
     const QString goodPngPath = f.root + QStringLiteral("/solid.png");
     writeFile(goodPngPath, pngBytes(28, 28, QColor(0xe6, 0x7e, 0x22, 0xff)));
+    const QString goodJpgPath = f.root + QStringLiteral("/solid.jpg");
+    {
+        QImage jpeg(28, 28, QImage::Format_RGB32);
+        jpeg.fill(QColor(0x22, 0x7e, 0xe6));
+        T9_CHECK(ctx, jpeg.save(goodJpgPath, "JPG"));
+    }
 
     // =====================================================================================
     // A. 离线页：仅浏览与离线预览；不写盘、不重载、不触发环境变更
@@ -621,13 +627,13 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, page.previewError().isEmpty());
         T9_CHECK(ctx, pixelDiff(nativePreview, page.previewImage()) > 100);
 
-        // 选择非 PNG 文件：被拒绝，不修改草稿。
+        // 选择损坏的 .png 文件：被拒绝，不修改草稿。
         chooserQueue << badPngPath;
         clickButton(&page, QStringLiteral("skinRolePng0"));
         T9_CHECK(ctx, lastMessage(messages).startsWith(QStringLiteral("fail:")));
-        T9_CHECK(ctx, lastMessage(messages).contains(QStringLiteral("选择 PNG")));
+        T9_CHECK(ctx, lastMessage(messages).contains(QStringLiteral("选择图片")));
         T9_CHECK(ctx, page.currentDraft().customImages[0].data.isEmpty());
-        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("[失败] 选择 PNG")));
+        T9_CHECK(ctx, hasLabelContaining(&page, QStringLiteral("[失败] 选择图片")));
 
         // 选择有效 PNG：写入内存草稿，预览更新。
         chooserQueue << goodPngPath;
@@ -645,6 +651,17 @@ int main(int argc, char **argv)
         const int msgCountBeforeCancel = messages.size();
         clickButton(&page, QStringLiteral("skinRolePng0"));
         T9_CHECK_EQ(ctx, messages.size(), msgCountBeforeCancel);
+
+        // 选择常见非 PNG 图片：经系统 ffmpeg 转为 PNG 后进入草稿并可预览。
+        chooserQueue << goodJpgPath;
+        clickButton(&page, QStringLiteral("skinRolePng0"));
+        T9_CHECK(ctx, lastMessage(messages).startsWith(QStringLiteral("ok:")));
+        T9_CHECK(ctx, lastMessage(messages).contains(QStringLiteral("已转换为 PNG")));
+        T9_CHECK_EQ(ctx, page.currentDraft().customImages[0].fileName, QStringLiteral("solid.png"));
+        T9_CHECK(ctx, page.currentDraft().customImages[0].data.startsWith(
+                           QByteArray("\x89PNG\r\n\x1a\n", 8)));
+        T9_CHECK(ctx, page.previewError().isEmpty());
+        T9_CHECK(ctx, pixelDiff(nativePreview, page.previewImage()) > 100);
 
         // ---- 重置单个图片组：恢复读取时设置，草稿回到干净态 ----
         T9_CHECK(ctx, buttonEnabled(&page, QStringLiteral("skinRoleReset0")));
@@ -1505,9 +1522,15 @@ int main(int argc, char **argv)
         const QString bgPng1 = f.root + QStringLiteral("/onboard-1.png");
         const QString bgPng2 = f.root + QStringLiteral("/onboard-2.png");
         const QString bgBad = f.root + QStringLiteral("/onboard-bad.png");
+        const QString bgJpg = f.root + QStringLiteral("/onboard-photo.jpg");
         writeFile(bgPng1, pngBytes(320, 200, QColor(0x33, 0x99, 0xcc, 0xff)));
         writeFile(bgPng2, pngBytes(64, 64, QColor(0xcc, 0x66, 0x33, 0xff)));
         writeFile(bgBad, QByteArray("not a png"));
+        {
+            QImage jpeg(320, 200, QImage::Format_RGB32);
+            jpeg.fill(QColor(0xcc, 0x99, 0x33));
+            T9_CHECK(ctx, jpeg.save(bgJpg, "JPG"));
+        }
         QFile::remove(bgPath);
 
         // F1. 离线页：状态与说明可见、写入按钮禁用并给出离线提示；不写盘。
@@ -1572,7 +1595,7 @@ int main(int argc, char **argv)
             clickButton(&page, QStringLiteral("skinOnboardChooseButton"));
             T9_CHECK_EQ(ctx, chooserCalls.size(), 1);
             T9_CHECK(ctx, !chooserCalls.isEmpty() && chooserCalls.last().startsWith(QStringLiteral("file:")));
-            T9_CHECK(ctx, !chooserCalls.isEmpty() && chooserCalls.last().contains(QStringLiteral("PNG")));
+            T9_CHECK(ctx, !chooserCalls.isEmpty() && chooserCalls.last().contains(QStringLiteral("图片")));
             T9_CHECK_EQ(ctx, messages.size(), 0);
             T9_CHECK(ctx, !QFileInfo::exists(bgPath));
             T9_CHECK_EQ(ctx, envChanges, 0);
@@ -1632,6 +1655,16 @@ int main(int argc, char **argv)
             T9_CHECK_EQ(ctx,
                         QDir(bgDir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name),
                         QStringList() << QStringLiteral("onboard-background.png"));
+
+            // 常见非 PNG 图片：经系统 ffmpeg 转为 PNG 后写入背景。
+            chooserResult = bgJpg;
+            clickButton(&page, QStringLiteral("skinOnboardChooseButton"));
+            T9_CHECK(ctx, lastMessage(messages).startsWith(QStringLiteral("ok:")));
+            T9_CHECK(ctx, lastMessage(messages).contains(QStringLiteral("转换为 PNG")));
+            T9_CHECK(ctx, readFile(bgPath).startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8)));
+            T9_CHECK(ctx, page.onboardStatus().state == OnboardBackgroundStatus::State::Present);
+            T9_CHECK(ctx, !page.onboardStatus().preview.isNull());
+            T9_CHECK_EQ(ctx, page.onboardStatus().preview.size(), QSize(160, 100));
 
             // 外部符号链接：状态不可用且不读链接目标；清除按钮可用，点清除只删链接。
             const QString elsewhere = f.root + QStringLiteral("/onboard-elsewhere.png");

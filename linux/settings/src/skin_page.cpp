@@ -32,11 +32,14 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPixmap>
+#include <QProcess>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStandardItemModel>
+#include <QStandardPaths>
 #include <QStyle>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -76,6 +79,122 @@ constexpr int kPreviewLabelHeight = 218;
 constexpr int kOnboardPreviewWidth = 160;
 constexpr int kOnboardPreviewHeight = 100;
 constexpr int kRoleNone = -1;
+
+struct LoadedImage {
+    QByteArray pngBytes;
+    QString fileName;
+    bool converted = false;
+};
+
+const QStringList &supportedImageSuffixes()
+{
+    static const QStringList suffixes = {
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
+        QStringLiteral("webp"), QStringLiteral("bmp"), QStringLiteral("gif"),
+        QStringLiteral("tif"), QStringLiteral("tiff"),
+    };
+    return suffixes;
+}
+
+/// 选择图片统一入口：PNG 直接校验读取；常见格式通过系统 ffmpeg 转为 PNG 后再按同一规则校验。
+bool loadImageForSkin(const QString &sourcePath, LoadedImage *result, QString *error)
+{
+    auto fail = [error](const QString &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    if (!result) {
+        return fail(QStringLiteral("输出参数为空"));
+    }
+    const QFileInfo info(sourcePath);
+    if (info.isSymLink()) {
+        return fail(QStringLiteral("拒绝符号链接图片文件"));
+    }
+    if (!info.exists() || !info.isFile()) {
+        return fail(QStringLiteral("图片文件不存在或不是常规文件"));
+    }
+    const QString suffix = info.suffix().toLower();
+    if (!supportedImageSuffixes().contains(suffix)) {
+        return fail(QStringLiteral("不支持的图片格式“%1”；支持 PNG、JPG/JPEG、WebP、BMP、GIF、TIFF")
+                        .arg(suffix.isEmpty() ? info.fileName() : suffix));
+    }
+    if (suffix == QLatin1String("png")) {
+        QString validateError;
+        if (!SkinStore::validatePngFile(sourcePath, &validateError)) {
+            return fail(validateError);
+        }
+        QFile file(sourcePath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return fail(QStringLiteral("无法读取图片文件：%1").arg(file.errorString()));
+        }
+        const QByteArray bytes = file.readAll();
+        file.close();
+        if (bytes.isEmpty()) {
+            return fail(QStringLiteral("图片文件为空"));
+        }
+        result->pngBytes = bytes;
+        result->fileName = info.fileName();
+        result->converted = false;
+        return true;
+    }
+
+    QString ffmpeg = qEnvironmentVariable("T9_FFMPEG").trimmed();
+    if (ffmpeg.isEmpty()) {
+        ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+    }
+    if (ffmpeg.isEmpty()) {
+        return fail(QStringLiteral("未找到系统 ffmpeg，无法转换非 PNG 图片"));
+    }
+    QTemporaryDir tempDir(QDir::tempPath() + QStringLiteral("/t9-image-convert-XXXXXX"));
+    if (!tempDir.isValid()) {
+        return fail(QStringLiteral("无法创建图片转换临时目录：%1").arg(tempDir.errorString()));
+    }
+    const QString outputPath = tempDir.filePath(QStringLiteral("converted.png"));
+    QProcess process;
+    process.setProgram(ffmpeg);
+    process.setArguments({
+        QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-nostdin"), QStringLiteral("-y"),
+        QStringLiteral("-i"), sourcePath,
+        QStringLiteral("-frames:v"), QStringLiteral("1"),
+        QStringLiteral("-f"), QStringLiteral("image2"),
+        QStringLiteral("-c:v"), QStringLiteral("png"), outputPath,
+    });
+    process.start();
+    if (!process.waitForStarted(3000)) {
+        return fail(QStringLiteral("无法启动 ffmpeg：%1").arg(process.errorString()));
+    }
+    if (!process.waitForFinished(15000)) {
+        process.kill();
+        process.waitForFinished(2000);
+        return fail(QStringLiteral("ffmpeg 转换图片超时"));
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        return fail(detail.isEmpty()
+                        ? QStringLiteral("ffmpeg 转换图片失败（退出码 %1）").arg(process.exitCode())
+                        : QStringLiteral("ffmpeg 转换图片失败：%1").arg(detail));
+    }
+    QString validateError;
+    if (!SkinStore::validatePngFile(outputPath, &validateError)) {
+        return fail(QStringLiteral("转换后的 PNG 无效：%1").arg(validateError));
+    }
+    QFile file(outputPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return fail(QStringLiteral("无法读取转换后的 PNG：%1").arg(file.errorString()));
+    }
+    const QByteArray bytes = file.readAll();
+    file.close();
+    if (bytes.isEmpty()) {
+        return fail(QStringLiteral("转换后的 PNG 为空"));
+    }
+    result->pngBytes = bytes;
+    result->fileName = info.completeBaseName() + QStringLiteral(".png");
+    result->converted = true;
+    return true;
+}
 
 /// 可在皮肤页中编辑的 fcitx5 classicui 颜色项。
 /// syncRole 非 -1 时表示该键同时是图片组的填充色（保存/预览时会与配方 fill 同步）。
@@ -1373,7 +1492,7 @@ void SkinPage::updateRoleEditors()
         if (rolePngBtn_[index]) {
             rolePngBtn_[index]->setEnabled(editable && customMode);
             rolePngBtn_[index]->setToolTip(customMode
-                                               ? tr("选择 PNG 图片（≤2 MiB、≤4096×4096）")
+                                               ? tr("选择图片（PNG/JPG/JPEG/WebP/BMP/GIF/TIFF；非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096）")
                                                : tr("仅“自定义 PNG”模式可选择图片"));
         }
         if (roleResetBtn_[index]) {
@@ -2370,32 +2489,28 @@ void SkinPage::chooseRolePng(int role)
     if (draft_.modes[index] != SkinImageMode::Custom) {
         return;
     }
-    const QString path = choosePath(false, tr("选择 PNG 图片（%1）").arg(roleDisplayName(role)), paths_.home(),
-                                    tr("PNG 图片 (*.png)"));
+    const QString path = choosePath(false, tr("选择图片（%1）").arg(roleDisplayName(role)), paths_.home(),
+                                    tr("图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)"));
     if (path.isEmpty()) {
         return;
     }
+    LoadedImage loaded;
     QString error;
-    if (!SkinStore::validatePngFile(path, &error)) {
-        const QString text = tr("[失败] 选择 PNG：%1").arg(error);
+    if (!loadImageForSkin(path, &loaded, &error)) {
+        const QString text = tr("[失败] 选择图片：%1").arg(error);
         showResult(text, false);
         emitMessage(text, false);
         return;
     }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        const QString text = tr("[失败] 选择 PNG：无法读取 %1（%2）").arg(path, file.errorString());
-        showResult(text, false);
-        emitMessage(text, false);
-        return;
-    }
-    const QByteArray bytes = file.readAll();
-    file.close();
     SkinCustomImage &ci = draft_.customImages[index];
-    ci.data = bytes;
+    ci.data = loaded.pngBytes;
     ci.sourcePath = path;
-    ci.fileName = QFileInfo(path).fileName();
-    const QString text = tr("[成功] 已为图片组“%1”选择 PNG：%2（尚未保存）").arg(roleDisplayName(role), ci.fileName);
+    ci.fileName = loaded.fileName;
+    const QString text = loaded.converted
+        ? tr("[成功] 已为图片组“%1”选择图片：%2（已转换为 PNG，尚未保存）")
+              .arg(roleDisplayName(role), ci.fileName)
+        : tr("[成功] 已为图片组“%1”选择图片：%2（尚未保存）")
+              .arg(roleDisplayName(role), ci.fileName);
     showResult(text, true);
     emitMessage(text, true);
     updateRoleEditors();
@@ -2542,8 +2657,8 @@ void SkinPage::updateOnboardActions()
     if (onboardChooseBtn_) {
         onboardChooseBtn_->setEnabled(canWrite);
         onboardChooseBtn_->setToolTip(canWrite
-                                          ? tr("选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝），"
-                                               "校验后原子替换背景文件。")
+                                          ? tr("选择 PNG/JPG/JPEG/WebP/BMP/GIF/TIFF 图片（非 PNG 经系统 ffmpeg 转换，"
+                                               "结果 ≤2 MiB、≤4096×4096；符号链接会被拒绝），校验后原子替换背景文件。")
                                           : disabledReason);
     }
     if (onboardClearBtn_) {
@@ -2575,19 +2690,30 @@ void SkinPage::chooseOnboardPng()
         emitMessage(text, false);
         return;
     }
-    const QString source = choosePath(false, tr("选择软键盘背景 PNG"), paths_.home(), tr("PNG 图片 (*.png)"));
+    const QString source = choosePath(false, tr("选择软键盘背景图片"), paths_.home(),
+                                      tr("图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)"));
     if (source.isEmpty()) {
         return;
     }
+    LoadedImage loaded;
     QString error;
-    if (!background_.save(source, &error)) {
+    if (!loadImageForSkin(source, &loaded, &error)) {
+        const QString text = tr("[失败] 设置软键盘背景：%1").arg(error);
+        showResult(text, false);
+        emitMessage(text, false);
+        return;
+    }
+    if (!background_.savePngBytes(loaded.pngBytes, &error)) {
         const QString text = tr("[失败] 设置软键盘背景：%1").arg(error);
         showResult(text, false);
         emitMessage(text, false);
         return;
     }
     refreshOnboard();
-    const QString text = tr("[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）").arg(QFileInfo(source).fileName());
+    const QString text = loaded.converted
+        ? tr("[成功] 已设置软键盘背景：%1（由 %2 转换为 PNG，重启 Onboard 后生效）")
+              .arg(loaded.fileName, QFileInfo(source).fileName())
+        : tr("[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）").arg(loaded.fileName);
     showResult(text, true);
     emitMessage(text, true);
 }
