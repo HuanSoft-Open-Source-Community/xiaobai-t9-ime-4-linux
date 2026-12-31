@@ -2987,4 +2987,30 @@
         <translation>已打开控制中心</translation>
     </message>
 </context>
+<context>
+    <name>TitleBarMenu</name>
+    <message>
+        <source>About</source>
+        <translation>关于</translation>
+    </message>
+    <message>
+        <source>Exit</source>
+        <translation>退出</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>帮助</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>主题</translation>
+    </message>
+</context>
+<context>
+    <name>DAboutDialog</name>
+    <message>
+        <source>%1 is released under %2</source>
+        <translation>%1遵循%2协议发布</translation>
+    </message>
+</context>
 </TS>
