@@ -231,6 +231,8 @@ int main(int argc, char **argv)
     const QString bundleScript = repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh");
     const QString filterScript = repoRoot + QStringLiteral("/linux/scripts/filter-bundled-shlibdeps.sh");
     const QString debBuildScript = repoRoot + QStringLiteral("/linux/scripts/build-deb.sh");
+    const QString vendoredDtkTheme =
+        repoRoot + QStringLiteral("/linux/vendor/dtk-theme/qt6/styles/libchameleon.so");
     const QString resources = repoRoot + QStringLiteral("/linux/resources");
     T9_CHECK(ctx, QFileInfo(repoRoot).isDir());
     T9_CHECK(ctx, QFileInfo(stageScript).isFile() && QFileInfo(stageScript).isExecutable());
@@ -373,7 +375,13 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, versionHeader,
                           QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha1\""));
         T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("project(t9linux VERSION 0.1.0.0"));
-        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-4) ")));
+        T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("add_library(t9linux SHARED "));
+        T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("LIBRARY DESTINATION \"${CMAKE_INSTALL_LIBDIR}\""));
+        const QString bundleScriptText =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh")));
+        T9_CHECK_CONTAINS(ctx, bundleScriptText, QStringLiteral("linux/vendor/dtk-theme/qt"));
+        T9_CHECK(ctx, QFileInfo(vendoredDtkTheme).isFile());
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-5) ")));
         T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
 
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -383,6 +391,8 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-3+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: debian/*"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/rime-lua/librime-lua-1.4.0.patch"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/dtk-theme/qt6/styles/libchameleon.so"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: LGPL-3+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-2+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("GPL-3.0-or-later"));
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -611,52 +621,50 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, writeFile(bundleAppRoot + QStringLiteral("/files/bin/t9-settings"), elf, 0755));
         T9_CHECK(ctx, writeFile(bundleAppRoot + QStringLiteral("/files/bin/t9-installer"), elf, 0755));
         const QString fakeLibs = bundleRoot + QStringLiteral("/fakelibs");
-        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt5Core.so.5"), "qt-core\n", 0755));
-        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtkwidget.so.5"), "dtk-widget\n", 0755));
-        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtkgui.so.5"), "dtk-gui\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt6Core.so.6"), "qt-core\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtk6widget.so.6"), "dtk-widget\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libdtk6gui.so.6"), "dtk-gui\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libstdc++.so.6"), "libstdcxx\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libc.so.6"), "glibc\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libfcitx-utils.so.0"), "fcitx\n", 0755));
-        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5"), "qt-xcb-qpa\n", 0755));
+        T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/libQt6XcbQpa.so.6"), "qt-xcb-qpa\n", 0755));
         T9_CHECK(ctx, writeFile(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2"), "ld\n", 0755));
         const QString fakePlugins = bundleRoot + QStringLiteral("/qtplugins");
         T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/platforms/libqxcb.so"),
-                                elf, 0755));
-        T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/styles/libchameleon.so"),
                                 elf, 0755));
         const QString fakeLdd = bundleRoot + QStringLiteral("/fake-ldd");
         T9_CHECK(ctx, writeScript(fakeLdd, QStringLiteral(
             "case \"$1\" in\n"
             "  */t9-settings)\n"
             "    printf '\\tlinux-vdso.so.1 (0x00007fff)\\n'\n"
-            "    printf '\\tlibQt5Core.so.5 => %1 (0x00007f)\\n'\n"
+            "    printf '\\tlibQt6Core.so.6 => %1 (0x00007f)\\n'\n"
             "    printf '\\tlibc.so.6 => %2 (0x00007f)\\n'\n"
             "    printf '\\tlibfcitx-utils.so.0 => %3 (0x00007f)\\n'\n"
             "    printf '\\t%4 (0x00007f)\\n'\n"
             "    ;;\n"
             "  */t9-installer)\n"
-            "    printf '\\tlibdtkwidget.so.5 => %5 (0x00007f)\\n'\n"
+            "    printf '\\tlibdtk6widget.so.6 => %5 (0x00007f)\\n'\n"
             "    printf '\\tlibstdc++.so.6 => %6 (0x00007f)\\n'\n"
-            "    printf '\\tlibQt5Core.so.5 => %1 (0x00007f)\\n'\n"
+            "    printf '\\tlibQt6Core.so.6 => %1 (0x00007f)\\n'\n"
             "    ;;\n"
             "  */libqxcb.so)\n"
-            "    printf '\\tlibQt5XcbQpa.so.5 => %7 (0x00007f)\\n'\n"
+            "    printf '\\tlibQt6XcbQpa.so.6 => %7 (0x00007f)\\n'\n"
             "    printf '\\tlibfcitx-core.so.0 => %3 (0x00007f)\\n'\n"
             "    ;;\n"
             "  */libchameleon.so)\n"
-            "    printf '\\tlibdtkgui.so.5 => %8 (0x00007f)\\n'\n"
-            "    printf '\\tlibdtkwidget.so.5 => %5 (0x00007f)\\n'\n"
+            "    printf '\\tlibdtk6gui.so.6 => %8 (0x00007f)\\n'\n"
+            "    printf '\\tlibdtk6widget.so.6 => %5 (0x00007f)\\n'\n"
             "    ;;\n"
             "  *) exit 1 ;;\n"
             "esac\n")
-            .arg(shellQuote(fakeLibs + QStringLiteral("/libQt5Core.so.5")),
+            .arg(shellQuote(fakeLibs + QStringLiteral("/libQt6Core.so.6")),
                  shellQuote(fakeLibs + QStringLiteral("/libc.so.6")),
                  shellQuote(fakeLibs + QStringLiteral("/libfcitx-utils.so.0")),
                  shellQuote(fakeLibs + QStringLiteral("/ld-linux-x86-64.so.2")),
-                 shellQuote(fakeLibs + QStringLiteral("/libdtkwidget.so.5")),
+                 shellQuote(fakeLibs + QStringLiteral("/libdtk6widget.so.6")),
                  shellQuote(fakeLibs + QStringLiteral("/libstdc++.so.6")),
-                 shellQuote(fakeLibs + QStringLiteral("/libQt5XcbQpa.so.5")),
-                 shellQuote(fakeLibs + QStringLiteral("/libdtkgui.so.5")))
+                 shellQuote(fakeLibs + QStringLiteral("/libQt6XcbQpa.so.6")),
+                 shellQuote(fakeLibs + QStringLiteral("/libdtk6gui.so.6")))
             .toUtf8()));
         QProcessEnvironment bundleEnv = baseEnv(bundleRoot);
         bundleEnv.insert(QStringLiteral("T9_LDD"), fakeLdd);
@@ -667,28 +675,30 @@ int main(int argc, char **argv)
             reportFailure("bundle-app-deps", bundled);
         }
         const QString libOut = bundleAppRoot + QStringLiteral("/files/lib/");
-        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5Core.so.5")) == QByteArray("qt-core\n"));
-        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtkwidget.so.5")) == QByteArray("dtk-widget\n"));
-        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtkgui.so.5")) == QByteArray("dtk-gui\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt6Core.so.6")) == QByteArray("qt-core\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtk6widget.so.6")) == QByteArray("dtk-widget\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libdtk6gui.so.6")) == QByteArray("dtk-gui\n"));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libstdc++.so.6")));
-        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt5XcbQpa.so.5")) == QByteArray("qt-xcb-qpa\n"));
+        T9_CHECK(ctx, readFile(libOut + QStringLiteral("libQt6XcbQpa.so.6")) == QByteArray("qt-xcb-qpa\n"));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libc.so.6")));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("ld-linux-x86-64.so.2")));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-utils.so.0")));
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-core.so.0")));
         T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/platforms/libqxcb.so")));
         T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/styles/libchameleon.so")));
+        T9_CHECK(ctx, readFile(bundleAppRoot + QStringLiteral("/files/plugins/styles/libchameleon.so"))
+                           == readFile(vendoredDtkTheme));
         const QString qtConf =
             QString::fromUtf8(readFile(bundleAppRoot + QStringLiteral("/files/bin/qt.conf")));
         T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("[Paths]"));
         T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("Plugins = plugins"));
         const QString manifest =
             QString::fromUtf8(readFile(libOut + QStringLiteral("t9linux/bundled-libs.manifest")));
-        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5Core.so.5\t"));
-        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtkwidget.so.5\t"));
-        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtkgui.so.5\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt6Core.so.6\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtk6widget.so.6\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libdtk6gui.so.6\t"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libstdc++.so.6"));
-        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt5XcbQpa.so.5\t"));
+        T9_CHECK_CONTAINS(ctx, manifest, QStringLiteral("libQt6XcbQpa.so.6\t"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libc.so.6"));
         T9_CHECK_NOT_CONTAINS(ctx, manifest, QStringLiteral("libfcitx-utils.so.0"));
         T9_CHECK_CONTAINS(ctx, bundled.standardOutput, QStringLiteral("bundled 4 libraries"));
@@ -712,6 +722,21 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, missing.started && missing.exitCode != 0);
         T9_CHECK_CONTAINS(ctx, missing.standardError, QStringLiteral("未解析"));
         T9_CHECK(ctx, !QFileInfo::exists(missingRoot + QStringLiteral("/files/lib/libMissing.so.1")));
+
+        // 系统与仓库都缺少 DTK 样式插件时必须失败，避免静默打出无主题包。
+        const QString missingThemeRoot = makeFakeAppRoot(
+            bundleRoot + QStringLiteral("/missing-theme/opt/apps"), repoRoot);
+        T9_CHECK(ctx, writeFile(missingThemeRoot + QStringLiteral("/files/bin/t9-settings"), elf, 0755));
+        const QString emptyThemeDir = bundleRoot + QStringLiteral("/empty-dtk-theme");
+        QDir().mkpath(emptyThemeDir);
+        QProcessEnvironment missingThemeEnv = baseEnv(bundleRoot);
+        missingThemeEnv.insert(QStringLiteral("T9_LDD"), fakeLdd);
+        missingThemeEnv.insert(QStringLiteral("T9_QT_PLUGIN_DIR"), fakePlugins);
+        missingThemeEnv.insert(QStringLiteral("T9_DTK_THEME_DIR"), emptyThemeDir);
+        RunResult missingTheme = runTool(bundleScript, {missingThemeRoot, kAppId},
+                                         missingThemeEnv, bundleRoot);
+        T9_CHECK(ctx, missingTheme.started && missingTheme.exitCode != 0);
+        T9_CHECK_CONTAINS(ctx, missingTheme.standardError, QStringLiteral("Chameleon"));
     }
 
     // 6) 依赖打包后的 shlibs:Depends 过滤：移除随包库所属包，保留 glibc 与未打包的 fcitx
@@ -720,19 +745,19 @@ int main(int argc, char **argv)
         const QString substvars = filterRoot + QStringLiteral("/pkg.substvars");
         const QString manifest = filterRoot + QStringLiteral("/bundled-libs.manifest");
         T9_CHECK(ctx, writeFile(substvars,
-            "shlibs:Depends=libc6 (>= 2.28), libqt5core5a (>= 5.11.3), "
-            "libdtkwidget5 (>= 5.6), libstdc++6 (>= 5), libfcitx-utils0 (>= 0.9)\n"
+            "shlibs:Depends=libc6 (>= 2.28), libqt6core6 (>= 6.8.0), "
+            "libdtk6widget (>= 6.7), libstdc++6 (>= 5), libfcitx-utils0 (>= 0.9)\n"
             "misc:Depends=foo\n"));
         T9_CHECK(ctx, writeFile(manifest,
             "# Bundled runtime libraries\n"
-            "libQt5Core.so.5\t/fake/libQt5Core.so.5\n"
-            "libdtkwidget.so.5\t/fake/libdtkwidget.so.5\n"
+            "libQt6Core.so.6\t/fake/libQt6Core.so.6\n"
+            "libdtk6widget.so.6\t/fake/libdtk6widget.so.6\n"
             "libstdc++.so.6\t/fake/libstdc++.so.6\n"));
         const QString fakeDpkg = filterRoot + QStringLiteral("/fake-dpkg");
         T9_CHECK(ctx, writeScript(fakeDpkg, QStringLiteral(
             "case \"$2\" in\n"
-            "  */libQt5Core.so.5) printf 'libqt5core5a:amd64: %s\\n' \"$2\" ;;\n"
-            "  */libdtkwidget.so.5) printf 'libdtkwidget5:amd64: %s\\n' \"$2\" ;;\n"
+            "  */libQt6Core.so.6) printf 'libqt6core6:amd64: %s\\n' \"$2\" ;;\n"
+            "  */libdtk6widget.so.6) printf 'libdtk6widget:amd64: %s\\n' \"$2\" ;;\n"
             "  */libstdc++.so.6) printf 'libstdc++6:amd64: %s\\n' \"$2\" ;;\n"
             "  *) exit 1 ;;\n"
             "esac\n").toUtf8()));
@@ -747,8 +772,8 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("libc6 (>= 2.28)"));
         T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("libfcitx-utils0 (>= 0.9)"));
         T9_CHECK_CONTAINS(ctx, filteredText, QStringLiteral("misc:Depends=foo"));
-        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libqt5core5a"));
-        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libdtkwidget5"));
+        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libqt6core6"));
+        T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libdtk6widget"));
         T9_CHECK_NOT_CONTAINS(ctx, filteredText, QStringLiteral("libstdc++6"));
     }
 

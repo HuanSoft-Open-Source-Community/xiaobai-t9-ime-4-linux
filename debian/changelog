@@ -1,3 +1,18 @@
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-5) unstable; urgency=medium
+
+  * Build libt9linux as a versioned shared library (libt9linux.so.0) and
+    install it with the application under /opt/apps/<appid>/files/lib.
+  * Track the DTK Chameleon Qt6/DTK6 style plugin (styles/libchameleon.so)
+    in linux/vendor/dtk-theme/qt6/ and make --bundle-deps fall back to it
+    when the build host lacks a system DTK theme plugin. Attribute the
+    plugin to the DTK ecosystem (dde-qtintegration / source package
+    qt5integration), document the upstream LGPL-3.0-or-later headers vs
+    GPL-3+ distro copyright metadata conflict, and ship the LGPLv3 text.
+  * Update packaging/core-library docs, copyright, packaging tests and
+    install-tree checks.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Fri, 01 Jan 2027 00:10:00 +0800
+
 cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-4) unstable; urgency=medium
 
   * Bundle the DTK Qt style plugin (styles/libchameleon.so) with the Qt

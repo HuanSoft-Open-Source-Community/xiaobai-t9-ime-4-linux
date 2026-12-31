@@ -104,12 +104,20 @@ bool copyTree(const QString &source, const QString &target)
 }
 
 /// 目录树快照：相对路径、大小、权限与内容 SHA-256，排序后拼接，用于证明离线模式零写入。
-QString treeSnapshot(const QString &root)
+/// excludedRelativePrefix 用于排除系统库自身的缓存子树（如 fontconfig 2.17 在
+/// $XDG_CACHE_HOME/fontconfig 下生成的字体缓存），不视为应用写入。
+QString treeSnapshot(const QString &root, const QString &excludedRelativePrefix = QString())
 {
     QStringList lines;
     QDirIterator it(root, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString file = it.next();
+        const QString relative = QDir(root).relativeFilePath(file);
+        if (!excludedRelativePrefix.isEmpty()
+            && (relative == excludedRelativePrefix
+                || relative.startsWith(excludedRelativePrefix + QLatin1Char('/')))) {
+            continue;
+        }
         QFile handle(file);
         QByteArray content;
         if (handle.open(QIODevice::ReadOnly)) {
@@ -120,7 +128,7 @@ QString treeSnapshot(const QString &root)
         const QByteArray digest =
             QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex();
         lines << QStringLiteral("%1|%2|%3|%4")
-                     .arg(QDir(root).relativeFilePath(file))
+                     .arg(relative)
                      .arg(info.size())
                      .arg(QString::fromLatin1(digest), QString::number(static_cast<int>(info.permissions())));
     }
@@ -319,9 +327,10 @@ int main()
             env.insert(QStringLiteral("T9_I18N_DIR"), translationsDir);
         }
         const QStringList guardedTrees{configHome, dataHome, home, stateHome, cacheHome, sysroot};
+        const QString cacheExclude = QStringLiteral("fontconfig");
         QStringList before;
         for (const QString &tree : guardedTrees) {
-            before << treeSnapshot(tree);
+            before << treeSnapshot(tree, tree == cacheHome ? cacheExclude : QString());
         }
 
         QList<QByteArray> pageDigests;
@@ -377,7 +386,8 @@ int main()
         // 离线截图模式：用户 XDG、HOME 与夹具 sysroot 零写入。
         bool unchanged = true;
         for (int i = 0; i < guardedTrees.size(); ++i) {
-            const QString after = treeSnapshot(guardedTrees.at(i));
+            const QString after = treeSnapshot(guardedTrees.at(i),
+                                               guardedTrees.at(i) == cacheHome ? cacheExclude : QString());
             if (after != before.at(i)) {
                 unchanged = false;
                 std::fprintf(stderr, "  tree changed: %s\n", qPrintable(guardedTrees.at(i)));

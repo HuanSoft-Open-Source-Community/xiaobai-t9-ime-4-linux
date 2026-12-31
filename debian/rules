@@ -80,7 +80,7 @@ override_dh_makeshlibs:
 	@if [ "$(T9_BUNDLE_DEPS)" = "1" ]; then \
 		dh_makeshlibs -Xfiles/lib/lib -Xfiles/plugins; \
 	else \
-		dh_makeshlibs; \
+		dh_makeshlibs -Xfiles/lib/libt9linux.so; \
 	fi
 
 override_dh_shlibdeps:

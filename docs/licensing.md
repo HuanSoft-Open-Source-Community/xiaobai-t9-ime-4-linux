@@ -13,7 +13,12 @@
 | librime | `.tmp/rime-lua/librime.so.1.4.0`（构建生成） | 1.4.0，<https://github.com/rime/librime> | BSD-3-Clause | 同上 |
 | librime-lua | 编译入 `librime.so.1.4.0` | d284336，<https://github.com/hchunhui/librime-lua> | BSD-3-Clause | 同上 |
 | Lua | 编译入 `librime.so.1.4.0` | 5.3.6，<https://www.lua.org/> | MIT | 同上 |
+| DTK Chameleon Qt 样式插件（libchameleon.so） | `linux/vendor/dtk-theme/qt5/styles/libchameleon.so`（`master-uos-v20`）、`linux/vendor/dtk-theme/qt6/styles/libchameleon.so`（`master`） | DTK 生态 `dde-qtintegration`（源码包 `qt5integration`）：UOS 20 `dde-qt5integration` 5.6.17-1 / Deepin 27 `dde-qt6integration` 6.7.57，<https://github.com/linuxdeepin/dde-qtintegration> | 源码文件头 LGPL-3.0-or-later（Qt 派生 `dstyleanimation.*` 为 LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only）；发行版 `debian/copyright` 标为 GPL-3+（元数据冲突，见下） | 随源码仓库追踪；打包时用于补齐缺少系统 DTK Qt 主题插件的环境，Qt5/Qt6 ABI 不通用 |
 
 其余组件（fcitx5/fcitx4、系统 librime、onboard、OpenCC 等）不随包分发，仅作为系统依赖调用。
+
+### DTK 主题插件许可说明与冲突处理
+
+`dde-qtintegration`（Debian 源码包 `qt5integration`）的 Chameleon 插件源码文件头与上游仓库根 `LICENSE` 为 LGPLv3（`LGPL-3.0-or-later`，Qt 派生动画文件为 `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` 三选一），但发行版 `debian/copyright` 将整包标为 `GPL-3+`，存在元数据不一致。仓库内插件不修改上游声明：按源码头记录为 LGPL-3.0-or-later（Qt 派生文件可选 LGPL-3.0-only），并同时保留 GPL-3+ 的发行版元数据说明；两种许可均与本项目 GPL-3.0-or-later 兼容。LGPLv3 全文随附于 `linux/vendor/dtk-theme/LICENSE.LGPL-3.0.txt`；分发二进制时须随附该文本、`debian/copyright` 及上游源码获取信息（见 `linux/vendor/dtk-theme/README.md`）。
 
 `linux/vendor/rime-lua/build-rime-lua.sh` 提供上述运行库的构建流程与源码地址；生成二进制并分发时请随附 `LICENSE`、`debian/copyright` 与该脚本中的源码获取说明。修改后的 GPLv3 代码按 GPLv3 提供对应源码。
