@@ -15,9 +15,15 @@
 #include "t9linux/environment.h"
 #include "t9linux/xdg_paths.h"
 
+class QEvent;
+class QGraphicsOpacityEffect;
+class QParallelAnimationGroup;
+class QPropertyAnimation;
+
 namespace Dtk {
 namespace Widget {
 class DFrame;
+class DIconButton;
 class DLabel;
 class DLineEdit;
 class DSuggestButton;
@@ -39,8 +45,21 @@ public:
     /// 按当前界面控件值组装 9 条短语（不写入磁盘）。
     QuickPhrases phrasesFromWidgets() const;
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
+    struct ClearButtonState {
+        Dtk::Widget::DIconButton *button = nullptr;
+        QGraphicsOpacityEffect *effect = nullptr;
+        QParallelAnimationGroup *animation = nullptr;
+        QPropertyAnimation *widthAnimation = nullptr;
+        QPropertyAnimation *opacityAnimation = nullptr;
+        int fullWidth = 0;
+    };
+
     void setWidgets(const QuickPhrases &phrases);
+    void updateClearButton(int slot, bool animated);
     void updateActionStates();
     void loadFromDisk();
     void savePhrases();
@@ -52,9 +71,11 @@ private:
     bool offline_ = false;
     bool loadOk_ = true;
     QString loadError_;
+    bool updatingWidgets_ = false;
 
     Dtk::Widget::DFrame *panel_ = nullptr;
     std::array<Dtk::Widget::DLineEdit *, kQuickPhraseSlotCount> edits_{};
+    std::array<ClearButtonState, kQuickPhraseSlotCount> clearStates_{};
     Dtk::Widget::DPushButton *reloadBtn_ = nullptr;
     Dtk::Widget::DSuggestButton *saveBtn_ = nullptr;
     Dtk::Widget::DLabel *pathLabel_ = nullptr;

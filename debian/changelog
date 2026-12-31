@@ -1,3 +1,13 @@
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-6) unstable; urgency=medium
+
+  * Add per-slot clear buttons with line-style icons to the quick phrase page:
+    each button appears only when its slot has text, clears that field on click
+    while keeping focus, and animates width/opacity together with the text field
+    shrinking/restoring.
+  * Update quick phrase page tests, translations and control-center docs.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Fri, 01 Jan 2027 01:00:00 +0800
+
 cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-5) unstable; urgency=medium
 
   * Build libt9linux as a versioned shared library (libt9linux.so.0) and

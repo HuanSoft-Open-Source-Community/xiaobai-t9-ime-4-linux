@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "quick_phrase_page.h"
 
+#include <QEasingCurve>
+#include <QEvent>
 #include <QFont>
+#include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QPainter>
+#include <QParallelAnimationGroup>
+#include <QPen>
+#include <QPixmap>
+#include <QPropertyAnimation>
+#include <QSizePolicy>
 #include <QVBoxLayout>
 
 #include <DFontSizeManager>
 #include <DFrame>
+#include <DIconButton>
 #include <DLabel>
 #include <DLineEdit>
 #include <DPalette>
@@ -64,6 +75,41 @@ QString resultText(const QString &title, bool ok, const QString &detail, const Q
         }
     }
     return text;
+}
+
+constexpr int kClearButtonHeight = 30;
+constexpr int kClearButtonMinWidth = 30;
+constexpr int kClearAnimationMs = 180;
+
+QPixmap paintClearIcon(const QColor &color)
+{
+    constexpr int kLogical = 16;
+    constexpr int kScale = 2;
+    QPixmap pixmap(kLogical * kScale, kLogical * kScale);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(kScale);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(color, 1.6);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.drawLine(QPointF(4.6, 4.6), QPointF(11.4, 11.4));
+    painter.drawLine(QPointF(11.4, 4.6), QPointF(4.6, 11.4));
+    painter.end();
+    return pixmap;
+}
+
+QIcon makeClearIcon(const QPalette &palette)
+{
+    const QColor normal = palette.color(QPalette::Active, QPalette::WindowText);
+    const QColor disabled = palette.color(QPalette::Disabled, QPalette::WindowText);
+    QIcon icon;
+    icon.addPixmap(paintClearIcon(normal), QIcon::Normal);
+    icon.addPixmap(paintClearIcon(normal), QIcon::Active);
+    icon.addPixmap(paintClearIcon(disabled), QIcon::Disabled);
+    return icon;
 }
 
 } // namespace
@@ -134,10 +180,17 @@ QuickPhrasePage::QuickPhrasePage(const XdgPaths &paths, bool offline, QWidget *p
         auto *label = new Dtk::Widget::DLabel(tr("（%1）").arg(i + 1), panel_);
         label->setTextFormat(Qt::PlainText);
         DFontSizeManager::instance()->bind(label, DFontSizeManager::T8);
-        auto *edit = new Dtk::Widget::DLineEdit(panel_);
+
+        auto *row = new QWidget(panel_);
+        row->setObjectName(QStringLiteral("quickPhraseRow%1").arg(i + 1));
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(0);
+
+        auto *edit = new Dtk::Widget::DLineEdit(row);
         edit->setObjectName(QStringLiteral("quickPhraseEdit%1").arg(i + 1));
         edit->setPlaceholderText(tr("留空表示停用该槽位"));
-        edit->setClearButtonEnabled(true);
+        edit->setClearButtonEnabled(false);
         edit->setAccessibleName(tr("快捷短语 %1").arg(i + 1));
         edit->setToolTip(tr("输入编码 766%1，保存后重新部署 Rime 生效").arg(i + 1));
         connect(edit, &DLineEdit::textChanged, edit, [edit](const QString &) {
@@ -145,9 +198,78 @@ QuickPhrasePage::QuickPhrasePage(const XdgPaths &paths, bool offline, QWidget *p
                 edit->setAlert(false);
             }
         });
+
+        auto *clearButton = new Dtk::Widget::DIconButton(row);
+        clearButton->setObjectName(QStringLiteral("quickPhraseClearButton%1").arg(i + 1));
+        clearButton->setAccessibleName(tr("清空快捷短语 %1").arg(i + 1));
+        clearButton->setToolTip(tr("清空该槽位"));
+        clearButton->setIcon(makeClearIcon(palette()));
+        clearButton->setIconSize(QSize(16, 16));
+        clearButton->setFixedHeight(kClearButtonHeight);
+        clearButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        clearButton->setFlat(true);
+        clearButton->setCursor(Qt::PointingHandCursor);
+        clearButton->setVisible(false);
+        clearButton->setMaximumWidth(0);
+
+        auto *effect = new QGraphicsOpacityEffect(clearButton);
+        effect->setOpacity(0.0);
+        clearButton->setGraphicsEffect(effect);
+
+        auto *animation = new QParallelAnimationGroup(clearButton);
+        auto *widthAnimation = new QPropertyAnimation(clearButton, "maximumWidth", animation);
+        widthAnimation->setDuration(kClearAnimationMs);
+        widthAnimation->setEasingCurve(QEasingCurve::OutCubic);
+        auto *opacityAnimation = new QPropertyAnimation(effect, "opacity", animation);
+        opacityAnimation->setDuration(kClearAnimationMs - 30);
+        opacityAnimation->setEasingCurve(QEasingCurve::OutCubic);
+        animation->addAnimation(widthAnimation);
+        animation->addAnimation(opacityAnimation);
+
+        ClearButtonState &clearState = clearStates_[static_cast<size_t>(i)];
+        clearState.button = clearButton;
+        clearState.effect = effect;
+        clearState.animation = animation;
+        clearState.widthAnimation = widthAnimation;
+        clearState.opacityAnimation = opacityAnimation;
+        clearState.fullWidth = qMax(kClearButtonMinWidth, clearButton->sizeHint().width());
+
+        rowLayout->addWidget(edit, 1);
+        rowLayout->addWidget(clearButton, 0, Qt::AlignVCenter);
+
         edits_[static_cast<size_t>(i)] = edit;
         grid->addWidget(label, i, 0);
-        grid->addWidget(edit, i, 1);
+        grid->addWidget(row, i, 1);
+
+        connect(clearButton, &QAbstractButton::clicked, this, [this, i]() {
+            DLineEdit *target = edits_.at(static_cast<size_t>(i));
+            if (!target) {
+                return;
+            }
+            target->clear();
+            target->setFocus(Qt::MouseFocusReason);
+        });
+        connect(edit, &DLineEdit::textChanged, this, [this, i](const QString &) {
+            if (!updatingWidgets_) {
+                updateClearButton(i, true);
+            }
+        });
+        connect(animation, &QParallelAnimationGroup::finished, this, [this, i]() {
+            const size_t index = static_cast<size_t>(i);
+            ClearButtonState &state = clearStates_[index];
+            DLineEdit *target = edits_.at(index);
+            if (!target || !state.button || !state.effect) {
+                return;
+            }
+            if (target->text().isEmpty()) {
+                state.button->setVisible(false);
+                state.button->setMaximumWidth(0);
+                state.effect->setOpacity(0.0);
+            } else {
+                state.button->setMaximumWidth(state.fullWidth);
+                state.effect->setOpacity(1.0);
+            }
+        });
     }
     panelLayout->addLayout(grid);
     root->addWidget(panel_);
@@ -182,13 +304,63 @@ QuickPhrases QuickPhrasePage::phrasesFromWidgets() const
 
 void QuickPhrasePage::setWidgets(const QuickPhrases &phrases)
 {
+    const bool previousUpdating = updatingWidgets_;
+    updatingWidgets_ = true;
     for (int i = 0; i < kQuickPhraseSlotCount; ++i) {
         DLineEdit *edit = edits_.at(static_cast<size_t>(i));
         if (edit) {
             edit->setAlert(false);
             edit->setText(phrases.entries.at(static_cast<size_t>(i)));
         }
+        updateClearButton(i, false);
     }
+    updatingWidgets_ = previousUpdating;
+}
+
+void QuickPhrasePage::updateClearButton(int slot, bool animated)
+{
+    if (slot < 0 || slot >= kQuickPhraseSlotCount) {
+        return;
+    }
+    const size_t index = static_cast<size_t>(slot);
+    ClearButtonState &state = clearStates_[index];
+    DLineEdit *edit = edits_.at(index);
+    if (!edit || !state.button || !state.effect || !state.animation
+        || !state.widthAnimation || !state.opacityAnimation) {
+        return;
+    }
+    const bool hasText = !edit->text().isEmpty();
+    state.animation->stop();
+    if (!animated) {
+        state.button->setVisible(hasText);
+        state.button->setMaximumWidth(hasText ? state.fullWidth : 0);
+        state.effect->setOpacity(hasText ? 1.0 : 0.0);
+        return;
+    }
+    if (hasText && state.button->isVisible()
+        && state.button->maximumWidth() >= state.fullWidth
+        && state.effect->opacity() >= 0.999) {
+        state.button->setMaximumWidth(state.fullWidth);
+        return;
+    }
+    if (!hasText && (!state.button->isVisible() || state.button->maximumWidth() <= 0)) {
+        state.button->setVisible(false);
+        state.button->setMaximumWidth(0);
+        state.effect->setOpacity(0.0);
+        return;
+    }
+
+    const bool appearing = hasText && !state.button->isVisible();
+    const int startWidth = appearing ? 0 : qMax(0, state.button->maximumWidth());
+    const qreal startOpacity = appearing ? 0.0 : state.effect->opacity();
+    if (hasText) {
+        state.button->setVisible(true);
+    }
+    state.widthAnimation->setStartValue(startWidth);
+    state.widthAnimation->setEndValue(hasText ? state.fullWidth : 0);
+    state.opacityAnimation->setStartValue(startOpacity);
+    state.opacityAnimation->setEndValue(hasText ? 1.0 : 0.0);
+    state.animation->start();
 }
 
 void QuickPhrasePage::updateActionStates()
@@ -340,6 +512,20 @@ void QuickPhrasePage::showResult(const QString &text, bool ok)
     resultLabel_->setVisible(true);
     if (onMessage) {
         onMessage(text, ok);
+    }
+}
+
+void QuickPhrasePage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange
+                  || event->type() == QEvent::ApplicationPaletteChange)) {
+        const QIcon icon = makeClearIcon(palette());
+        for (ClearButtonState &state : clearStates_) {
+            if (state.button) {
+                state.button->setIcon(icon);
+            }
+        }
     }
 }
 
