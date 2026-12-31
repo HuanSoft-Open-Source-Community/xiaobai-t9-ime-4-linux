@@ -4,7 +4,8 @@ Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
  https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
  上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 GPL-3+ 提供
  （与上游 GPLv3 及随包 GPL-2+ 的 fcitx-rime 兼容；根目录 LICENSE 为 GPLv3 全文）。
- 除随仓库追踪的 DTK Qt 样式插件（linux/vendor/dtk-theme/）外，源码仓库不存放二进制；
+ 除随仓库追踪的 DTK Chameleon Qt 样式插件（linux/vendor/dtk-theme/，来源与许可冲突说明见其
+ README.md 与 docs/licensing.md）外，源码仓库不存放二进制；
  面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库
  （fcitx-rime、librime 合入 librime-lua 与 Lua 5.3.6）由
  linux/vendor/rime-lua/build-rime-lua.sh 按需构建到 .tmp/rime-lua，
@@ -39,16 +40,36 @@ Comment: 派生自 librime-lua d284336（BSD-3-Clause）的适配补丁，仅修
  librime 1.4.0 合入的 librime-lua 源码；见 linux/vendor/rime-lua/README.md。
 
 Files: linux/vendor/dtk-theme/qt5/styles/libchameleon.so
-Copyright: 2017 Deepin.Inc <support@deepin.com>
-License: GPL-3+
-Comment: 来自 UOS 20 的 dde-qt5integration 5.6.17-1
- （上游 https://github.com/linuxdeepin/qt5integration ）的 Qt5/DTK5 Chameleon
- Qt 样式插件；在缺少系统 DTK 主题插件时由打包脚本回退使用。
- Qt6/DTK6 对应插件放 linux/vendor/dtk-theme/qt6/，不可与 Qt5 版本混用。
+Copyright: 2017-2026 UnionTech Software Technology Co., Ltd.;
+ 2016 The Qt Company Ltd.; 2017 Deepin.Inc <support@deepin.com>
+License: LGPL-3+
+Comment: DTK 生态 Chameleon Qt 样式插件，来自 UOS 20 dde-qt5integration 5.6.17-1
+ （Debian 源码包 qt5integration，上游 https://github.com/linuxdeepin/dde-qtintegration ）；
+ 源码头为 LGPL-3.0-or-later，dstyleanimation.* 为 LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only，
+ 但发行版 debian/copyright 将整包标为 GPL-3+，存在元数据冲突；本仓库按源码头记录并同时保留
+ GPL-3+ 说明，详见 linux/vendor/dtk-theme/README.md。Qt6/DTK6 版本放 qt6/，不可混用。
 
 Files: debian/*
 Copyright: 2026 燕戏竹林 <cym666xx@163.com>
 License: GPL-3+
+
+License: LGPL-3+
+ This library is free software; you can redistribute it and/or modify it under
+ the terms of the GNU Lesser General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option) any
+ later version.
+ .
+ This library is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License for more
+ details.
+ .
+ You should have received a copy of the GNU Lesser General Public License
+ along with this library. If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU Lesser General Public License
+ version 3 can be found in /usr/share/common-licenses/LGPL-3; the vendored copy
+ is also included as linux/vendor/dtk-theme/LICENSE.LGPL-3.0.txt.
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -392,6 +392,7 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: debian/*"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/rime-lua/librime-lua-1.4.0.patch"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/dtk-theme/qt5/styles/libchameleon.so"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: LGPL-3+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-2+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("GPL-3.0-or-later"));
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -735,7 +736,7 @@ int main(int argc, char **argv)
         RunResult missingTheme = runTool(bundleScript, {missingThemeRoot, kAppId},
                                          missingThemeEnv, bundleRoot);
         T9_CHECK(ctx, missingTheme.started && missingTheme.exitCode != 0);
-        T9_CHECK_CONTAINS(ctx, missingTheme.standardError, QStringLiteral("DTK 样式插件"));
+        T9_CHECK_CONTAINS(ctx, missingTheme.standardError, QStringLiteral("Chameleon"));
     }
 
     // 6) 依赖打包后的 shlibs:Depends 过滤：移除随包库所属包，保留 glibc 与未打包的 fcitx
