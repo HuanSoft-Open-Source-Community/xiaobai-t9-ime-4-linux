@@ -4,11 +4,12 @@
 #   - 扫描 files/bin 下的 ELF 可执行文件（跳过 t9-onboard 等脚本）；
 #   - 通过 ldd 解析完整传递依赖，排除 glibc 核心运行库、动态加载器、GCC C++ 运行库、
 #     fcitx 库与 GPU/GL 驱动栈库（KOS 自带这些基线库，主要打包 Qt/DTK 生态库）；
-#   - 从构建机 Qt 插件目录复制平台插件（xcb/offscreen/dxcb）、DTK Qt 样式插件
-#     （styles/libchameleon.so，供麒麟等不含 DTK Qt 主题的系统显示标准 DTK 界面）、
-#     SVG 图像/图标插件、平台主题与 xcb GL 集成插件到 files/plugins，并生成 bin/qt.conf；
-#     若构建机缺少 styles/libchameleon.so（非 UOS/Deepin 发行版），回退到仓库内
-#     linux/vendor/dtk-theme/qt<主版本>/styles/libchameleon.so（Qt5/Qt6 ABI 不通用）；
+#   - 从构建机 Qt 插件目录复制平台插件（xcb/offscreen/dxcb）、DTK Chameleon Qt 样式插件
+#     （styles/libchameleon.so，属于 DTK 生态 dde-qtintegration，为麒麟等不含 DTK Qt 主题的
+#     系统显示标准 DTK 界面）、SVG 图像/图标插件、平台主题与 xcb GL 集成插件到
+#     files/plugins，并生成 bin/qt.conf；若构建机缺少 styles/libchameleon.so（非 UOS/Deepin
+#     发行版），回退到仓库内 linux/vendor/dtk-theme/qt<主版本>/styles/libchameleon.so
+#     （Qt5/Qt6 ABI 不通用）；
 #   - 复制共享库到 <app-root>/files/lib/<soname>，并以 <soname>\t<源路径> 记录清单；
 #   - 二进制通过 INSTALL_RPATH=$ORIGIN/../lib 优先加载随包依赖。
 # 适用于 KOS V10/V11 等系统依赖不完整或版本不一致的发行版；可选步骤，不影响默认构建。
@@ -188,7 +189,7 @@ add_plugin_file() {
     if [ "$rel" = "styles/libchameleon.so" ]; then
         if [ -n "${T9_DTK_THEME_DIR:-}" ]; then
             src="$T9_DTK_THEME_DIR/$rel"
-            [ -f "$src" ] || die "T9_DTK_THEME_DIR 缺少 DTK 样式插件：$src"
+            [ -f "$src" ] || die "T9_DTK_THEME_DIR 缺少 DTK Chameleon Qt 样式插件：$src"
         elif [ -f "$dtk_theme_dir/$rel" ]; then
             src="$dtk_theme_dir/$rel"
         fi
@@ -230,7 +231,7 @@ for rel in \
     add_plugin_file "$rel"
 done
 if [[ " ${plugin_rel_paths[*]} " != *" styles/libchameleon.so "* ]]; then
-    die "未找到 DTK Qt 样式插件 styles/libchameleon.so（系统 Qt${qt_major} 插件目录：${qt_plugins_root}；仓库回退：${dtk_theme_dir}/styles/libchameleon.so）"
+    die "未找到 DTK Chameleon Qt 样式插件 styles/libchameleon.so（系统 Qt${qt_major} 插件目录：${qt_plugins_root}；仓库回退：${dtk_theme_dir}/styles/libchameleon.so）"
 fi
 # Qt 版本自带的其余 iconengines 插件也一并复制（体积小且与图标主题直接相关）。
 shopt -s nullglob
