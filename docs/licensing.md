@@ -13,6 +13,7 @@
 | librime | `.tmp/rime-lua/librime.so.1.4.0`（构建生成） | 1.4.0，<https://github.com/rime/librime> | BSD-3-Clause | 同上 |
 | librime-lua | 编译入 `librime.so.1.4.0` | d284336，<https://github.com/hchunhui/librime-lua> | BSD-3-Clause | 同上 |
 | Lua | 编译入 `librime.so.1.4.0` | 5.3.6，<https://www.lua.org/> | MIT | 同上 |
+| DTK Qt 样式插件（libchameleon.so） | `linux/vendor/dtk-theme/qt5/styles/libchameleon.so` | dde-qt5integration 5.6.17-1，<https://github.com/linuxdeepin/qt5integration> | GPL-3.0-or-later | 随源码仓库追踪；Qt5/DTK5 版本用于缺少系统 DTK 主题插件时随包分发，Qt6/DTK6 版本放 `qt6/`（ABI 不通用） |
 
 其余组件（fcitx5/fcitx4、系统 librime、onboard、OpenCC 等）不随包分发，仅作为系统依赖调用。
 

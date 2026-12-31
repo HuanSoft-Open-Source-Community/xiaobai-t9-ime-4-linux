@@ -7,6 +7,8 @@
 #   - 从构建机 Qt 插件目录复制平台插件（xcb/offscreen/dxcb）、DTK Qt 样式插件
 #     （styles/libchameleon.so，供麒麟等不含 DTK Qt 主题的系统显示标准 DTK 界面）、
 #     SVG 图像/图标插件、平台主题与 xcb GL 集成插件到 files/plugins，并生成 bin/qt.conf；
+#     若构建机缺少 styles/libchameleon.so（非 UOS/Deepin 发行版），回退到仓库内
+#     linux/vendor/dtk-theme/qt<主版本>/styles/libchameleon.so（Qt5/Qt6 ABI 不通用）；
 #   - 复制共享库到 <app-root>/files/lib/<soname>，并以 <soname>\t<源路径> 记录清单；
 #   - 二进制通过 INSTALL_RPATH=$ORIGIN/../lib 优先加载随包依赖。
 # 适用于 KOS V10/V11 等系统依赖不完整或版本不一致的发行版；可选步骤，不影响默认构建。
@@ -15,9 +17,13 @@
 # 环境变量：
 #   T9_LDD                       覆盖 ldd 可执行文件（测试或交叉环境）
 #   T9_QT_PLUGIN_DIR             覆盖 Qt 插件根目录（默认按 Qt 主版本自动探测）
+#   T9_DTK_THEME_DIR             覆盖仓库内 DTK 样式插件目录（默认 linux/vendor/dtk-theme/qt<主版本>）
 #   T9_BUNDLE_EXTRA_SKIP_REGEX   额外排除的 soname 正则（扩展默认排除列表）
 # 依赖：bash、coreutils（head/od/tr/install/readlink/basename）、ldd。
 set -euo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd -- "${script_dir}/../.." && pwd)"
 
 die() {
     printf 'bundle-app-deps: %s\n' "$*" >&2
@@ -175,9 +181,18 @@ find_qt_plugins_root() {
 
 plugin_sources=()
 plugin_rel_paths=()
+dtk_theme_dir=${T9_DTK_THEME_DIR:-"$repo_root/linux/vendor/dtk-theme/qt${qt_major}"}
 add_plugin_file() {
     local rel=$1
     local src="$qt_plugins_root/$rel"
+    if [ "$rel" = "styles/libchameleon.so" ]; then
+        if [ -n "${T9_DTK_THEME_DIR:-}" ]; then
+            src="$T9_DTK_THEME_DIR/$rel"
+            [ -f "$src" ] || die "T9_DTK_THEME_DIR 缺少 DTK 样式插件：$src"
+        elif [ -f "$dtk_theme_dir/$rel" ]; then
+            src="$dtk_theme_dir/$rel"
+        fi
+    fi
     [ -f "$src" ] || return 0
     plugin_rel_paths+=("$rel")
     plugin_sources+=("$src")
@@ -214,6 +229,9 @@ for rel in \
     xcbglintegrations/libqxcb-egl-integration.so; do
     add_plugin_file "$rel"
 done
+if [[ " ${plugin_rel_paths[*]} " != *" styles/libchameleon.so "* ]]; then
+    die "未找到 DTK Qt 样式插件 styles/libchameleon.so（系统 Qt${qt_major} 插件目录：${qt_plugins_root}；仓库回退：${dtk_theme_dir}/styles/libchameleon.so）"
+fi
 # Qt 版本自带的其余 iconengines 插件也一并复制（体积小且与图标主题直接相关）。
 shopt -s nullglob
 for src in "$qt_plugins_root"/iconengines/*.so; do
