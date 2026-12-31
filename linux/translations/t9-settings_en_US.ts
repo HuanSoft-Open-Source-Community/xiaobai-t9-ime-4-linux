@@ -2986,4 +2986,30 @@ Takes effect after restarting Onboard</translation>
         <translation>Control Center opened</translation>
     </message>
 </context>
+<context>
+    <name>TitleBarMenu</name>
+    <message>
+        <source>About</source>
+        <translation>About</translation>
+    </message>
+    <message>
+        <source>Exit</source>
+        <translation>Exit</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Help</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Theme</translation>
+    </message>
+</context>
+<context>
+    <name>DAboutDialog</name>
+    <message>
+        <source>%1 is released under %2</source>
+        <translation>%1 is released under %2</translation>
+    </message>
+</context>
 </TS>
