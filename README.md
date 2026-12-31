@@ -63,7 +63,7 @@ cmake --install .tmp/build-deepin --prefix "$PWD/.tmp/install"
 ctest --test-dir .tmp/build-deepin --output-on-failure
 ```
 
-共 29 项 CTest：核心库、安装服务、Rime 部署/补丁、Onboard 布局与包装器、控制中心与服务、安装器离屏/安装树、国际化、打包布局与端到端 CLI 契约。测试只写入 `T9_TEST_TMP`，系统路径通过 `T9_SYSROOT` 映射到夹具。
+共 30 项 CTest：核心库、安装服务、Rime 部署/补丁、Onboard 布局与包装器、控制中心与服务、安装器离屏/安装树、国际化、打包布局与端到端 CLI 契约。测试只写入 `T9_TEST_TMP`，系统路径通过 `T9_SYSROOT` 映射到夹具。
 
 ## 运行
 

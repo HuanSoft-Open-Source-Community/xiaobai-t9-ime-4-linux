@@ -4,7 +4,8 @@
 
 ## 界面与导航
 
-- 主窗口为 `DMainWindow`，默认 1000×780，最小 860×600。标题栏经 `window_chrome::configureTitlebar` 统一设置标题、图标与菜单键；标题栏菜单的“关于/退出/帮助”文案随应用翻译加载（`TitleBarMenu` 上下文），在 DXCB（Deepin 25 / UOS 20 桌面）或 offscreen/minimal 平台由 DTK 绘制标题栏，普通 `xcb` 保持嵌入模式以避免双标题栏。
+- 主窗口为 `DMainWindow`，默认 1000×780，最小 860×600。标题栏经 `window_chrome::configureTitlebar` 统一设置标题、图标、菜单键与“主题”子菜单（浅色/深色/跟随系统，默认跟随系统，通过 DTK `DGuiApplicationHelper::setPaletteType` 为当前应用切换亮暗色）；标题栏菜单的“主题/关于/退出/帮助”文案随应用翻译加载（`TitleBarMenu` 上下文），在 DXCB（Deepin 25 / UOS 20 桌面）或 offscreen/minimal 平台由 DTK 绘制标题栏，普通 `xcb` 保持嵌入模式以避免双标题栏。
+- 标题栏左侧侧栏展开按钮经 `window_chrome::configureSidebarToggleButton` 取消勾选态（清除 DTK5 展开时置 `checked` 导致改用高亮前景色的问题），图标颜色只随应用/系统亮暗调色板变化，不因侧栏展开或收起而变色。
 - 左侧栏宽 200 px，内部使用带留白的 `DListView`（`QStandardItemModel` + `DStandardItem`）：
   - 每项 42 px 高、圆角 8 px，未选中项不绘制卡片背景（`DStyledItemDelegate::NoNormalState`），仅悬停/选中时显示圆角高亮；
   - 导航图标在运行时按 `QPalette` 前景色/高亮文字色绘制（仪表盘、键盘、水滴、盾牌勾选、信息），亮/暗主题与两套工具链保持一致；
@@ -81,7 +82,7 @@
 
 - 遵循 DTK 设计规范：左侧导航不再提供自定义“关于”页，标题栏右上角菜单提供标准“关于/帮助/退出”项。
 - 主入口通过 `window_chrome::configureApplicationAbout` 设置 `DApplication` 产品名称、图标、版本、描述、官网与许可证；点击标题栏“关于”由 DTK 内置 `DAboutDialog` 展示。
-- 标题栏菜单 `TitleBarMenu` 与 `DAboutDialog` 上下文文案纳入中英文翻译目录，随 `--lang`/系统语言切换，不再残留英文 About/Exit。
+- 标题栏菜单 `TitleBarMenu`（含主题子菜单的 `Light Theme`/`Dark Theme`/`System Theme`）与 `DAboutDialog` 上下文文案纳入中英文翻译目录，随 `--lang`/系统语言切换，不再残留英文 About/Exit。
 
 ### 内置托盘
 
@@ -109,4 +110,4 @@ t9-settings [--page status|t9|phrase|skin|diagnose] [--lang auto|zh_CN|en_US]
 
 ## 测试
 
-控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_quick_phrase_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、一键修复、紧凑 UI 契约、快捷短语词库事务与部署、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
+控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_quick_phrase_page`、`tst_window_chrome`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、一键修复、紧凑 UI 契约、快捷短语词库事务与部署、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
