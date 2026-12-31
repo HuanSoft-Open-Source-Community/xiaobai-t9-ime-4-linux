@@ -1209,5 +1209,54 @@ int main()
         }
     }
 
+    // ---------- 用户快捷短语词库：仅缺失时从模板创建，升级/force 不覆盖用户内容 ----------
+    {
+        Fixture f = makeFixture(QStringLiteral("t9_install_quick_phrase_preserve"));
+        writePayload(f.src);
+        writeFile(f.src + "/manifest.json",
+                  "{\n"
+                  "  \"name\": \"Test T9 Scheme\",\n"
+                  "  \"version\": \"0.1.0\",\n"
+                  "  \"schema\": \"xiaobai_simp\",\n"
+                  "  \"files\": [\n"
+                  "    \"xiaobai_simp.schema.yaml\",\n"
+                  "    \"xiaobai_simp.dict.yaml\",\n"
+                  "    \"dicts/xiaobai_quick_phrase.dict.yaml\"\n"
+                  "  ]\n"
+                  "}\n");
+        const QByteArray templateDict("---\nname: xiaobai_quick_phrase\nsort: original\n...\n#quick phrase\n");
+        writeFile(f.src + "/dicts/xiaobai_quick_phrase.dict.yaml", templateDict);
+        const XdgPaths paths(f.env);
+        const InstallService service(paths);
+        const QString userDir = userDirFor(f, FcitxFramework::Fcitx5);
+        const QString quickPath = userDir + "/dicts/xiaobai_quick_phrase.dict.yaml";
+
+        InstallRequest request;
+        request.sourceRimeDir = f.src;
+        request.framework = FcitxFramework::Fcitx5;
+        request.deployRime = false;
+        request.reloadFcitx = false;
+
+        const InstallResult first = service.install(request);
+        T9_CHECK(ctx, first.ok);
+        T9_CHECK_EQ(ctx, readFile(quickPath), templateDict);
+
+        const QByteArray userDict("---\nname: xiaobai_quick_phrase\nsort: original\n...\n#quick phrase\n我的短语\t7661\n");
+        writeFile(quickPath, userDict);
+        request.force = true;
+        QStringList plan;
+        QString error;
+        T9_CHECK(ctx, service.preflight(request, &plan, &error));
+        T9_CHECK(ctx, error.isEmpty());
+        T9_CHECK_CONTAINS(ctx, plan.join(QStringLiteral("\n")),
+                          QStringLiteral("保留已有用户快捷短语词库：%1").arg(quickPath));
+
+        const InstallResult upgraded = service.install(request);
+        T9_CHECK(ctx, upgraded.ok);
+        T9_CHECK_CONTAINS(ctx, upgraded.warnings.join(QStringLiteral("\n")),
+                          QStringLiteral("已保留用户快捷短语词库：%1").arg(quickPath));
+        T9_CHECK_EQ(ctx, readFile(quickPath), userDict);
+    }
+
     return finish(ctx, "tst_install_service");
 }

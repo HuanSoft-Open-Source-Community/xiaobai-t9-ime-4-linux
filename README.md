@@ -6,9 +6,9 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `scheme/` | Rime 方案负载：`xiaobai_simp` 方案、主词典、导入词典、Lua 脚本与默认配置模板 |
+| `scheme/` | Rime 方案负载：`xiaobai_simp` 方案、主词典、导入词典（含用户可编辑快捷短语词库）、Lua 脚本与默认配置模板 |
 | `linux/installer/` | 一键部署安装器 `t9-installer`：环境检查、安装/升级、卸载回滚、诊断日志 |
-| `linux/settings/` | 控制中心 `t9-settings`：状态概览、T9 设置、皮肤、诊断与修复（标题栏菜单提供 DTK 标准“关于”对话框），内置 SNI/DBusMenu 托盘 |
+| `linux/settings/` | 控制中心 `t9-settings`：状态概览、T9 设置、快捷短语、皮肤、诊断与修复（标题栏菜单提供 DTK 标准“关于”对话框），内置 SNI/DBusMenu 托盘 |
 | `linux/src/`、`linux/include/` | 公共核心库 `libt9linux`：XDG 路径、环境探测、Rime/ fcitx 控制、事务文件、Onboard 适配等 |
 | `linux/resources/` | Onboard T9 布局、PNG/SVG 应用图标与 `.desktop` 入口 |
 | `linux/scripts/t9-onboard` | 软键盘启动包装器：部署用户布局、绘制用户背景、在 fcitx4 下部署随包 Rime Lua 运行库 |
@@ -63,7 +63,7 @@ cmake --install .tmp/build-deepin --prefix "$PWD/.tmp/install"
 ctest --test-dir .tmp/build-deepin --output-on-failure
 ```
 
-共 28 项 CTest：核心库、安装服务、Rime 部署/补丁、Onboard 布局与包装器、控制中心与服务、安装器离屏/安装树、国际化、打包布局与端到端 CLI 契约。测试只写入 `T9_TEST_TMP`，系统路径通过 `T9_SYSROOT` 映射到夹具。
+共 29 项 CTest：核心库、安装服务、Rime 部署/补丁、Onboard 布局与包装器、控制中心与服务、安装器离屏/安装树、国际化、打包布局与端到端 CLI 契约。测试只写入 `T9_TEST_TMP`，系统路径通过 `T9_SYSROOT` 映射到夹具。
 
 ## 运行
 
@@ -87,7 +87,7 @@ t9-installer --check
 # 默认不打包依赖库
 linux/scripts/build-deb.sh --no-bundle-deps
 
-# KOS V11 / OpenKylin 等依赖不完整环境：打包 Qt/DTK 等依赖库到 /opt/apps/<appid>/files/lib
+# KOS V11 / OpenKylin 等依赖不完整环境：打包 Qt/DTK 等依赖库与 DTK 样式插件（libchameleon.so）到 /opt/apps/<appid>/files
 linux/scripts/build-deb.sh --bundle-deps --qt 6 --dtk 6
 ```
 

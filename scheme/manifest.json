@@ -24,6 +24,7 @@
     "dicts/sogou_yaoming.dict.yaml",
     "dicts/sys.dict.yaml",
     "dicts/word.dict.yaml",
+    "dicts/xiaobai_quick_phrase.dict.yaml",
     "dicts/ywz.dict.yaml"
   ]
 }

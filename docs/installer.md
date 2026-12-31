@@ -15,7 +15,8 @@
 
 - 预检确认输入法框架（fcitx5/fcitx4）、系统依赖、Rime 共享数据、librime/Lua、`rime_deployer`、Onboard、方案源与 Onboard 资源。
 - 事务安装：通过 `FileTransaction` 先备份再原子写入；被覆盖文件、新增文件与权限记录在 `$XDG_STATE_HOME/t9linux/transactions/<id>/`。
-- 写入内容仅位于用户目录：用户 Rime 目录（`xiaobai_simp.schema.yaml`、`xiaobai_simp.dict.yaml`、Lua/词典、`default.custom.yaml` 合并、`xiaobai_simp.custom.yaml`）、fcitx 用户 profile、`$XDG_DATA_HOME/onboard/layouts/`。不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
+- 写入内容仅位于用户目录：用户 Rime 目录（`xiaobai_simp.schema.yaml`、`xiaobai_simp.dict.yaml`、Lua/词典、`default.custom.yaml` 合并、`xiaobai_simp.custom.yaml`、`dicts/xiaobai_quick_phrase.dict.yaml`）、fcitx 用户 profile、`$XDG_DATA_HOME/onboard/layouts/`。不修改 `/usr/share/rime-data` 或 `/usr/share/onboard`。
+- 用户快捷短语词库 `dicts/xiaobai_quick_phrase.dict.yaml` 仅在缺失时从方案模板创建；升级或 `--force` 覆盖安装时保留用户已填写的短语内容。
 - 首次部署与重载在写入提交后执行；失败时返回错误并保留事务以便诊断/回滚。
 - 对 UOS 20 / librime 1.4.0 自动把方案中的数字键 `send_sequence` 适配为 `send: N` 单键绑定，并保留其余内容与文件权限。
 - 卸载/回滚按事务记录删除新增文件、还原被覆盖文件，并重新部署/重载（按需）。

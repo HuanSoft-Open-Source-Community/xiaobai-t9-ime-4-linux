@@ -80,6 +80,20 @@ QPixmap paintNavIcon(const QString &name, const QColor &color)
             painter.drawEllipse(dot, 0.9, 0.9);
         painter.setPen(pen);
         painter.drawLine(QPointF(6, 13.4), QPointF(14, 13.4));
+    } else if (name == QLatin1String("phrase")) {
+        // 快捷短语：书签形卡片 + 文本行
+        QPainterPath card;
+        card.moveTo(4.2, 4.2);
+        card.lineTo(15.8, 4.2);
+        card.lineTo(15.8, 13.6);
+        card.lineTo(11.2, 13.6);
+        card.lineTo(8.0, 16.4);
+        card.lineTo(8.0, 13.6);
+        card.lineTo(4.2, 13.6);
+        card.closeSubpath();
+        painter.drawPath(card);
+        painter.drawLine(QPointF(6.6, 7.4), QPointF(13.4, 7.4));
+        painter.drawLine(QPointF(6.6, 10.4), QPointF(11.6, 10.4));
     } else if (name == QLatin1String("skin")) {
         // 调色板/水滴
         QPainterPath drop;
