@@ -163,18 +163,23 @@ int main(int argc, char **argv)
         }
         T9_CHECK(ctx, toggle != nullptr);
         if (toggle) {
-            T9_CHECK(ctx, !toggle->isCheckable());
-            T9_CHECK(ctx, !toggle->isChecked());
+            const QColor buttonText = toggle->palette().color(QPalette::ButtonText);
+            T9_CHECK(ctx, toggle->palette().color(QPalette::HighlightedText) == buttonText);
+            T9_CHECK(ctx, toggle->palette().color(QPalette::WindowText) == buttonText);
 
-            window.setSidebarExpanded(false);
+            // 收起后必须可以再次点击展开，且展开/收起不改变图标前景色。
+            T9_CHECK(ctx, window.sidebarExpanded());
+            toggle->click();
             pump();
-            T9_CHECK(ctx, !toggle->isCheckable());
-            T9_CHECK(ctx, !toggle->isChecked());
+            T9_CHECK(ctx, !window.sidebarExpanded());
+            T9_CHECK(ctx, toggle->palette().color(QPalette::HighlightedText) == buttonText);
+            T9_CHECK(ctx, toggle->palette().color(QPalette::WindowText) == buttonText);
 
-            window.setSidebarExpanded(true);
+            toggle->click();
             pump();
-            T9_CHECK(ctx, !toggle->isCheckable());
-            T9_CHECK(ctx, !toggle->isChecked());
+            T9_CHECK(ctx, window.sidebarExpanded());
+            T9_CHECK(ctx, toggle->palette().color(QPalette::HighlightedText) == buttonText);
+            T9_CHECK(ctx, toggle->palette().color(QPalette::WindowText) == buttonText);
         }
         window.close();
     }

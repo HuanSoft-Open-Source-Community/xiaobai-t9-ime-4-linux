@@ -353,7 +353,7 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     T9_CHECK(ctx, badge != nullptr);
     T9_CHECK(ctx, badge && !badge->isVisible());
 
-    // 标题栏侧栏展开按钮不随展开状态进入 checked（图标颜色只随亮暗调色板变化）。
+    // 标题栏侧栏展开按钮 checked/unchecked 图标前景统一随亮暗调色板变化。
     DIconButton *sidebarToggle = nullptr;
     const QList<DIconButton *> titleButtons =
         window.titlebar() ? window.titlebar()->findChildren<DIconButton *>()
@@ -366,8 +366,9 @@ void testShell(Context &ctx, UiFixture &f, const XdgPaths &paths)
     }
     T9_CHECK(ctx, sidebarToggle != nullptr);
     if (sidebarToggle) {
-        T9_CHECK(ctx, !sidebarToggle->isCheckable());
-        T9_CHECK(ctx, !sidebarToggle->isChecked());
+        const QColor buttonText = sidebarToggle->palette().color(QPalette::ButtonText);
+        T9_CHECK(ctx, sidebarToggle->palette().color(QPalette::HighlightedText) == buttonText);
+        T9_CHECK(ctx, sidebarToggle->palette().color(QPalette::WindowText) == buttonText);
     }
 
     // 注册校验：空名、空标题、空页面、重名、重复实例都必须拒绝，且不改变导航。

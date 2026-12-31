@@ -5,7 +5,7 @@
 ## 界面与导航
 
 - 主窗口为 `DMainWindow`，默认 1000×780，最小 860×600。标题栏经 `window_chrome::configureTitlebar` 统一设置标题、图标、菜单键与“主题”子菜单（浅色/深色/跟随系统，默认跟随系统，通过 DTK `DGuiApplicationHelper::setPaletteType` 为当前应用切换亮暗色）；标题栏菜单的“主题/关于/退出/帮助”文案随应用翻译加载（`TitleBarMenu` 上下文），在 DXCB（Deepin 25 / UOS 20 桌面）或 offscreen/minimal 平台由 DTK 绘制标题栏，普通 `xcb` 保持嵌入模式以避免双标题栏。
-- 标题栏左侧侧栏展开按钮经 `window_chrome::configureSidebarToggleButton` 取消勾选态（清除 DTK5 展开时置 `checked` 导致改用高亮前景色的问题），图标颜色只随应用/系统亮暗调色板变化，不因侧栏展开或收起而变色。
+- 标题栏左侧侧栏展开按钮经 `window_chrome::configureSidebarToggleButton` 将调色板的 `ButtonText` / `HighlightedText` / `WindowText` 统一为应用亮暗前景色，保留 DTK 勾选交互（收起后可正常再次点击展开），图标颜色只随应用/系统亮暗调色板变化，不因侧栏展开或收起而变色。
 - 左侧栏宽 200 px，内部使用带留白的 `DListView`（`QStandardItemModel` + `DStandardItem`）：
   - 每项 42 px 高、圆角 8 px，未选中项不绘制卡片背景（`DStyledItemDelegate::NoNormalState`），仅悬停/选中时显示圆角高亮；
   - 导航图标在运行时按 `QPalette` 前景色/高亮文字色绘制（仪表盘、键盘、水滴、盾牌勾选、信息），亮/暗主题与两套工具链保持一致；
