@@ -4,6 +4,11 @@ cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-7) unstable; urgency=medium
     accept common image formats (JPG/JPEG/WebP/BMP/GIF/TIFF) by converting
     them to validated PNG with the system ffmpeg; keep the PNG fast path.
   * Update skin-page tests, translations and control-center docs.
+  * State explicit platform support for Deepin 25, OpenKylin 2.0 SP2,
+    KylinOS V10 SP1, Kylin OS V11 and UOS 20 in release/package docs.
+  * Default the installer "back up before overwriting" option (force) to
+    enabled in the GUI, CLI and install request defaults so upgrades overwrite
+    existing files with transaction backup without requiring a manual toggle.
 
  -- 燕戏竹林 <cym666xx@163.com>  Fri, 01 Jan 2027 01:30:00 +0800
 

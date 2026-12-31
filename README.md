@@ -1,6 +1,6 @@
 # 小白 T9 输入法（Linux）
 
-小白 T9 九宫格输入法在 Linux 上的方案负载、部署安装器、控制中心与配套脚本。支持 Deepin 25（Qt 6 / DTK 6 / fcitx5）与 UOS 20（Qt 5.11 / DTK 5 / fcitx4）。
+小白 T9 九宫格输入法在 Linux 上的方案负载、部署安装器、控制中心与配套脚本。支持 Deepin 25、OpenKylin 2.0 SP2、KylinOS V10 SP1、Kylin OS V11 与 UOS 20（Qt 5 / DTK 5 + fcitx4 与 Qt 6 / DTK 6 + fcitx5 双工具链）。
 
 ## 组成
 
@@ -87,7 +87,7 @@ t9-installer --check
 # 默认不打包依赖库
 linux/scripts/build-deb.sh --no-bundle-deps
 
-# KOS V11 / OpenKylin 等依赖不完整环境：打包 Qt/DTK 等依赖库与 DTK 样式插件（libchameleon.so）到 /opt/apps/<appid>/files
+# Kylin OS V11 / OpenKylin 2.0 SP2 等依赖不完整环境：打包 Qt/DTK 等依赖库与 DTK 样式插件（libchameleon.so）到 /opt/apps/<appid>/files
 linux/scripts/build-deb.sh --bundle-deps --qt 6 --dtk 6
 ```
 
