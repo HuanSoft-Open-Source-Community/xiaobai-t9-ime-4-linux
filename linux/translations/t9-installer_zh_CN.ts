@@ -2096,7 +2096,19 @@
             <source>Theme</source>
             <translation>主题</translation>
         </message>
-    </context>
+        <message>
+        <source>Light Theme</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark Theme</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>System Theme</source>
+        <translation>跟随系统</translation>
+    </message>
+</context>
     <context>
         <name>DAboutDialog</name>
         <message>
