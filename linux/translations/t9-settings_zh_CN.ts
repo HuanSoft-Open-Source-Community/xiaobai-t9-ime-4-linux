@@ -681,6 +681,14 @@
         <translation>输入编码 766%1，保存后重新部署 Rime 生效</translation>
     </message>
     <message>
+        <source>清空快捷短语 %1</source>
+        <translation>清空快捷短语 %1</translation>
+    </message>
+    <message>
+        <source>清空该槽位</source>
+        <translation>清空该槽位</translation>
+    </message>
+    <message>
         <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
         <translation>未识别到受支持的输入法框架（fcitx4 / fcitx5）</translation>
     </message>

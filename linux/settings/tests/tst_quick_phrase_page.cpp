@@ -5,13 +5,18 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QGraphicsOpacityEffect>
 #include <QImage>
 #include <QLabel>
+#include <QPropertyAnimation>
 #include <QPushButton>
+#include <QThread>
 
 #include <DApplication>
+#include <DIconButton>
 #include <DLineEdit>
 #include <DLabel>
 
@@ -22,9 +27,12 @@
 
 using namespace t9;
 using namespace t9test;
+using Dtk::Widget::DIconButton;
 using Dtk::Widget::DLineEdit;
 
 namespace {
+
+constexpr int kQuickPhraseAnimationWaitMs = 260;
 
 struct Fixture {
     QString root;
@@ -118,6 +126,47 @@ int logLines(const QString &path)
 QString logText(const QString &path)
 {
     return QString::fromUtf8(readFile(path));
+}
+
+struct AnimationProbe {
+    bool sawIntermediateButtonWidth = false;
+    bool sawIntermediateOpacity = false;
+    int minEditWidth = 0;
+    int maxEditWidth = 0;
+    int samples = 0;
+};
+
+/// 直接采样动画属性随时间的中间值，不依赖测试机/离屏平台实际合成渲染动画帧。
+AnimationProbe sampleAnimation(DLineEdit *edit, DIconButton *button, int fullButtonWidth, int ms)
+{
+    AnimationProbe probe;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < ms) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        const int width = button->maximumWidth();
+        qreal opacity = 0.0;
+        if (auto *effect = qobject_cast<QGraphicsOpacityEffect *>(button->graphicsEffect())) {
+            opacity = effect->opacity();
+        }
+        if (width > 0 && width < fullButtonWidth) {
+            probe.sawIntermediateButtonWidth = true;
+        }
+        if (opacity > 0.0 && opacity < 1.0) {
+            probe.sawIntermediateOpacity = true;
+        }
+        const int editWidth = edit->width();
+        if (probe.samples == 0) {
+            probe.minEditWidth = editWidth;
+            probe.maxEditWidth = editWidth;
+        } else {
+            probe.minEditWidth = qMin(probe.minEditWidth, editWidth);
+            probe.maxEditWidth = qMax(probe.maxEditWidth, editWidth);
+        }
+        ++probe.samples;
+        QThread::msleep(5);
+    }
+    return probe;
 }
 
 bool hasVisibleLabelContaining(QWidget *root, const QString &needle)
@@ -310,8 +359,12 @@ int main(int argc, char **argv)
         QPushButton *reloadBtn = page.findChild<QPushButton *>(QStringLiteral("quickPhraseReloadButton"));
         DLineEdit *edit1 = page.findChild<DLineEdit *>(QStringLiteral("quickPhraseEdit1"));
         DLineEdit *edit2 = page.findChild<DLineEdit *>(QStringLiteral("quickPhraseEdit2"));
-        T9_CHECK(ctx, saveBtn && reloadBtn && edit1 && edit2);
-        if (!saveBtn || !reloadBtn || !edit1 || !edit2) {
+        DIconButton *clear1 =
+            page.findChild<DIconButton *>(QStringLiteral("quickPhraseClearButton1"));
+        DIconButton *clear2 =
+            page.findChild<DIconButton *>(QStringLiteral("quickPhraseClearButton2"));
+        T9_CHECK(ctx, saveBtn && reloadBtn && edit1 && edit2 && clear1 && clear2);
+        if (!saveBtn || !reloadBtn || !edit1 || !edit2 || !clear1 || !clear2) {
             return finish(ctx, "tst_quick_phrase_page");
         }
         T9_CHECK(ctx, saveBtn->isEnabled());
@@ -319,6 +372,46 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, edit1->isEnabled());
         T9_CHECK_EQ(ctx, edit1->text(), QStringLiteral("旧短语"));
         T9_CHECK(ctx, hasVisibleLabelContaining(&page, QStringLiteral("xiaobai_quick_phrase.dict.yaml")));
+
+        // 清空按钮：仅在有文字时出现，图标/动画存在，点击清空并联动文本框宽度避让。
+        T9_CHECK(ctx, !clear1->icon().isNull());
+        T9_CHECK(ctx, clear1->graphicsEffect() != nullptr);
+        T9_CHECK(ctx, page.findChildren<QPropertyAnimation *>().size()
+                           >= kQuickPhraseSlotCount * 2);
+        T9_CHECK(ctx, clear1->isVisible());
+        T9_CHECK(ctx, !clear2->isVisible());
+        T9_CHECK(ctx, clear1->maximumWidth() > 0);
+        T9_CHECK_EQ(ctx, clear2->maximumWidth(), 0);
+
+        const int fullButtonWidth = clear1->maximumWidth();
+        T9_CHECK(ctx, fullButtonWidth > 0);
+        const int edit2FullWidth = edit2->width();
+        T9_CHECK(ctx, edit2FullWidth > 0);
+        edit2->setText(QStringLiteral("等待清空的短语"));
+        T9_CHECK(ctx, clear2->isVisible());
+        const AnimationProbe expand =
+            sampleAnimation(edit2, clear2, fullButtonWidth, kQuickPhraseAnimationWaitMs);
+        T9_CHECK(ctx, expand.sawIntermediateButtonWidth);
+        T9_CHECK(ctx, expand.sawIntermediateOpacity);
+        T9_CHECK(ctx, expand.samples >= 2);
+        T9_CHECK(ctx, clear2->isVisible());
+        T9_CHECK(ctx, clear2->width() > 0);
+        T9_CHECK_EQ(ctx, clear2->maximumWidth(), fullButtonWidth);
+        const int edit2FilledWidth = edit2->width();
+        T9_CHECK(ctx, edit2FilledWidth < edit2FullWidth);
+        T9_CHECK(ctx, expand.maxEditWidth > edit2FilledWidth);
+
+        clear2->click();
+        T9_CHECK(ctx, edit2->text().isEmpty());
+        const AnimationProbe collapse =
+            sampleAnimation(edit2, clear2, fullButtonWidth, kQuickPhraseAnimationWaitMs);
+        T9_CHECK(ctx, collapse.sawIntermediateButtonWidth);
+        T9_CHECK(ctx, collapse.sawIntermediateOpacity);
+        T9_CHECK(ctx, collapse.samples >= 2);
+        T9_CHECK(ctx, !clear2->isVisible());
+        T9_CHECK_EQ(ctx, clear2->maximumWidth(), 0);
+        T9_CHECK(ctx, edit2->width() > edit2FilledWidth);
+        T9_CHECK(ctx, collapse.minEditWidth < edit2FullWidth);
 
         const int deployBefore = logLines(deployLog);
         const int reloadBefore = logLines(reloadLog);
@@ -365,11 +458,15 @@ int main(int argc, char **argv)
         QPushButton *offlineSave = offlinePage.findChild<QPushButton *>(QStringLiteral("quickPhraseSaveButton"));
         QPushButton *offlineReload = offlinePage.findChild<QPushButton *>(QStringLiteral("quickPhraseReloadButton"));
         DLineEdit *offlineEdit1 = offlinePage.findChild<DLineEdit *>(QStringLiteral("quickPhraseEdit1"));
-        T9_CHECK(ctx, offlineSave && offlineReload && offlineEdit1);
-        if (offlineSave && offlineReload && offlineEdit1) {
+        DIconButton *offlineClear1 =
+            offlinePage.findChild<DIconButton *>(QStringLiteral("quickPhraseClearButton1"));
+        T9_CHECK(ctx, offlineSave && offlineReload && offlineEdit1 && offlineClear1);
+        if (offlineSave && offlineReload && offlineEdit1 && offlineClear1) {
             T9_CHECK(ctx, !offlineSave->isEnabled());
             T9_CHECK(ctx, offlineReload->isEnabled());
             T9_CHECK(ctx, !offlineEdit1->isEnabled());
+            T9_CHECK(ctx, offlineClear1->isVisible());
+            T9_CHECK(ctx, !offlineClear1->isEnabled());
             T9_CHECK_EQ(ctx, offlineEdit1->text(), QStringLiteral("新的短语"));
             const int deployBeforeOffline = logLines(deployLog);
             const QByteArray contentBeforeOffline = readFile(f.dictPath);
