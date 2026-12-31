@@ -4,7 +4,8 @@ Comment: 小白 T9 输入法（for Linux）。上游 Windows 项目为
  https://github.com/HuanSoft-Open-Source-Community/xiaobai-t9（GPL-3+）；scheme/ 方案负载派生自
  上游 output/data/，按 GPL-3+ 提供；linux/ 新代码与 debian/ 打包文件按 GPL-3+ 提供
  （与上游 GPLv3 及随包 GPL-2+ 的 fcitx-rime 兼容；根目录 LICENSE 为 GPLv3 全文）。
- 源码仓库不存放二进制；面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库
+ 除随仓库追踪的 DTK Qt 样式插件（linux/vendor/dtk-theme/）外，源码仓库不存放二进制；
+ 面向 fcitx4 / librime 1.4.0 的 Rime Lua 运行库
  （fcitx-rime、librime 合入 librime-lua 与 Lua 5.3.6）由
  linux/vendor/rime-lua/build-rime-lua.sh 按需构建到 .tmp/rime-lua，
  打包时随安装树分发，运行期仅部署到当前用户的 XDG 目录，不修改系统文件。
@@ -36,6 +37,14 @@ Copyright: hchunhui; 2026 燕戏竹林 <cym666xx@163.com>
 License: BSD-3-Clause
 Comment: 派生自 librime-lua d284336（BSD-3-Clause）的适配补丁，仅修改
  librime 1.4.0 合入的 librime-lua 源码；见 linux/vendor/rime-lua/README.md。
+
+Files: linux/vendor/dtk-theme/qt5/styles/libchameleon.so
+Copyright: 2017 Deepin.Inc <support@deepin.com>
+License: GPL-3+
+Comment: 来自 UOS 20 的 dde-qt5integration 5.6.17-1
+ （上游 https://github.com/linuxdeepin/qt5integration ）的 Qt5/DTK5 Chameleon
+ Qt 样式插件；在缺少系统 DTK 主题插件时由打包脚本回退使用。
+ Qt6/DTK6 对应插件放 linux/vendor/dtk-theme/qt6/，不可与 Qt5 版本混用。
 
 Files: debian/*
 Copyright: 2026 燕戏竹林 <cym666xx@163.com>

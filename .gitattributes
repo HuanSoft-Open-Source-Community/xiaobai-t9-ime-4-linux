@@ -10,3 +10,5 @@
 *.webp binary
 *.pdf binary
 *.deb binary
+*.so binary
+*.so.* binary

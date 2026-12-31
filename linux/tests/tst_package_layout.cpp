@@ -231,6 +231,8 @@ int main(int argc, char **argv)
     const QString bundleScript = repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh");
     const QString filterScript = repoRoot + QStringLiteral("/linux/scripts/filter-bundled-shlibdeps.sh");
     const QString debBuildScript = repoRoot + QStringLiteral("/linux/scripts/build-deb.sh");
+    const QString vendoredDtkTheme =
+        repoRoot + QStringLiteral("/linux/vendor/dtk-theme/qt5/styles/libchameleon.so");
     const QString resources = repoRoot + QStringLiteral("/linux/resources");
     T9_CHECK(ctx, QFileInfo(repoRoot).isDir());
     T9_CHECK(ctx, QFileInfo(stageScript).isFile() && QFileInfo(stageScript).isExecutable());
@@ -373,7 +375,13 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, versionHeader,
                           QStringLiteral("#define T9_LINUX_VERSION \"0.1.0.0~alpha1\""));
         T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("project(t9linux VERSION 0.1.0.0"));
-        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-4) ")));
+        T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("add_library(t9linux SHARED "));
+        T9_CHECK_CONTAINS(ctx, cmake, QStringLiteral("LIBRARY DESTINATION \"${CMAKE_INSTALL_LIBDIR}\""));
+        const QString bundleScriptText =
+            QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh")));
+        T9_CHECK_CONTAINS(ctx, bundleScriptText, QStringLiteral("linux/vendor/dtk-theme/qt"));
+        T9_CHECK(ctx, QFileInfo(vendoredDtkTheme).isFile());
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-5) ")));
         T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
 
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -383,6 +391,7 @@ int main(int argc, char **argv)
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-3+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("Files: debian/*"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/rime-lua/librime-lua-1.4.0.patch"));
+        T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("linux/vendor/dtk-theme/qt5/styles/libchameleon.so"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("License: GPL-2+"));
         T9_CHECK_CONTAINS(ctx, copyright, QStringLiteral("GPL-3.0-or-later"));
         T9_CHECK_CONTAINS(ctx, copyright,
@@ -622,8 +631,6 @@ int main(int argc, char **argv)
         const QString fakePlugins = bundleRoot + QStringLiteral("/qtplugins");
         T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/platforms/libqxcb.so"),
                                 elf, 0755));
-        T9_CHECK(ctx, writeFile(fakePlugins + QStringLiteral("/styles/libchameleon.so"),
-                                elf, 0755));
         const QString fakeLdd = bundleRoot + QStringLiteral("/fake-ldd");
         T9_CHECK(ctx, writeScript(fakeLdd, QStringLiteral(
             "case \"$1\" in\n"
@@ -678,6 +685,8 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, !QFileInfo::exists(libOut + QStringLiteral("libfcitx-core.so.0")));
         T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/platforms/libqxcb.so")));
         T9_CHECK(ctx, QFileInfo::exists(bundleAppRoot + QStringLiteral("/files/plugins/styles/libchameleon.so")));
+        T9_CHECK(ctx, readFile(bundleAppRoot + QStringLiteral("/files/plugins/styles/libchameleon.so"))
+                           == readFile(vendoredDtkTheme));
         const QString qtConf =
             QString::fromUtf8(readFile(bundleAppRoot + QStringLiteral("/files/bin/qt.conf")));
         T9_CHECK_CONTAINS(ctx, qtConf, QStringLiteral("[Paths]"));
@@ -712,6 +721,21 @@ int main(int argc, char **argv)
         T9_CHECK(ctx, missing.started && missing.exitCode != 0);
         T9_CHECK_CONTAINS(ctx, missing.standardError, QStringLiteral("未解析"));
         T9_CHECK(ctx, !QFileInfo::exists(missingRoot + QStringLiteral("/files/lib/libMissing.so.1")));
+
+        // 系统与仓库都缺少 DTK 样式插件时必须失败，避免静默打出无主题包。
+        const QString missingThemeRoot = makeFakeAppRoot(
+            bundleRoot + QStringLiteral("/missing-theme/opt/apps"), repoRoot);
+        T9_CHECK(ctx, writeFile(missingThemeRoot + QStringLiteral("/files/bin/t9-settings"), elf, 0755));
+        const QString emptyThemeDir = bundleRoot + QStringLiteral("/empty-dtk-theme");
+        QDir().mkpath(emptyThemeDir);
+        QProcessEnvironment missingThemeEnv = baseEnv(bundleRoot);
+        missingThemeEnv.insert(QStringLiteral("T9_LDD"), fakeLdd);
+        missingThemeEnv.insert(QStringLiteral("T9_QT_PLUGIN_DIR"), fakePlugins);
+        missingThemeEnv.insert(QStringLiteral("T9_DTK_THEME_DIR"), emptyThemeDir);
+        RunResult missingTheme = runTool(bundleScript, {missingThemeRoot, kAppId},
+                                         missingThemeEnv, bundleRoot);
+        T9_CHECK(ctx, missingTheme.started && missingTheme.exitCode != 0);
+        T9_CHECK_CONTAINS(ctx, missingTheme.standardError, QStringLiteral("DTK 样式插件"));
     }
 
     // 6) 依赖打包后的 shlibs:Depends 过滤：移除随包库所属包，保留 glibc 与未打包的 fcitx

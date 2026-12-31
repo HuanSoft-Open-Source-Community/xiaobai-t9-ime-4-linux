@@ -1,3 +1,17 @@
+cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-5) unstable; urgency=medium
+
+  * Build libt9linux as a versioned shared library (libt9linux.so.0) and
+    install it with the application under /opt/apps/<appid>/files/lib.
+  * Track the Qt5/DTK5 DTK Qt style plugin (styles/libchameleon.so) in
+    linux/vendor/dtk-theme/qt5/ and make --bundle-deps fall back to it when
+    the build host lacks a system DTK theme plugin, so non-UOS/Deepin
+    builds still ship the native DTK style. The Qt6/DTK6 copy belongs in
+    linux/vendor/dtk-theme/qt6/ on the master mainline.
+  * Update packaging/core-library docs, copyright, packaging tests and
+    install-tree checks.
+
+ -- 燕戏竹林 <cym666xx@163.com>  Thu, 31 Dec 2026 23:45:00 +0800
+
 cn.org.huansoft.xiaobai-t9-ime (0.1.0.0~alpha1-4) unstable; urgency=medium
 
   * Bundle the DTK Qt style plugin (styles/libchameleon.so) with the Qt
