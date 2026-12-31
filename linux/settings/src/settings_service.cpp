@@ -593,6 +593,38 @@ ApplySettingsResult SettingsService::applySettings(const T9Settings &settings, b
     return out;
 }
 
+ApplySettingsResult SettingsService::applyQuickPhrases(const QuickPhrases &phrases, bool deploy, bool reload)
+{
+    ApplySettingsResult out;
+    out.title = tr("保存快捷短语");
+    if (!isSupported()) {
+        out.detail = tr("未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入快捷短语词库");
+        return out;
+    }
+    QuickPhraseStore store(paths_, environment_.activeFramework);
+    const QuickPhraseSaveResult saved = store.save(phrases, QStringLiteral("t9-quick-phrase"));
+    if (!saved.ok) {
+        out.detail = saved.error;
+        return out;
+    }
+    out.changed = saved.changed;
+    out.changedPaths = saved.changedPaths;
+    out.warnings = saved.warnings;
+    if (!saved.changed) {
+        out.ok = true;
+        out.detail = tr("快捷短语未变化，无需写入或重新部署");
+        return out;
+    }
+    QStringList parts;
+    parts << tr("快捷短语已保存到用户 Rime 词库（%1）").arg(saved.path);
+    finishAfterWrite(&out, true, deploy, reload, &parts);
+    if (!out.ok) {
+        out.warnings.append(tr("部署/重载失败，快捷短语已保留但未生效，可重试或手动重启 fcitx"));
+    }
+    out.detail = parts.join(QStringLiteral("；"));
+    return out;
+}
+
 ApplySettingsResult SettingsService::resetDefaults(bool deploy, bool reload)
 {
     ApplySettingsResult out;

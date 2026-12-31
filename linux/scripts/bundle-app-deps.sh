@@ -4,8 +4,9 @@
 #   - 扫描 files/bin 下的 ELF 可执行文件（跳过 t9-onboard 等脚本）；
 #   - 通过 ldd 解析完整传递依赖，排除 glibc 核心运行库、动态加载器、GCC C++ 运行库、
 #     fcitx 库与 GPU/GL 驱动栈库（KOS 自带这些基线库，主要打包 Qt/DTK 生态库）；
-#   - 从构建机 Qt 插件目录复制平台插件（xcb/offscreen/dxcb）、SVG 图像/图标插件、
-#     平台主题与 xcb GL 集成插件到 files/plugins，并生成 bin/qt.conf；
+#   - 从构建机 Qt 插件目录复制平台插件（xcb/offscreen/dxcb）、DTK Qt 样式插件
+#     （styles/libchameleon.so，供麒麟等不含 DTK Qt 主题的系统显示标准 DTK 界面）、
+#     SVG 图像/图标插件、平台主题与 xcb GL 集成插件到 files/plugins，并生成 bin/qt.conf；
 #   - 复制共享库到 <app-root>/files/lib/<soname>，并以 <soname>\t<源路径> 记录清单；
 #   - 二进制通过 INSTALL_RPATH=$ORIGIN/../lib 优先加载随包依赖。
 # 适用于 KOS V10/V11 等系统依赖不完整或版本不一致的发行版；可选步骤，不影响默认构建。
@@ -194,6 +195,7 @@ for rel in \
     platforms/libqminimal.so \
     platforms/libdxcb.so \
     platformthemes/libqdeepin.so \
+    styles/libchameleon.so \
     imageformats/libqsvg.so \
     imageformats/libdsvg.so \
     imageformats/libdci.so \

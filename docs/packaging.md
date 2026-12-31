@@ -83,7 +83,7 @@ linux/scripts/build-deb.sh --bundle-deps --qt 6 --dtk 6
 
 - `--bundle-deps` 通过 `linux/scripts/bundle-app-deps.sh` 用 `ldd` 解析 `files/bin` 下 ELF 可执行文件与随包 Qt 插件的传递依赖，复制到 `/opt/apps/<appid>/files/lib/<soname>`；排除 glibc 核心库、动态加载器、GCC C++ 运行库、fcitx 库与 GPU/GL 驱动栈（KOS 自带这些基线库，避免与系统 DRI/驱动冲突），主要打包 Qt/DTK 生态库及其所需 ICU 等版本敏感依赖。
 - `t9-settings`、`t9-installer` 安装 RPATH 为 `$ORIGIN/../lib`，存在随包库时优先加载；打包步骤同时生成 `files/lib/t9linux/bundled-libs.manifest` 记录来源。
-- 同时从构建机 Qt 插件目录复制平台插件（`platforms/libqxcb.so`、`libqoffscreen.so`、`libdxcb.so`）、SVG/JPEG/WebP 等 imageformats、iconengines、platformthemes 与 xcbglintegrations 到 `files/plugins/` 并生成 `files/bin/qt.conf`；启动时优先使用随包插件，避免目标系统 Qt 插件版本不匹配导致窗体打不开（验证目标为 KOS V11 / OpenKylin 的 Qt6/DTK6 环境）。
+- 同时从构建机 Qt 插件目录复制平台插件（`platforms/libqxcb.so`、`libqoffscreen.so`、`libdxcb.so`）、DTK Qt 样式插件（`styles/libchameleon.so`，为麒麟等不含 DTK Qt 主题的系统提供标准 DTK 界面样式）、SVG/JPEG/WebP 等 imageformats、iconengines、platformthemes 与 xcbglintegrations 到 `files/plugins/` 并生成 `files/bin/qt.conf`；启动时优先使用随包插件，避免目标系统 Qt 插件版本不匹配导致窗体打不开或回退为 Fusion 样式（验证目标为 KOS V11 / OpenKylin 的 Qt6/DTK6 环境）。
 - 启用 `--bundle-deps` 时，`debian/rules` 调用 `linux/scripts/filter-bundled-shlibdeps.sh` 从 `shlibs:Depends` 移除已随包复制的库所属包，保留 `libc6` 等基线依赖，避免目标系统因缺少对应包或版本不一致而拒绝安装。
 - `--dry-run` 可只打印 Qt/DTK 选择、依赖策略与预期 `.deb` 路径；产物默认输出到仓库根 `dist/`。
 - fcitx4 / UOS 基线默认随包 Rime Lua 运行库：`build-deb.sh` 自动使用仓库根 `.tmp/rime-lua`（需先运行 `bash linux/vendor/rime-lua/build-rime-lua.sh` 生成），或通过 `--rime-runtime-dir <目录>` 指定；缺失时实际打包会明确失败，避免打出缺少 Lua 插件支持的包（显式 `--no-rime-runtime` 可跳过）。
@@ -91,6 +91,6 @@ linux/scripts/build-deb.sh --bundle-deps --qt 6 --dtk 6
 
 ## 资源与安全
 
-- 方案负载在 `scheme/manifest.json` 中列出；安装器不修改系统共享 Rime 数据。
+- 方案负载在 `scheme/manifest.json` 中列出；安装器不修改系统共享 Rime 数据，且升级/覆盖安装时保留用户已有的快捷短语词库 `dicts/xiaobai_quick_phrase.dict.yaml`（仅缺失时从模板创建）。
 - `linux/vendor/rime-lua/` 只保存构建脚本与源码补丁，二进制生成到 `.tmp/rime-lua`；安装后的运行库仅在 fcitx4 环境部署到用户目录。许可说明见 [licensing.md](licensing.md)。
 - 图标同时提供 SVG 与 16/24/32/48/64/128/256 PNG，避免旧 DTK 的 SVG 图标缓存写入用户缓存目录。

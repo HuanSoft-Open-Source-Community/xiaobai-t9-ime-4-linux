@@ -603,6 +603,155 @@ After opening the deployment installer, confirm completion there; all other oper
     </message>
 </context>
 <context>
+    <name>QuickPhrasePage</name>
+    <message>
+        <source>成功：%1</source>
+        <translation>Success: %1</translation>
+    </message>
+    <message>
+        <source>失败：%1</source>
+        <translation>Failed: %1</translation>
+    </message>
+    <message>
+        <source>（%1）</source>
+        <translation> (%1)</translation>
+    </message>
+    <message>
+        <source>提示：%1</source>
+        <translation>Note: %1</translation>
+    </message>
+    <message>
+        <source>快捷短语</source>
+        <translation>Quick phrases</translation>
+    </message>
+    <message>
+        <source>重新读取</source>
+        <translation>Reload</translation>
+    </message>
+    <message>
+        <source>保存并部署</source>
+        <translation>Save and deploy</translation>
+    </message>
+    <message>
+        <source>配置 9 条快捷短语（输入 7661–7669 触发）。保存后写入用户 Rime 词库并自动重新部署。</source>
+        <translation>Configure 9 quick phrases (triggered by typing 7661–7669). Saving writes to the user Rime dictionary and redeploys automatically.</translation>
+    </message>
+    <message>
+        <source>短语列表</source>
+        <translation>Phrase list</translation>
+    </message>
+    <message>
+        <source>留空表示停用该槽位</source>
+        <translation>Leave empty to disable this slot</translation>
+    </message>
+    <message>
+        <source>快捷短语 %1</source>
+        <translation>Quick phrase %1</translation>
+    </message>
+    <message>
+        <source>输入编码 766%1，保存后重新部署 Rime 生效</source>
+        <translation>Code 766%1; takes effect after saving and redeploying Rime</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
+        <translation>No supported input method framework (fcitx4 / fcitx5) detected</translation>
+    </message>
+    <message>
+        <source>未识别输入法框架，请安装并启用 fcitx5-rime 或 fcitx-rime。</source>
+        <translation>Input method framework not recognized; install and enable fcitx5-rime or fcitx-rime.</translation>
+    </message>
+    <message>
+        <source>词库文件：%1</source>
+        <translation>Dictionary file: %1</translation>
+    </message>
+    <message>
+        <source>词库文件尚未创建：%1（保存时自动创建）</source>
+        <translation>Dictionary file not created yet: %1 (created automatically when saving)</translation>
+    </message>
+    <message>
+        <source>失败：未识别输入法框架，无法写入快捷短语。</source>
+        <translation>Failed: input method framework not recognized; cannot write quick phrases.</translation>
+    </message>
+    <message>
+        <source>失败：快捷短语无效（%1）</source>
+        <translation>Failed: invalid quick phrases (%1)</translation>
+    </message>
+    <message>
+        <source>正在保存快捷短语并部署 Rime…</source>
+        <translation>Saving quick phrases and redeploying Rime…</translation>
+    </message>
+    <message>
+        <source>失败：保存快捷短语时发生异常，配置未生效，请重试或手动重启 fcitx。</source>
+        <translation>Failed: an error occurred while saving quick phrases; the configuration did not take effect. Retry or restart fcitx manually.</translation>
+    </message>
+    <message>
+        <source>正在重新读取快捷短语…</source>
+        <translation>Reloading quick phrases…</translation>
+    </message>
+    <message>
+        <source>成功：已从磁盘重新读取快捷短语。</source>
+        <translation>Success: quick phrases reloaded from disk.</translation>
+    </message>
+    <message>
+        <source>失败：读取快捷短语失败，请检查用户 Rime 词库。</source>
+        <translation>Failed: could not read quick phrases; check the user Rime dictionary.</translation>
+    </message>
+    <message>
+        <source>失败：读取快捷短语失败（%1）</source>
+        <translation>Failed: could not read quick phrases (%1)</translation>
+    </message>    <message>
+        <source>不能包含制表符或控制字符</source>
+        <translation>Cannot contain tabs or control characters</translation>
+    </message>
+    <message>
+        <source>不能以 # 开头</source>
+        <translation>Cannot start with #</translation>
+    </message>
+</context>
+<context>
+    <name>QuickPhraseStore</name>
+    <message>
+        <source>快捷短语词库路径是符号链接，拒绝操作：%1</source>
+        <translation>Quick phrase dictionary path is a symbolic link; refusing operation: %1</translation>
+    </message>
+    <message>
+        <source>快捷短语词库路径不是普通文件：%1</source>
+        <translation>Quick phrase dictionary path is not a regular file: %1</translation>
+    </message>
+    <message>
+        <source>无法读取快捷短语词库 %1：%2</source>
+        <translation>Cannot read quick phrase dictionary %1: %2</translation>
+    </message>
+    <message>
+        <source>读取快捷短语词库 %1 失败：%2</source>
+        <translation>Failed to read quick phrase dictionary %1: %2</translation>
+    </message>
+    <message>
+        <source>第 %1 条快捷短语包含制表符或控制字符</source>
+        <translation>Quick phrase %1 contains a tab or control character</translation>
+    </message>
+    <message>
+        <source>第 %1 条快捷短语不能以 # 开头</source>
+        <translation>Quick phrase %1 cannot start with #</translation>
+    </message>
+    <message>
+        <source>快捷短语词库缺少 #quick phrase 标记，拒绝覆盖现有文件</source>
+        <translation>Quick phrase dictionary is missing the #quick phrase marker; refusing to overwrite the existing file</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
+        <translation>No supported input method framework (fcitx4 / fcitx5) detected</translation>
+    </message>
+    <message>
+        <source>快捷短语词库缺少 #quick phrase 标记：%1</source>
+        <translation>Quick phrase dictionary is missing the #quick phrase marker: %1</translation>
+    </message>
+    <message>
+        <source>未识别到受支持的输入法框架（fcitx4 / fcitx5），无法写入快捷短语词库</source>
+        <translation>No supported input method framework (fcitx4 / fcitx5) detected; cannot write the quick phrase dictionary</translation>
+    </message>
+</context>
+<context>
     <name>SettingsCli</name>
     <message>
         <source>渲染窗口到 PNG 文件后退出（隐式启用离线模式；可配合 QT_QPA_PLATFORM=offscreen）。</source>
@@ -657,16 +806,20 @@ After opening the deployment installer, confirm completion there; all other oper
         <translation>GNU GPL v3 (GPL-3.0-or-later)</translation>
     </message>
     <message>
-        <source>小白 T9 控制中心：状态概览、T9 设置、皮肤、诊断与修复。所有写入仅发生在用户 XDG 目录。</source>
-        <translation>Xiaobai T9 Control Center: status overview, T9 settings, skin, diagnose and repair. All writes are limited to the user's XDG directories.</translation>
+        <source>小白 T9 控制中心：状态概览、T9 设置、快捷短语、皮肤、诊断与修复。所有写入仅发生在用户 XDG 目录。</source>
+        <translation>Xiaobai T9 Control Center: status overview, T9 settings, quick phrases, skin, diagnose and repair. All writes are limited to the user's XDG directories.</translation>
     </message>
     <message>
-        <source>起始页面：status、t9、skin、diagnose（默认 status）。</source>
-        <translation>Starting page: status, t9, skin, diagnose (default status).</translation>
+        <source>起始页面：status、t9、phrase、skin、diagnose（默认 status）。</source>
+        <translation>Starting page: status, t9, phrase, skin, diagnose (default status).</translation>
     </message>
     <message>
-        <source>未知页面：%1（可选：status、t9、skin、diagnose）</source>
-        <translation>Unknown page: %1 (choices: status, t9, skin, diagnose)</translation>
+        <source>未知页面：%1（可选：status、t9、phrase、skin、diagnose）</source>
+        <translation>Unknown page: %1 (choices: status, t9, phrase, skin, diagnose)</translation>
+    </message>
+    <message>
+        <source>快捷短语</source>
+        <translation>Quick phrases</translation>
     </message>
 </context>
 <context>
@@ -1014,6 +1167,26 @@ After opening the deployment installer, confirm completion there; all other oper
     <message>
         <source>已部署 Rime Lua 运行库 %1，但重启 %2 失败，需手动重启 fcitx：%3</source>
         <translation>Deployed Rime Lua runtime %1, but restarting %2 failed; restart fcitx manually: %3</translation>
+    </message>
+    <message>
+        <source>保存快捷短语</source>
+        <translation>Save quick phrases</translation>
+    </message>
+    <message>
+        <source>未检测到受支持的输入法框架（fcitx5/fcitx4），无法写入快捷短语词库</source>
+        <translation>No supported input method framework (fcitx5/fcitx4); cannot write the quick phrase dictionary</translation>
+    </message>
+    <message>
+        <source>快捷短语未变化，无需写入或重新部署</source>
+        <translation>Quick phrases unchanged; no write or redeployment needed</translation>
+    </message>
+    <message>
+        <source>快捷短语已保存到用户 Rime 词库（%1）</source>
+        <translation>Quick phrases saved to the user Rime dictionary (%1)</translation>
+    </message>
+    <message>
+        <source>部署/重载失败，快捷短语已保留但未生效，可重试或手动重启 fcitx</source>
+        <translation>Deployment/reload failed; quick phrases were kept but have not taken effect. Retry or restart fcitx manually</translation>
     </message>
 </context>
 <context>

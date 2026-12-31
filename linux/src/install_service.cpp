@@ -25,6 +25,7 @@ namespace {
 const char *const kDefaultSchema = "xiaobai_simp";
 const char *const kImName = "rime";
 const char *const kDefaultCustomFile = "default.custom.yaml";
+const char *const kQuickPhraseFile = "dicts/xiaobai_quick_phrase.dict.yaml";
 const char *const kOnboardLayoutFile = "xiaobai-t9.onboard";
 const char *const kOnboardSvgFile = "xiaobai-t9.svg";
 
@@ -185,6 +186,12 @@ bool validateRelativeFile(const QString &rel, QString *normalized, QString *erro
     }
     *normalized = parts.join(QLatin1Char('/'));
     return true;
+}
+
+/// 用户可维护的方案文件：安装/升级时仅在缺失时从模板创建，已存在则保留用户内容。
+bool isUserPreservedPayloadFile(const QString &rel)
+{
+    return rel == QLatin1String(kQuickPhraseFile);
 }
 
 bool isIgnoredPayloadFile(const QString &rel)
@@ -521,6 +528,10 @@ bool InstallService::preflight(const InstallRequest &request, QStringList *plan,
             setError(error, QStringLiteral("目标路径是目录，拒绝覆盖：%1").arg(target));
             return false;
         }
+        if (info.exists() && isUserPreservedPayloadFile(rel)) {
+            steps.append(QStringLiteral("保留已有用户快捷短语词库：%1").arg(target));
+            continue;
+        }
         if (info.exists() && !resolved.force) {
             setError(error, QStringLiteral("目标文件已存在（如需覆盖更新请启用 force）：%1").arg(target));
             return false;
@@ -745,6 +756,10 @@ InstallResult InstallService::installWithRunner(const InstallRequest &request, c
     for (const QString &rel : payload.files) {
         const QString sourcePath = payload.sourceDir + QLatin1Char('/') + rel;
         const QString targetPath = userDir + QLatin1Char('/') + rel;
+        if (isUserPreservedPayloadFile(rel) && QFileInfo(targetPath).exists()) {
+            result.warnings.append(QStringLiteral("已保留用户快捷短语词库：%1").arg(targetPath));
+            continue;
+        }
         QString copyError;
         if (QFileInfo(rel).fileName() == schemaFileName) {
             // 按 EnvironmentProbe 探测到的 librime 版本适配用户 schema 模板：

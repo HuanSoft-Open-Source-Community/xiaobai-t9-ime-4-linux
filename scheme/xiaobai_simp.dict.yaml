@@ -18,6 +18,8 @@ import_tables:
 
   # --------------------- 个人词库 --------------------- #
 
+  # 快捷短语词库：由控制中心“快捷短语”页面维护（dicts/xiaobai_quick_phrase.dict.yaml）
+  - dicts/xiaobai_quick_phrase
   #- dicts/d
   - dicts/d_av
   - dicts/d_pokemon
