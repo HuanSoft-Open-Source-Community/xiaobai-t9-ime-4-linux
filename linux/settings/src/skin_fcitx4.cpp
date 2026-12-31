@@ -205,6 +205,13 @@ QByteArray fcitx4SkinConf(const SkinTheme &theme, const Fcitx4SkinImages &images
     section("SkinTrayIcon");
     kv(QStringLiteral("Active"), imageOrNone(images.active));
     kv(QStringLiteral("Inactive"), imageOrNone(images.inactive));
+    kv(QStringLiteral("Inactive22"), imageOrNone(images.inactive22));
+    kv(QStringLiteral("Inactive24"), imageOrNone(images.inactive24));
+    kv(QStringLiteral("Inactive32"), imageOrNone(images.inactive32));
+    kv(QStringLiteral("Inactive48"), imageOrNone(images.inactive48));
+    kv(QStringLiteral("Inactive64"), imageOrNone(images.inactive64));
+    kv(QStringLiteral("Inactive96"), imageOrNone(images.inactive96));
+    kv(QStringLiteral("Inactive128"), imageOrNone(images.inactive128));
 
     section("SkinMenu");
     kv(QStringLiteral("BackImg"), imageOrNone(images.menuBackground));

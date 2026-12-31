@@ -381,7 +381,7 @@ int main(int argc, char **argv)
             QString::fromUtf8(readFile(repoRoot + QStringLiteral("/linux/scripts/bundle-app-deps.sh")));
         T9_CHECK_CONTAINS(ctx, bundleScriptText, QStringLiteral("linux/vendor/dtk-theme/qt"));
         T9_CHECK(ctx, QFileInfo(vendoredDtkTheme).isFile());
-        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-6) ")));
+        T9_CHECK(ctx, changelog.startsWith(kAppId + QStringLiteral(" (0.1.0.0~alpha1-7) ")));
         T9_CHECK_CONTAINS(ctx, changelog, QStringLiteral("-- 燕戏竹林 <cym666xx@163.com>"));
 
         T9_CHECK_CONTAINS(ctx, copyright,
