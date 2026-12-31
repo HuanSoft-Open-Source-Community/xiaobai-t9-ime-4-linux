@@ -107,7 +107,7 @@
   --no-deploy                       不执行 rime_deployer 部署
   --no-reload                       不重载输入法
   --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
+  --force                           覆盖安装（冲突文件先备份；默认开启）
   --json                            以 JSON 输出结果（非交互模式）
   --yes                             确认写入用户目录（非交互写入模式必填）
   --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
@@ -147,7 +147,7 @@
   --no-deploy                       不执行 rime_deployer 部署
   --no-reload                       不重载输入法
   --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
+  --force                           覆盖安装（冲突文件先备份；默认开启）
   --json                            以 JSON 输出结果（非交互模式）
   --yes                             确认写入用户目录（非交互写入模式必填）
   --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志

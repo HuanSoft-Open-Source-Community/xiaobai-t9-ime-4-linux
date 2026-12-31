@@ -2,7 +2,7 @@
 
 ## 工具链
 
-- 支持 Deepin 25（Qt 6.8 / DTK 6.7）与 UOS 20（Qt 5.11 / DTK 5.6）。
+- 支持 Deepin 25、OpenKylin 2.0 SP2、KylinOS V10 SP1、Kylin OS V11 与 UOS 20；工具链覆盖 Qt 6.8 / DTK 6.7 与 Qt 5.11 / DTK 5.6。
 - Qt 与 DTK 主版本必须一致，可通过 `-DT9_QT_MAJOR` 与 `-DT9_DTK_MAJOR` 显式指定；`AUTO` 优先 Qt6/DTK6，找不到时回退 Qt5/DTK5。
 - CMake 最低版本 3.16，C++17；Qt5 最低要求 5.11。
 - 翻译目录：`linux/translations/{t9-installer,t9-settings}_{zh_CN,en_US}.ts`，使用 `lrelease` 生成 4 个 `.qm`；`t9-update-translations` 目标可重新提取源文案。
@@ -69,7 +69,7 @@ ctest --test-dir .tmp/build-uos --output-on-failure
 - `debian/links` 将桌面入口与图标链接到 `/usr/share/applications` 与 `/usr/share/icons/hicolor/scalable/apps`，供启动台发现；`StartupWMClass` 与 `app_identity` 一致。
 - 需要随包分发 fcitx4 运行库时，先执行 `bash linux/vendor/rime-lua/build-rime-lua.sh` 生成 `.tmp/rime-lua`，再更新 `debian/changelog` 并运行 `dpkg-buildpackage -us -uc -b`。
 
-### 依赖库打包（KOS V10 / KOS V11 / OpenKylin）
+### 依赖库打包（KylinOS V10 SP1 / Kylin OS V11 / OpenKylin 2.0 SP2）
 
 `linux/scripts/build-deb.sh` 统一封装 deb 构建，提供两种依赖策略：
 
@@ -88,7 +88,7 @@ linux/scripts/build-deb.sh --bundle-deps --qt 5 --dtk 5
 - 启用 `--bundle-deps` 时，`debian/rules` 调用 `linux/scripts/filter-bundled-shlibdeps.sh` 从 `shlibs:Depends` 移除已随包复制的库所属包，保留 `libc6` 等基线依赖，避免目标系统因缺少对应包或版本不一致而拒绝安装。
 - `--dry-run` 可只打印 Qt/DTK 选择、依赖策略与预期 `.deb` 路径；产物默认输出到仓库根 `dist/`。
 - fcitx4 / UOS 基线默认随包 Rime Lua 运行库：`build-deb.sh` 自动使用仓库根 `.tmp/rime-lua`（需先运行 `bash linux/vendor/rime-lua/build-rime-lua.sh` 生成），或通过 `--rime-runtime-dir <目录>` 指定；缺失时实际打包会明确失败，避免打出缺少 Lua 插件支持的包（显式 `--no-rime-runtime` 可跳过）。
-- UOS 20 / KOS V10 使用 Qt5/DTK5（`--qt 5 --dtk 5`）；Deepin 25 / KOS V11 / OpenKylin 使用 Qt6/DTK6（`--qt 6 --dtk 6` 或默认 `AUTO`）。
+- UOS 20 / KylinOS V10 SP1 使用 Qt5/DTK5（`--qt 5 --dtk 5`）；Deepin 25 / Kylin OS V11 / OpenKylin 2.0 SP2 使用 Qt6/DTK6（`--qt 6 --dtk 6` 或默认 `AUTO`）。
 - 已在 KOS V10 SP1（Ubuntu 20.04 基线，glibc 2.28）上用 UOS Qt5/DTK5 构建的 `--bundle-deps` 包验证：控制中心与部署安装器窗体均可正常打开，随包 Qt 插件/库（含 `styles/libchameleon.so` DTK 样式插件）优先加载，界面保持 DTK 原生设计，不依赖系统 DTK 与不兼容 Qt 插件。
 
 ## 资源与安全

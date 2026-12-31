@@ -92,6 +92,11 @@ void testCliParsing(Context &ctx)
     T9_CHECK(ctx, !parseCliOptions({"--install"}, &options, &error));
     T9_CHECK_CONTAINS(ctx, error, QStringLiteral("--yes"));
 
+    // 覆盖安装前备份（force）默认开启，CLI 不传 --force 也应允许覆盖更新。
+    T9_CHECK(ctx, parseCliOptions({"--install", "--yes"}, &options, &error));
+    T9_CHECK(ctx, options.mode == RunMode::Install);
+    T9_CHECK(ctx, options.force);
+
     T9_CHECK(ctx, parseCliOptions({"--install", "--yes", "--no-onboard", "--no-deploy", "--no-reload",
                                    "--no-configure-fcitx", "--no-enable-schema", "--force", "--framework=5"},
                                   &options, &error));
@@ -815,7 +820,7 @@ void testInstallRequest(Context &ctx)
     T9_CHECK_EQ(ctx, request.onboardResourceDir, f.onboardResources);
     T9_CHECK_EQ(ctx, request.deployerPath, f.bin + "/rime_deployer");
     T9_CHECK(ctx, request.enableSchema && request.configureFcitx && request.deployRime);
-    T9_CHECK(ctx, request.reloadFcitx && request.installOnboard && !request.force);
+    T9_CHECK(ctx, request.reloadFcitx && request.installOnboard && request.force);
     {
         const InstallService service(XdgPaths(f.env));
         QStringList plan;
@@ -837,10 +842,10 @@ void testInstallRequest(Context &ctx)
     custom.deployRime = false;
     custom.reloadFcitx = false;
     custom.installOnboard = false;
-    custom.force = true;
+    custom.force = false;
     T9_CHECK(ctx, buildInstallRequest(report, custom, &request, &error));
     T9_CHECK(ctx, !request.enableSchema && !request.configureFcitx && !request.deployRime);
-    T9_CHECK(ctx, !request.reloadFcitx && !request.installOnboard && request.force);
+    T9_CHECK(ctx, !request.reloadFcitx && !request.installOnboard && !request.force);
     T9_CHECK(ctx, request.onboardResourceDir.isEmpty());
 
     // Onboard 资源无效时：要求安装 Onboard 应拒绝，不要求则允许。

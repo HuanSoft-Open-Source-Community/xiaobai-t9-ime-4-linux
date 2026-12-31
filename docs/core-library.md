@@ -38,4 +38,5 @@
 
 支持平台：
 - Deepin 25：Qt 6.8 / DTK 6.7 / fcitx5 / librime 1.17。
-- UOS 20：Qt 5.11 / DTK 5.6 / fcitx4 / librime 1.4。
+- OpenKylin 2.0 SP2、Kylin OS V11：Qt 6 / DTK 6 工具链。
+- UOS 20、KylinOS V10 SP1：Qt 5.11 / DTK 5.6 / fcitx4 / librime 1.4。
