@@ -63,12 +63,12 @@
 - 主题列表行只显示名称、`（内置）` 与当前/不可用标记；来源（预设/受管/系统只读/用户只读）与错误在选中后的单行说明与提示中展示。
 - 操作：应用、跟随系统深浅色开关、创建副本、导入、导出、重置、删除。仅受管主题可删除/重置/编辑；预设与只读主题可创建副本后编辑。
 - “自定义主题”抽屉默认折叠，包含：
-  - 8 组图片组：生成 PNG / 原生 / 自定义 PNG 三态，可选择本地 PNG、重置单个图片组，右侧显示简短状态；
+  - 8 组图片组：生成 PNG / 原生 / 自定义 PNG 三态，可选择本地 PNG 或常见图片格式（JPG/JPEG/WebP/BMP/GIF/TIFF，经系统自带 `ffmpeg` 转为 PNG 后校验，结果 ≤2 MiB、≤4096×4096）、重置单个图片组，右侧显示简短状态；
   - 10 项 classicui 颜色：两列布局，每项包含名称、色块、十六进制输入框与重置；支持 `#RRGGBB`/`#RRGGBBAA`，非法输入阻止保存并提示；
   - “保存后立即应用”开关与保存按钮。
 - 写入仅限 `$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf` 的 `Theme`/`DarkTheme`/`UseDarkTheme` 三键与 `$XDG_DATA_HOME/fcitx5/themes/<id>/`；状态、基线、暂存位于 `themes/.xiaobai-t9/`。外部修改冲突在写入前二次确认。
 - 支持 `.t9skin` 目录包导入导出（导入为新受管主题，拒绝符号链接/路径穿越；导出拒绝写回 fcitx 配置/主题目录）。
-- 软键盘背景：独立于皮肤保存到 `$XDG_CONFIG_HOME/t9linux/onboard-background.png`，提供缩略预览、选择 PNG 与清除；仅对经 `t9-onboard` 启动的 Onboard 生效。
+- 软键盘背景：独立于皮肤保存到 `$XDG_CONFIG_HOME/t9linux/onboard-background.png`，提供缩略预览、选择图片（同样支持 PNG 与常见格式经系统 `ffmpeg` 转为 PNG）与清除；仅对经 `t9-onboard` 启动的 Onboard 生效。
 
 ### 诊断与修复
 

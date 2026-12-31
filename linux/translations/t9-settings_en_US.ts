@@ -1690,24 +1690,24 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
         <translation>Save edits to &quot;%1&quot;</translation>
     </message>
     <message>
-        <source>选择 PNG 图片（%1）</source>
-        <translation>Choose PNG image (%1)</translation>
+        <source>选择图片（%1）</source>
+        <translation>Choose image (%1)</translation>
     </message>
     <message>
-        <source>PNG 图片 (*.png)</source>
-        <translation>PNG image (*.png)</translation>
+        <source>图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)</source>
+        <translation>Image files (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)</translation>
     </message>
     <message>
-        <source>[失败] 选择 PNG：%1</source>
-        <translation>[Failed] Choose PNG: %1</translation>
+        <source>[失败] 选择图片：%1</source>
+        <translation>[Failed] Choose image: %1</translation>
     </message>
     <message>
-        <source>[失败] 选择 PNG：无法读取 %1（%2）</source>
-        <translation>[Failed] Choose PNG: cannot read %1 (%2)</translation>
+        <source>[成功] 已为图片组“%1”选择图片：%2（尚未保存）</source>
+        <translation>[OK] Selected image for image group &quot;%1&quot;: %2 (not saved yet)</translation>
     </message>
     <message>
-        <source>[成功] 已为图片组“%1”选择 PNG：%2（尚未保存）</source>
-        <translation>[OK] Selected PNG for image group &quot;%1&quot;: %2 (not saved yet)</translation>
+        <source>[成功] 已为图片组“%1”选择图片：%2（已转换为 PNG，尚未保存）</source>
+        <translation>[OK] Selected image for image group &quot;%1&quot;: %2 (converted to PNG, not saved yet)</translation>
     </message>
     <message>
         <source>已重置图片组“%1”为读取时的设置（尚未保存）。</source>
@@ -1754,8 +1754,8 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
         <translation>The Onboard background cannot be written right now: %1</translation>
     </message>
     <message>
-        <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝），校验后原子替换背景文件。</source>
-        <translation>Choose a PNG up to 2 MiB and 4096×4096 (symbolic links are rejected); after validation the background file is replaced atomically.</translation>
+        <source>选择 PNG/JPG/JPEG/WebP/BMP/GIF/TIFF 图片（非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096；符号链接会被拒绝），校验后原子替换背景文件。</source>
+        <translation>Choose a PNG/JPG/JPEG/WebP/BMP/GIF/TIFF image (non-PNG is converted to PNG via system ffmpeg; result ≤2 MiB, ≤4096×4096; symbolic links are rejected); after validation the background file is replaced atomically.</translation>
     </message>
     <message>
         <source>当前没有可清除的背景文件。</source>
@@ -1770,12 +1770,16 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
         <translation>[Failed] Set Onboard background: %1</translation>
     </message>
     <message>
-        <source>选择软键盘背景 PNG</source>
-        <translation>Choose Onboard background PNG</translation>
+        <source>选择软键盘背景图片</source>
+        <translation>Choose Onboard background image</translation>
     </message>
     <message>
         <source>[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）</source>
         <translation>[OK] Onboard background set: %1 (restart Onboard to apply)</translation>
+    </message>
+    <message>
+        <source>[成功] 已设置软键盘背景：%1（由 %2 转换为 PNG，重启 Onboard 后生效）</source>
+        <translation>[OK] Onboard background set: %1 (converted from %2 to PNG; restart Onboard to apply)</translation>
     </message>
     <message>
         <source>[失败] 清除软键盘背景：%1</source>
@@ -2076,8 +2080,8 @@ The theme directory will be removed; if it is used by classicui, it will be rebo
         <translation>Read-only theme; create a copy to edit</translation>
     </message>
     <message>
-        <source>选择 PNG 图片（≤2 MiB、≤4096×4096）</source>
-        <translation>Choose a PNG image (≤2 MiB, ≤4096×4096)</translation>
+        <source>选择图片（PNG/JPG/JPEG/WebP/BMP/GIF/TIFF；非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096）</source>
+        <translation>Choose an image (PNG/JPG/JPEG/WebP/BMP/GIF/TIFF; non-PNG is converted via system ffmpeg; result ≤2 MiB, ≤4096×4096)</translation>
     </message>
     <message>
         <source>配置节：%1

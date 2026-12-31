@@ -275,6 +275,32 @@ bool OnboardBackground::save(const QString &sourcePath, QString *error)
     if (!skinValidatePngBytes(bytes, &decodedSize, &pngError)) {
         return fail(pngError.isEmpty() ? QStringLiteral("所选图片不是有效的 PNG 文件") : pngError);
     }
+    return savePngBytes(bytes, error);
+}
+
+bool OnboardBackground::savePngBytes(const QByteArray &pngBytes, QString *error)
+{
+    auto fail = [error](const QString &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    if (error) {
+        error->clear();
+    }
+    const QString target = path();
+    if (target.isEmpty()) {
+        return fail(QStringLiteral("XDG 配置目录不可用，无法保存软键盘背景"));
+    }
+    if (pngBytes.size() > kSkinMaxPngBytes) {
+        return fail(QStringLiteral("图片文件超过 2 MiB 上限"));
+    }
+    QSize decodedSize;
+    QString pngError;
+    if (!skinValidatePngBytes(pngBytes, &decodedSize, &pngError)) {
+        return fail(pngError.isEmpty() ? QStringLiteral("所选图片不是有效的 PNG 文件") : pngError);
+    }
 
     QString dirError;
     if (!ensureDirectory(&dirError)) {
@@ -302,8 +328,8 @@ bool OnboardBackground::save(const QString &sourcePath, QString *error)
     if (!opened) {
         return fail(QStringLiteral("无法创建背景临时文件：%1（%2）").arg(temp, file.errorString()));
     }
-    const qint64 written = file.write(bytes);
-    if (written != bytes.size()) {
+    const qint64 written = file.write(pngBytes);
+    if (written != pngBytes.size()) {
         const QString detail = file.errorString();
         file.close();
         QFile::remove(temp);
