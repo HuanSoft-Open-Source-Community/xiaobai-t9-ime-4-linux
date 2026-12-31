@@ -9,14 +9,20 @@
 //      避免在普通 xcb/wayland 的系统标题栏之外重复绘制 DTK 标题栏。
 #pragma once
 
+#include <QAction>
+#include <QActionGroup>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMenu>
 #include <QProcessEnvironment>
 #include <QString>
 
 #include <DApplication>
+#include <DGuiApplicationHelper>
+#include <DIconButton>
 #include <DMainWindow>
 #include <DTitlebar>
 #include <dtkcore_global.h>
@@ -88,8 +94,95 @@ inline bool platformUsesNativeTitlebar()
         Dtk::Widget::DApplication::isDXcbPlatform(), QGuiApplication::platformName());
 }
 
-/// 统一配置 DTK 标准标题栏：居中标题、左侧应用图标、可见窗体菜单键（实现显式调用
-/// setSwitchThemeMenuVisible(false) 隐藏主题切换子菜单，默认仅保留关于/退出等条目），
+/// 为标题栏菜单安装“主题”子菜单（浅色/深色/跟随系统），供控制中心与安装器共用。
+/// 使用 DTK 公共接口 DGuiApplicationHelper::setPaletteType()，与 DTK 原生主题菜单语义一致
+/// （默认跟随系统，可为当前应用单独固定亮/暗色并沿 DConfig 持久化）；原生菜单仅在
+/// Deepin 平台主题下创建，这里显式提供以保证 KOS 等环境也能使用同一菜单。
+inline void installThemeMenu(Dtk::Widget::DTitlebar *bar)
+{
+    if (!bar) {
+        return;
+    }
+    QMenu *menu = bar->menu();
+    if (!menu) {
+        return;
+    }
+    if (menu->findChild<QMenu *>(QStringLiteral("t9ThemeMenu"))) {
+        return;
+    }
+
+    auto *themeMenu = new QMenu(QCoreApplication::translate("TitleBarMenu", "Theme"), menu);
+    themeMenu->setObjectName(QStringLiteral("t9ThemeMenu"));
+    themeMenu->setAccessibleName(QStringLiteral("DTitlebarThemeMenu"));
+
+    struct ThemeActionSpec {
+        const char *objectName;
+        const char *label;
+        Dtk::Gui::DGuiApplicationHelper::ColorType type;
+    };
+    const ThemeActionSpec specs[] = {
+        {"t9ThemeLightAction", "Light Theme", Dtk::Gui::DGuiApplicationHelper::LightType},
+        {"t9ThemeDarkAction", "Dark Theme", Dtk::Gui::DGuiApplicationHelper::DarkType},
+        {"t9ThemeSystemAction", "System Theme", Dtk::Gui::DGuiApplicationHelper::UnknownType},
+    };
+
+    auto *group = new QActionGroup(themeMenu);
+    group->setExclusive(true);
+    QAction *actions[3] = {nullptr, nullptr, nullptr};
+    for (int i = 0; i < 3; ++i) {
+        QAction *action = themeMenu->addAction(
+            QCoreApplication::translate("TitleBarMenu", specs[i].label));
+        action->setObjectName(QString::fromLatin1(specs[i].objectName));
+        action->setCheckable(true);
+        group->addAction(action);
+        actions[i] = action;
+        const auto type = specs[i].type;
+        QObject::connect(action, &QAction::triggered, themeMenu, [type]() {
+            Dtk::Gui::DGuiApplicationHelper::instance()->setPaletteType(type);
+        });
+    }
+
+    auto syncChecked = [actions]() {
+        const auto type = Dtk::Gui::DGuiApplicationHelper::instance()->paletteType();
+        QAction *target = actions[2];
+        if (type == Dtk::Gui::DGuiApplicationHelper::LightType) {
+            target = actions[0];
+        } else if (type == Dtk::Gui::DGuiApplicationHelper::DarkType) {
+            target = actions[1];
+        }
+        if (target && !target->isChecked()) {
+            target->setChecked(true);
+        }
+    };
+    QObject::connect(themeMenu, &QMenu::aboutToShow, themeMenu, syncChecked);
+    syncChecked();
+
+    menu->addMenu(themeMenu);
+    auto *separator = menu->addSeparator();
+    separator->setObjectName(QStringLiteral("t9ThemeSeparator"));
+}
+
+/// 修正 DMainWindow 标题栏左侧侧栏展开按钮的配色语义：DTK5 会将该按钮设为 checkable 并在
+/// 侧栏展开时置为 checked，DStyle 在 State_On 下改用 HighlightedText（高亮前景）绘制图标，
+/// 在浅色侧栏标题栏底色上对比度不足。取消勾选状态后图标只随应用/系统亮暗调色板的 ButtonText
+/// 变色，不再因侧栏展开/收起而切换颜色。
+inline void configureSidebarToggleButton(Dtk::Widget::DMainWindow *window)
+{
+    if (!window || !window->titlebar()) {
+        return;
+    }
+    const QList<Dtk::Widget::DIconButton *> buttons =
+        window->titlebar()->findChildren<Dtk::Widget::DIconButton *>();
+    for (Dtk::Widget::DIconButton *button : buttons) {
+        if (!button || button->dciIcon().isNull()) {
+            continue;
+        }
+        button->setCheckable(false);
+        button->setChecked(false);
+    }
+}
+
+/// 统一配置 DTK 标准标题栏：居中标题、左侧应用图标、可见窗体菜单键与主题切换子菜单，
 /// 最小化/最大化/关闭由 DTitlebar 默认布局提供。embed 模式只在 DXCB 或
 /// 无系统标题栏的离屏/最小平台关闭；其它平台保留默认，绝不产生双标题栏。
 inline void configureTitlebar(Dtk::Widget::DMainWindow *window, const QString &title, const QIcon &icon)
@@ -106,7 +199,10 @@ inline void configureTitlebar(Dtk::Widget::DMainWindow *window, const QString &t
         bar->setIcon(icon);
     }
     bar->setMenuVisible(true);
+    // 隐藏 DTK 仅在 Deepin 平台主题下创建的原生主题子菜单，避免与统一菜单重复；
+    // 主题菜单由 installThemeMenu() 使用 DTK 公共调色板接口提供，双线及 KOS 行为一致。
     bar->setSwitchThemeMenuVisible(false);
+    installThemeMenu(bar);
     if (platformUsesNativeTitlebar()) {
         bar->setEmbedMode(false);
     }
