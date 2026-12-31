@@ -681,6 +681,14 @@ After opening the deployment installer, confirm completion there; all other oper
         <translation>Code 766%1; takes effect after saving and redeploying Rime</translation>
     </message>
     <message>
+        <source>清空快捷短语 %1</source>
+        <translation>Clear quick phrase %1</translation>
+    </message>
+    <message>
+        <source>清空该槽位</source>
+        <translation>Clear this slot</translation>
+    </message>
+    <message>
         <source>未识别到受支持的输入法框架（fcitx4 / fcitx5）</source>
         <translation>No supported input method framework (fcitx4 / fcitx5) detected</translation>
     </message>
