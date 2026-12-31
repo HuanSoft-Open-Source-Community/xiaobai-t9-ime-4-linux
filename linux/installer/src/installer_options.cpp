@@ -326,7 +326,7 @@ QString cliUsage(const QString &programName)
                "  --no-deploy                       不执行 rime_deployer 部署\n"
                "  --no-reload                       不重载输入法\n"
                "  --no-onboard                      不安装 Onboard T9 用户布局\n"
-               "  --force                           覆盖安装（冲突文件先备份）\n"
+               "  --force                           覆盖安装（冲突文件先备份；默认开启）\n"
                "  --json                            以 JSON 输出结果（非交互模式）\n"
                "  --yes                             确认写入用户目录（非交互写入模式必填）\n"
                "  --page <0..3>                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志\n"

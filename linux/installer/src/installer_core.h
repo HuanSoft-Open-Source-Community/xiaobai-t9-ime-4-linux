@@ -155,7 +155,7 @@ struct InstallOptions {
     bool deployRime = true;
     bool reloadFcitx = true;
     bool installOnboard = true;
-    bool force = false;
+    bool force = true;
     int deployTimeoutMs = 180000;
     int reloadTimeoutMs = 5000;
 };

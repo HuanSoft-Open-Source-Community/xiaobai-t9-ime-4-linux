@@ -107,7 +107,7 @@
   --no-deploy                       不执行 rime_deployer 部署
   --no-reload                       不重载输入法
   --no-onboard                      不安装 Onboard T9 用户布局
-  --force                           覆盖安装（冲突文件先备份）
+  --force                           覆盖安装（冲突文件先备份；默认开启）
   --json                            以 JSON 输出结果（非交互模式）
   --yes                             确认写入用户目录（非交互写入模式必填）
   --page &lt;0..3&gt;                     截图页面：0 环境检查、1 安装、2 卸载与回滚、3 诊断日志
@@ -147,7 +147,7 @@ Common options:
   --no-deploy                       Do not run rime_deployer
   --no-reload                       Do not reload the input method
   --no-onboard                      Do not install the Onboard T9 user layout
-  --force                           Force reinstall (back up conflicting files first)
+  --force                           Force reinstall (back up conflicting files first; enabled by default)
   --json                            Output results as JSON (non-interactive modes)
   --yes                             Confirm writes to user directories (required for non-interactive writes)
   --page &lt;0..3&gt;                     Screenshot page: 0 Environment check, 1 Install, 2 Uninstall &amp; Rollback, 3 Diagnostics log

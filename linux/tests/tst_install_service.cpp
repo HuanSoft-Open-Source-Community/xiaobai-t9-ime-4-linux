@@ -335,8 +335,10 @@ int main()
             T9_CHECK_EQ(ctx, records.at(0).status, QStringLiteral("committed"));
         }
 
-        // ---------- 未启用 force 的再次安装被拒绝 ----------
-        const InstallResult again = service.installWithRunner(request, runner);
+        // ---------- 显式关闭 force 的再次安装被拒绝 ----------
+        InstallRequest noForceRequest = request;
+        noForceRequest.force = false;
+        const InstallResult again = service.installWithRunner(noForceRequest, runner);
         T9_CHECK(ctx, !again.ok);
         T9_CHECK_CONTAINS(ctx, again.error, QStringLiteral("目标文件已存在（如需覆盖更新请启用 force）：%1/xiaobai_simp.schema.yaml").arg(userDir));
         T9_CHECK(ctx, !again.rolledBack);
@@ -770,8 +772,10 @@ int main()
         T9_CHECK(ctx, QFileInfo::exists(userDir + "/xiaobai_simp.schema.yaml"));
         T9_CHECK(ctx, QFileInfo::exists(profileFor(f, FcitxFramework::Fcitx5)));
 
-        // 未启用 force 的再次安装被拒绝（onboard 目标已存在）。
-        const InstallResult again = service.install(request);
+        // 显式关闭 force 的再次安装被拒绝（onboard 目标已存在）。
+        InstallRequest noForceRequest = request;
+        noForceRequest.force = false;
+        const InstallResult again = service.install(noForceRequest);
         T9_CHECK(ctx, !again.ok);
         T9_CHECK_CONTAINS(ctx, again.error, QStringLiteral("目标文件已存在（如需覆盖更新请启用 force）：%1/xiaobai_simp.schema.yaml").arg(userDir));
 
@@ -783,10 +787,10 @@ int main()
         T9_CHECK(ctx, !QFileInfo::exists(layoutDir + "/xiaobai-t9.svg"));
         T9_CHECK(ctx, !QFileInfo::exists(userDir + "/xiaobai_simp.schema.yaml"));
 
-        // 单独预置 onboard 目标文件：未启用 force 的安装报告 onboard 专属冲突。
+        // 单独预置 onboard 目标文件：显式关闭 force 的安装报告 onboard 专属冲突。
         writeFile(layoutDir + "/xiaobai-t9.onboard", layoutContent);
         writeFile(layoutDir + "/xiaobai-t9.svg", svgContent);
-        const InstallResult onboardConflict = service.install(request);
+        const InstallResult onboardConflict = service.install(noForceRequest);
         T9_CHECK(ctx, !onboardConflict.ok);
         T9_CHECK_CONTAINS(ctx, onboardConflict.error,
                           QStringLiteral("onboard 目标文件已存在（如需覆盖更新请启用 force）：%1/xiaobai-t9.onboard").arg(layoutDir));

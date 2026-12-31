@@ -24,7 +24,7 @@ struct InstallRequest {
     bool configureFcitx = true;             // 在 fcitx profile 中启用 rime 并设为默认
     bool deployRime = true;                 // 调用 rime_deployer --build
     bool reloadFcitx = true;                // 部署后若 fcitx 运行中则重载
-    bool force = false;                     // 已安装时允许覆盖更新
+    bool force = true;                      // 默认允许覆盖更新（事务先备份原文件）
     bool installOnboard = false;            // 安装 onboard T9 用户布局（xiaobai-t9.onboard + xiaobai-t9.svg）
     QString onboardResourceDir;             // onboard 布局资源源目录（installOnboard 时必填）
     bool installRimeRuntime = true;         // fcitx4：部署随包 Rime Lua 运行库到用户库目录

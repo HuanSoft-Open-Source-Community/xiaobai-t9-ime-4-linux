@@ -81,7 +81,7 @@ bool installSwitchesRenderCorrectly(QWidget &window)
         {"deployCheck", true, false},
         {"reloadCheck", true, false},
         {"onboardCheck", true, true},
-        {"forceCheck", false, false},
+        {"forceCheck", true, false},
     };
     for (const Expected &item : expected) {
         auto *toggle = window.findChild<Dtk::Widget::DSwitchButton *>(QString::fromLatin1(item.name));

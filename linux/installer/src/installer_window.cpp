@@ -572,7 +572,7 @@ QWidget *InstallerWindow::createInstallPage()
     addSwitchRow(tr("首次部署 Rime"), "deployCheck", true, &deployCheck_, nullptr);
     addSwitchRow(tr("重载输入法"), "reloadCheck", true, &reloadCheck_, nullptr);
     addSwitchRow(tr("安装屏幕键盘布局"), "onboardCheck", true, &onboardCheck_, &onboardCheckLabel_);
-    addSwitchRow(tr("覆盖安装前备份"), "forceCheck", false, &forceCheck_, nullptr);
+    addSwitchRow(tr("覆盖安装前备份"), "forceCheck", true, &forceCheck_, nullptr);
     advLayout->addLayout(checksGrid);
     advancedDrawer_->setContent(advanced);
     advancedDrawer_->setExpand(false);
