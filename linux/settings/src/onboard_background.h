@@ -6,6 +6,7 @@
 // 因此不经过 SkinStore 的写入条件（框架/状态）与事务。
 #pragma once
 
+#include <QByteArray>
 #include <QImage>
 #include <QString>
 
@@ -58,6 +59,10 @@ public:
     /// 校验 sourcePath（复用 SkinStore::validatePngFile）并原子写入背景路径。
     /// 失败时保留旧背景文件且不残留临时文件。
     bool save(const QString &sourcePath, QString *error = nullptr);
+
+    /// 校验已编码 PNG 字节并原子写入背景路径（供 UI 将常见图片经 ffmpeg 转换后复用）。
+    /// 失败时保留旧背景文件且不残留临时文件。
+    bool savePngBytes(const QByteArray &pngBytes, QString *error = nullptr);
 
     /// 仅删除背景文件本身（不递归删除目录；符号链接只删除链接；文件不存在视为成功）。
     bool clear(QString *error = nullptr);

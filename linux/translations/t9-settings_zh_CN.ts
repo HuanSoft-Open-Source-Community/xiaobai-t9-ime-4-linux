@@ -1691,24 +1691,24 @@
         <translation>保存编辑“%1”</translation>
     </message>
     <message>
-        <source>选择 PNG 图片（%1）</source>
-        <translation>选择 PNG 图片（%1）</translation>
+        <source>选择图片（%1）</source>
+        <translation>选择图片（%1）</translation>
     </message>
     <message>
-        <source>PNG 图片 (*.png)</source>
-        <translation>PNG 图片 (*.png)</translation>
+        <source>图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)</source>
+        <translation>图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)</translation>
     </message>
     <message>
-        <source>[失败] 选择 PNG：%1</source>
-        <translation>[失败] 选择 PNG：%1</translation>
+        <source>[失败] 选择图片：%1</source>
+        <translation>[失败] 选择图片：%1</translation>
     </message>
     <message>
-        <source>[失败] 选择 PNG：无法读取 %1（%2）</source>
-        <translation>[失败] 选择 PNG：无法读取 %1（%2）</translation>
+        <source>[成功] 已为图片组“%1”选择图片：%2（尚未保存）</source>
+        <translation>[成功] 已为图片组“%1”选择图片：%2（尚未保存）</translation>
     </message>
     <message>
-        <source>[成功] 已为图片组“%1”选择 PNG：%2（尚未保存）</source>
-        <translation>[成功] 已为图片组“%1”选择 PNG：%2（尚未保存）</translation>
+        <source>[成功] 已为图片组“%1”选择图片：%2（已转换为 PNG，尚未保存）</source>
+        <translation>[成功] 已为图片组“%1”选择图片：%2（已转换为 PNG，尚未保存）</translation>
     </message>
     <message>
         <source>已重置图片组“%1”为读取时的设置（尚未保存）。</source>
@@ -1755,8 +1755,8 @@
         <translation>当前无法写入软键盘背景：%1</translation>
     </message>
     <message>
-        <source>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝），校验后原子替换背景文件。</source>
-        <translation>选择 ≤2 MiB、≤4096×4096 的 PNG（符号链接会被拒绝），校验后原子替换背景文件。</translation>
+        <source>选择 PNG/JPG/JPEG/WebP/BMP/GIF/TIFF 图片（非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096；符号链接会被拒绝），校验后原子替换背景文件。</source>
+        <translation>选择 PNG/JPG/JPEG/WebP/BMP/GIF/TIFF 图片（非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096；符号链接会被拒绝），校验后原子替换背景文件。</translation>
     </message>
     <message>
         <source>当前没有可清除的背景文件。</source>
@@ -1771,12 +1771,16 @@
         <translation>[失败] 设置软键盘背景：%1</translation>
     </message>
     <message>
-        <source>选择软键盘背景 PNG</source>
-        <translation>选择软键盘背景 PNG</translation>
+        <source>选择软键盘背景图片</source>
+        <translation>选择软键盘背景图片</translation>
     </message>
     <message>
         <source>[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）</source>
         <translation>[成功] 已设置软键盘背景：%1（重启 Onboard 后生效）</translation>
+    </message>
+    <message>
+        <source>[成功] 已设置软键盘背景：%1（由 %2 转换为 PNG，重启 Onboard 后生效）</source>
+        <translation>[成功] 已设置软键盘背景：%1（由 %2 转换为 PNG，重启 Onboard 后生效）</translation>
     </message>
     <message>
         <source>[失败] 清除软键盘背景：%1</source>
@@ -2077,8 +2081,8 @@
         <translation>只读主题，创建副本后可编辑</translation>
     </message>
     <message>
-        <source>选择 PNG 图片（≤2 MiB、≤4096×4096）</source>
-        <translation>选择 PNG 图片（≤2 MiB、≤4096×4096）</translation>
+        <source>选择图片（PNG/JPG/JPEG/WebP/BMP/GIF/TIFF；非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096）</source>
+        <translation>选择图片（PNG/JPG/JPEG/WebP/BMP/GIF/TIFF；非 PNG 经系统 ffmpeg 转换，结果 ≤2 MiB、≤4096×4096）</translation>
     </message>
     <message>
         <source>配置节：%1

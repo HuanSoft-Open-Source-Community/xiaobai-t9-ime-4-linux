@@ -186,6 +186,15 @@ void testSaveReplaceAndPreview(Context &ctx)
     T9_CHECK(ctx, status.state == OnboardBackgroundStatus::State::Present);
     T9_CHECK_EQ(ctx, status.size, qint64(readFile(p2).size()));
     T9_CHECK_EQ(ctx, status.preview.size(), QSize(64, 32));
+
+    // 直接写入已校验 PNG 字节（供 ffmpeg 转换结果复用），并拒绝非法字节。
+    const QByteArray p3 = pngBytes(12, 10, QColor(3, 4, 5, 255));
+    T9_CHECK(ctx, bg.savePngBytes(p3, &error));
+    T9_CHECK(ctx, error.isEmpty());
+    T9_CHECK_EQ(ctx, readFile(target), p3);
+    T9_CHECK(ctx, !bg.savePngBytes(QByteArray("not a png"), &error));
+    T9_CHECK_CONTAINS(ctx, error, q("PNG"));
+    T9_CHECK_EQ(ctx, readFile(target), p3);
 }
 
 void testReplaceFailureKeepsOldFile(Context &ctx)
