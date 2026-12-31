@@ -113,4 +113,4 @@ t9-settings [--page status|t9|phrase|skin|diagnose] [--lang auto|zh_CN|en_US]
 
 ## 测试
 
-控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_quick_phrase_page`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、一键修复、紧凑 UI 契约、快捷短语词库事务与部署、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
+控制中心测试：`tst_settings_core`、`tst_settings_ui`、`tst_t9_settings_page`、`tst_quick_phrase_page`、`tst_window_chrome`、`tst_skin_store`、`tst_skin_page`、`tst_onboard_background`、`tst_tray`、`tst_control_center_e2e`。覆盖设置读写/校验/恢复、五页渲染与交互、一键修复、紧凑 UI 契约、快捷短语词库事务与部署、皮肤事务与冲突、19 组模糊音、离线禁用、托盘协议与真实进程 CLI/E2E。
